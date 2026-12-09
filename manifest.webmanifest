@@ -1,0 +1,25 @@
+{
+  "name": "Instituto Bem Me Care",
+  "short_name": "IBMC",
+  "description": "Venha ser um Amigo Bem Me Care! O bem começa com você.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "id": "/",
+  "start_url": "/?utm_source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F2F7FC",
+  "theme_color": "#34658B",
+  "categories": ["social", "lifestyle"],
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Quero doar", "url": "/#doar", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Seja um Amigo", "url": "/#amigo", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192"}]}
+  ]
+}
