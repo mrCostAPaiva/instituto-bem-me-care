@@ -1,0 +1,3 @@
+{
+  "redirects": [{ "source": "/saas/:path*", "destination": "/", "permanent": false }]
+}

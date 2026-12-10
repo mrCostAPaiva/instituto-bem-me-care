@@ -1,0 +1,357 @@
+(function () {
+'use strict';
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const brl = c => (Number(c || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const dt = i => (i ? new Date(i).toLocaleDateString('pt-BR') : '');
+const dtt = i => (i ? new Date(i).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
+const dig = v => String(v || '').replace(/\D/g, '');
+const first = n => String(n || '').trim().split(/\s+/)[0] || '';
+const phone = v => { const d = dig(v); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : d; };
+const waLink = (v, msg) => { let d = dig(v); if (d.length <= 11) d = '55' + d; return 'https://wa.me/' + d + '?text=' + encodeURIComponent(msg || ''); };
+const ESTAGIOS = { novo: 'Novo', contatado: 'Contatado', interessado: 'Interessado', link_enviado: 'Link enviado', doou: 'Doou', perdido: 'Perdido' };
+const STATUS_DOA = { aguardando: ['Aguardando', 'gold'], confirmada: ['Confirmada', 'green'], estornada: ['Estornada', 'red'] };
+let me = null, cfg = null;
+const app = $('#app');
+
+/* ---------- infra ---------- */
+async function api(method, path, body) {
+  const o = { method, headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' };
+  if (body !== undefined) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
+  let r; try { r = await fetch(path, o); } catch (e) { throw { erro: 'Sem conexão. Verifique a internet e tente de novo.' }; }
+  let j = null; try { j = await r.json(); } catch (e) { /* sem corpo */ }
+  if (!r.ok) {
+    const err = Object.assign({ status: r.status, erro: 'Erro inesperado.' }, j || {});
+    if (r.status === 401 && me) { me = null; location.hash = '#/entrar'; }
+    throw err;
+  }
+  return j;
+}
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); }
+function sheet(title, body, foot) {
+  const d = $('#sheet');
+  d.innerHTML = `<div class="sh"><div class="sh-h"><h3>${esc(title)}</h3><button class="x" type="button" data-close aria-label="Fechar">×</button></div><div class="sh-b">${body}</div>${foot ? `<div class="sh-f">${foot}</div>` : ''}</div>`;
+  $('[data-close]', d).onclick = () => d.close();
+  d.onclick = e => { if (e.target === d) d.close(); };
+  if (!d.open) d.showModal();
+  return d;
+}
+const closeSheet = () => { const d = $('#sheet'); if (d.open) d.close(); };
+async function run(btn, fn, errEl) {
+  if (btn) btn.disabled = true; if (errEl) errEl.textContent = '';
+  try { return await fn(); } catch (e) { if (errEl) errEl.textContent = e.erro || 'Erro.'; else toast(e.erro || 'Erro.'); }
+  finally { if (btn) btn.disabled = false; }
+}
+async function copy(txt, msg) { try { await navigator.clipboard.writeText(txt); toast(msg || 'Copiado'); } catch (e) { toast('Selecione e copie manualmente'); } }
+const go = h => { if (location.hash === h) route(); else location.hash = h; };
+const origin = () => location.origin;
+
+/* ---------- moldura ---------- */
+const IC = {
+  home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 20a6 6 0 0 0-3-5.2"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  heart: '<path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/>',
+  coin: '<circle cx="12" cy="12" r="9"/><path d="M14.5 9a3 3 0 0 0-5 1.5c0 3 5 1.5 5 4.5a3 3 0 0 1-5 1.5M12 6.5v2M12 15.5v2"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'
+};
+const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
+const brand = (href) => `<a class="brand" href="${href || '#/'}" aria-label="Amigos Bem Me Care"><img src="/logo.jpg" alt="Logo do Instituto Bem Me Care" width="44" height="44"><span><b>Instituto Bem Me Care</b><small>Amigos Bem Me Care</small></span></a>`;
+function publicShell(inner, back) {
+  app.innerHTML = `<div class="wrap"><div class="top">${brand('#/')}${me ? `<a class="btn btn-ghost btn-sm" href="${me.role === 'admin' ? '#/admin/resumo' : '#/painel/inicio'}">Meu painel</a>` : `<a class="btn btn-ghost btn-sm" href="#/entrar">Entrar</a>`}</div>${back ? `<p class="small" style="margin:4px 0 10px"><a href="#/">← Voltar</a></p>` : ''}${inner}<p class="small muted center" style="padding:26px 0 30px">Instituto Bem Me Care · CNPJ 01.741.695/0001-25<br>O bem começa com você.</p></div>`;
+  window.scrollTo(0, 0);
+}
+function amigoShell(tab, inner) {
+  const T = [['inicio', 'Início', 'home'], ['contatos', 'Contatos', 'users'], ['agenda', 'Agenda', 'cal'], ['doacoes', 'Doações', 'heart'], ['mais', 'Mais', 'user']];
+  app.innerHTML = `<div class="shell"><header class="bar"><div class="wrap">${brand('#/painel/inicio')}<span class="small muted">${esc(first(me.nome))}</span></div></header>
+  <main class="page wrap">${inner}</main><nav class="nav" aria-label="Painel do Amigo">${T.map(t => `<a href="#/painel/${t[0]}" class="${tab === t[0] ? 'on' : ''}" ${tab === t[0] ? 'aria-current="page"' : ''}>${ic(t[2])}${t[1]}</a>`).join('')}</nav></div>`;
+}
+function adminShell(tab, inner) {
+  const T = [['resumo', 'Resumo'], ['amigos', 'Amigos'], ['doacoes', 'Doações'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões'], ['ajustes', 'Ajustes'], ['auditoria', 'Auditoria']];
+  app.innerHTML = `<div class="shell" style="padding-bottom:30px"><header class="bar"><div class="wrap">${brand('#/admin/resumo')}<button class="btn btn-ghost btn-sm" id="sair">Sair</button></div><nav class="tabs" aria-label="Administração">${T.map(t => `<a href="#/admin/${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}</a>`).join('')}</nav></header><main class="page wrap">${inner}</main></div>`;
+  $('#sair').onclick = logout;
+}
+async function logout() { try { await api('POST', '/api/auth/logout', {}); } catch (e) { /* ok */ } me = null; location.hash = '#/'; route(); }
+const loading = () => { const m = $('main.page'); if (m) m.innerHTML = '<div class="sk"></div><div class="sk" style="margin-top:12px"></div>'; };
+
+/* ---------- publico ---------- */
+function campanhaInfo() {
+  const c = cfg && cfg.campanha; if (!c) return '';
+  if (c.autorizacao) return `<div class="card" style="margin-top:14px"><span class="pill green">Gratidão Bem Me Care</span><p class="small" style="margin-top:8px">Campanha com autorização registrada: <b>${esc(c.autorizacao.numero)}</b>${c.autorizacao.orgao ? ' (' + esc(c.autorizacao.orgao) + ')' : ''}. Sorteio em <b>${dt(c.data_sorteio + 'T12:00:00')}</b>, conforme ${esc(c.extracao || 'extração da Loteria Federal')}. A cada ${brl(c.valor_por_numero_cent)} doados, o doador recebe 1 número, após a confirmação do pagamento.</p></div>`;
+  return `<div class="card" style="margin-top:14px"><span class="pill gold">Em preparação</span><p class="small" style="margin-top:8px"><b>Gratidão Bem Me Care.</b> Nenhum número da sorte é emitido enquanto a autorização não estiver registrada.</p></div>`;
+}
+function vHome() {
+  publicShell(`<section class="hero"><p class="kicker" style="color:#fff">Instituto Bem Me Care</p><h1>Venha ser um <em>Amigo Bem Me Care!</em></h1><p>Quem doa transforma vidas. Quem mobiliza também. Entre para a Rede Nacional de Solidariedade Bem Me Care como Amigo Mobilizador.</p><div class="btns"><a class="btn btn-green" href="#/cadastro">Quero ser Amigo Mobilizador</a><a class="btn" href="#/doar">Quero doar</a></div></section>
+  ${cfg && cfg.setup_necessario ? `<div class="warn" style="margin-top:14px">Primeiro acesso: o administrador ainda não foi criado. <a href="#/setup">Concluir instalação</a></div>` : ''}
+  <div class="tiles"><a class="tile" href="#/consulta"><b>Consultar minha doação</b><span class="small muted">Veja o status e os números da Gratidão.</span></a><a class="tile" href="#/ranking"><b>Ranking dos Amigos</b><span class="small muted">Quem mais mobilizou na semana.</span></a><a class="tile" href="#/entrar"><b>Entrar no painel</b><span class="small muted">Para Amigos Mobilizadores e equipe.</span></a></div>${campanhaInfo()}`);
+}
+function vEntrar() {
+  publicShell(`<div class="card" style="margin-top:8px"><h2>Entrar</h2><form id="f" novalidate><label class="f" for="e">E-mail</label><input id="e" type="email" autocomplete="username" inputmode="email" required><label class="f" for="s">Senha</label><input id="s" type="password" autocomplete="current-password" required><p class="err" id="er" role="alert"></p><button class="btn btn-dark btn-block" style="margin-top:14px">Entrar</button></form><p class="small muted center" style="margin-top:14px">Ainda não é Amigo? <a href="#/cadastro">Faça seu cadastro</a>.</p></div>`, true);
+  $('#f').onsubmit = ev => { ev.preventDefault(); run($('#f button'), async () => {
+    const r = await api('POST', '/api/auth/login', { email: $('#e').value, senha: $('#s').value }); me = r.user;
+    go(me.role === 'admin' ? '#/admin/resumo' : '#/painel/inicio');
+  }, $('#er')); };
+}
+function vCadastro() {
+  publicShell(`<div class="card" style="margin-top:8px"><p class="kicker">Amigo Mobilizador Bem Me Care</p><h2>Trabalhe com propósito. <em>Transforme vidas.</em></h2><p class="small muted" style="margin-top:8px">Preencha para entrar no processo de seleção. Não há promessa de ganhos: remuneração e regras serão informadas no processo.</p>
+  <form id="f" novalidate><label class="f" for="n">Nome completo</label><input id="n" autocomplete="name"><label class="f" for="e">E-mail</label><input id="e" type="email" autocomplete="email" inputmode="email"><label class="f" for="w">WhatsApp com DDD</label><input id="w" type="tel" autocomplete="tel" inputmode="tel"><label class="f" for="c">Cidade e estado</label><input id="c" autocomplete="address-level2"><label class="f" for="x">Experiência (atendimento, vendas, relacionamento...)</label><textarea id="x" maxlength="400"></textarea><label class="f" for="s">Crie uma senha (mínimo 10 caracteres)</label><input id="s" type="password" autocomplete="new-password">
+  <label class="chk"><input type="checkbox" id="ok"><span>Autorizo o Instituto Bem Me Care a usar estes dados para analisar meu interesse e entrar em contato, conforme a LGPD.</span></label><p class="err" id="er" role="alert"></p><button class="btn btn-green btn-block" style="margin-top:14px">Enviar cadastro</button></form></div>`, true);
+  $('#f').onsubmit = ev => { ev.preventDefault(); run($('#f button'), async () => {
+    await api('POST', '/api/public/amigo-cadastro', { nome: $('#n').value, email: $('#e').value, whatsapp: $('#w').value, cidade: $('#c').value, experiencia: $('#x').value, senha: $('#s').value, consentimento: $('#ok').checked });
+    $('#f').outerHTML = '<div class="ok-msg" style="margin-top:14px">Cadastro recebido! Assim que for aprovado, você poderá entrar com seu e-mail e senha e receberá seu link oficial.</div><p class="small muted" style="margin-top:12px">Guarde sua senha: ela não pode ser enviada por e-mail.</p>';
+  }, $('#er')); };
+}
+function vRanking() {
+  publicShell(`<div class="card" style="margin-top:8px"><h2>Ranking dos Amigos</h2><p class="small muted">Conta apenas doações confirmadas. A semana vai de domingo a sábado.</p><div class="chips" style="margin-top:10px"><button class="chip on" data-p="semana">Esta semana</button><button class="chip" data-p="total">Geral</button></div><div id="lst"><div class="sk"></div></div></div>`, true);
+  const load = async p => {
+    $$('.chip').forEach(c => c.classList.toggle('on', c.dataset.p === p));
+    try { const r = await api('GET', '/api/public/ranking?periodo=' + p); $('#lst').innerHTML = r.ranking.length ? r.ranking.map((a, i) => `<div class="item"><div><b>${i + 1}º ${esc(a.nome)}</b><div class="small muted">${esc(a.nivel)}${a.cidade ? ' · ' + esc(a.cidade) : ''}</div></div><span class="pill green">${a.qtd} doaç${a.qtd === 1 ? 'ão' : 'ões'}</span></div>`).join('') : '<p class="muted" style="padding:14px 0">Ainda não há doações confirmadas neste período.</p>'; } catch (e) { $('#lst').innerHTML = `<p class="err">${esc(e.erro)}</p>`; }
+  };
+  $$('.chip').forEach(c => c.onclick = () => load(c.dataset.p)); load('semana');
+}
+function vConsulta() {
+  publicShell(`<div class="card" style="margin-top:8px"><h2>Consultar minha doação</h2><p class="small muted">Use o código que apareceu após doar (ex.: BMC-ABC123) e o e-mail informado.</p><form id="f" novalidate><label class="f" for="c">Código</label><input id="c" autocapitalize="characters" placeholder="BMC-"><label class="f" for="e">E-mail</label><input id="e" type="email" inputmode="email"><p class="err" id="er" role="alert"></p><button class="btn btn-dark btn-block" style="margin-top:14px">Consultar</button></form><div id="res" style="margin-top:14px"></div></div>`, true);
+  $('#f').onsubmit = ev => { ev.preventDefault(); run($('#f button'), async () => {
+    const r = await api('POST', '/api/public/consulta', { codigo: $('#c').value, email: $('#e').value }); const st = STATUS_DOA[r.status] || [r.status, ''];
+    $('#res').innerHTML = `<div class="notice"><div class="row between"><b>${esc(r.codigo)}</b><span class="pill ${st[1]}">${st[0]}</span></div><p style="margin-top:6px">${brl(r.valor_cent)} · ${dt(r.criada_em)}</p></div>${r.status === 'estornada' ? '<p class="small muted" style="margin-top:10px">Esta doação foi estornada.</p>' : r.numeros.length ? `<h3 style="margin:16px 0 4px">Seus números da Gratidão</h3><div>${r.numeros.map(n => `<span class="num">${esc(n)}</span>`).join('')}</div><p class="small muted" style="margin-top:10px">${esc(r.campanha ? r.campanha.nome : '')}${r.campanha && r.campanha.data_sorteio ? ' · sorteio em ' + dt(r.campanha.data_sorteio + 'T12:00:00') : ''}</p>` : r.numeros_devidos > 0 ? '<p class="warn" style="margin-top:12px">Seus números ainda não foram emitidos. Eles só são liberados após a confirmação do pagamento e com a campanha autorizada.</p>' : '<p class="small muted" style="margin-top:12px">Esta doação não gera números.</p>'}`;
+  }, $('#er')); };
+}
+async function vDoar(code) {
+  publicShell('<div class="sk" style="margin-top:8px"></div>', !code);
+  let amigo = null;
+  if (code) { try { amigo = await api('GET', '/api/public/amigo/' + encodeURIComponent(code)); } catch (e) { return publicShell(`<div class="card" style="margin-top:8px"><h2>Link não encontrado</h2><p class="muted">Confira o link com quem convidou você, ou doe diretamente ao Instituto.</p><a class="btn btn-green" style="margin-top:12px" href="#/doar">Doar ao Instituto</a></div>`); } }
+  const min = cfg ? cfg.minimo_cent : 500; let valor = 50;
+  publicShell(`<div class="card" style="margin-top:8px"><p class="kicker">${amigo ? 'Convite de ' + esc(amigo.nome) : 'Doação direta'}</p><h2>Seu gesto <em>muda o dia</em> de alguém.</h2>${amigo ? `<p class="small muted" style="margin-top:8px">${esc(amigo.nome)} é Amigo Mobilizador Bem Me Care${amigo.cidade ? ' em ' + esc(amigo.cidade) : ''}. O pagamento é feito direto ao Instituto, nunca ao Amigo.</p>` : ''}
+  <form id="f" novalidate><div class="amounts" role="group" aria-label="Valor">${[25, 50, 100, 250].map(v => `<button type="button" data-v="${v}" class="${v === 50 ? 'on' : ''}">R$ ${v}</button>`).join('')}</div><label class="f" for="v">Outro valor (R$)</label><input id="v" type="number" min="${min / 100}" step="1" inputmode="numeric" value="50">
+  <label class="f" for="n">Seu nome</label><input id="n" autocomplete="name"><label class="f" for="e">E-mail (para o comprovante)</label><input id="e" type="email" inputmode="email" autocomplete="email"><label class="f" for="w">WhatsApp (opcional)</label><input id="w" type="tel" inputmode="tel" autocomplete="tel">
+  <label class="chk"><input type="checkbox" id="ok"><span>Autorizo o uso dos meus dados para registrar e confirmar esta doação e enviar comprovante, conforme a LGPD.</span></label><p class="err" id="er" role="alert"></p><button class="btn btn-green btn-block" id="go" style="margin-top:14px">Continuar para o Pix</button></form></div>${campanhaInfo()}`, !code);
+  $$('.amounts button').forEach(b => b.onclick = () => { $('#v').value = b.dataset.v; $$('.amounts button').forEach(x => x.classList.toggle('on', x === b)); });
+  $('#v').oninput = () => $$('.amounts button').forEach(x => x.classList.toggle('on', x.dataset.v === $('#v').value));
+  $('#f').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => {
+    const r = await api('POST', '/api/public/doacao', { nome: $('#n').value, email: $('#e').value, whatsapp: $('#w').value, valor: Number($('#v').value), consentimento: $('#ok').checked, amigo: code || undefined });
+    $('#f').parentElement.innerHTML = `<p class="kicker">Quase lá</p><h2>Faça o Pix de ${brl(r.valor_cent)}</h2>${r.pix ? `<p class="small muted" style="margin:8px 0">Abra o app do seu banco, escolha Pix copia e cola e cole o código abaixo. Recebedor: <b>${esc(r.pix.nome)}</b>.</p><textarea class="pix" id="px" readonly>${esc(r.pix.copia_cola)}</textarea><button class="btn btn-blue btn-block" id="cp" style="margin-top:10px">Copiar código Pix</button>` : '<div class="warn" style="margin:10px 0">A chave Pix do Instituto ainda não foi configurada. Sua doação foi registrada e a equipe entrará em contato.</div>'}
+      <p class="small muted" style="margin-top:14px">Seu código de doação:</p><div class="code">${esc(r.codigo)}</div><p class="small muted" style="margin-top:10px">Guarde este código. A doação é confirmada pelo Instituto após conferir o pagamento; depois, você pode <a href="#/consulta">consultar o status</a> com seu e-mail.</p>${r.numeros_previstos > 0 ? `<p class="notice" style="margin-top:12px">${r.numeros_liberados ? `Esta doação gera <b>${r.numeros_previstos}</b> número(s) da Gratidão, emitidos após a confirmação do pagamento.` : 'Há uma campanha Gratidão em preparação. Os números só serão emitidos após a confirmação do pagamento e com a campanha autorizada.'}</p>` : ''}`;
+    const cp = $('#cp'); if (cp) cp.onclick = () => copy($('#px').value, 'Código Pix copiado');
+  }, $('#er')); };
+}
+function vSetup() {
+  publicShell(`<div class="card" style="margin-top:8px"><h2>Instalação</h2><p class="small muted">Cria o administrador do Instituto. Use o código de instalação configurado na Vercel (SETUP_TOKEN).</p><form id="f" novalidate><label class="f" for="t">Código de instalação</label><input id="t" type="password" autocomplete="off"><label class="f" for="n">Seu nome</label><input id="n"><label class="f" for="e">E-mail do administrador</label><input id="e" type="email" inputmode="email"><label class="f" for="s">Senha (mínimo 10 caracteres)</label><input id="s" type="password" autocomplete="new-password"><p class="err" id="er" role="alert"></p><button class="btn btn-dark btn-block" style="margin-top:14px">Criar administrador</button></form></div>`, true);
+  $('#f').onsubmit = ev => { ev.preventDefault(); run($('#f button'), async () => { await api('POST', '/api/setup', { token: $('#t').value, nome: $('#n').value, email: $('#e').value, senha: $('#s').value }); cfg.setup_necessario = false; toast('Administrador criado. Entre com seu e-mail.'); go('#/entrar'); }, $('#er')); };
+}
+
+/* ---------- painel do Amigo ---------- */
+function senhaSheet(forcada) {
+  const d = sheet(forcada ? 'Troque sua senha' : 'Alterar senha', `<form id="fs" novalidate><label class="f" for="a">Senha atual</label><input id="a" type="password" autocomplete="current-password"><label class="f" for="b">Nova senha (mínimo 10 caracteres)</label><input id="b" type="password" autocomplete="new-password"><p class="err" id="ers" role="alert"></p></form>`, '<button class="btn btn-dark" id="ok">Salvar</button>');
+  $('#ok', d).onclick = () => run($('#ok', d), async () => { await api('POST', '/api/auth/senha', { atual: $('#a').value, nova: $('#b').value }); if (me) me.must_change = false; closeSheet(); toast('Senha alterada'); route(); }, $('#ers', d));
+  if (forcada) d.addEventListener('cancel', e => e.preventDefault());
+}
+async function vInicio() {
+  amigoShell('inicio', '<div class="sk"></div>');
+  const d = await api('GET', '/api/amigo/dashboard'), link = d.codigo ? `${origin()}/a/${d.codigo}` : '';
+  const f = d.funil, max = Math.max(1, ...Object.values(f));
+  const msg = `Olá! Sou Amigo Mobilizador do Instituto Bem Me Care. Você pode ajudar pelo meu link oficial. O pagamento vai direto ao Instituto: ${link}`;
+  const pr = d.nivel.proximo ? Math.max(0, Math.min(100, Math.round(d.doacoes_confirmadas / (d.doacoes_confirmadas + d.nivel.proximo.faltam) * 100))) : 100;
+  amigoShell('inicio', `<p class="kicker">Amigo Mobilizador Bem Me Care</p><h2>Olá, ${esc(first(me.nome))}!</h2>
+  ${d.status !== 'ativo' ? '<div class="warn" style="margin:12px 0">Seu cadastro está em análise. Quando for aprovado, seu link oficial aparece aqui.</div>' : ''}
+  <div class="card" style="margin-top:12px"><div class="row between"><b>${esc(d.nivel.nome)}</b><span class="pill gold">Nível</span></div><div class="progress"><u style="width:${pr}%"></u></div><p class="small muted" style="margin-top:6px">${d.nivel.proximo ? `Faltam ${d.nivel.proximo.faltam} doação(ões) confirmada(s) para ${esc(d.nivel.proximo.nome)}.` : 'Você está no nível máximo. Obrigado por mobilizar!'}</p></div>
+  <div class="kpis"><div class="kpi"><b>${d.doacoes_confirmadas}</b><span>Doações confirmadas</span></div><div class="kpi"><b>${d.aguardando}</b><span>Aguardando confirmação</span></div><div class="kpi"><b>${brl(d.comissao.a_pagar)}</b><span>Comissão a receber</span></div><div class="kpi"><b>${d.contatos_para_hoje}</b><span>Contatos para hoje</span></div></div>
+  ${link ? `<div class="link-card"><b>Seu link oficial</b><div class="url" id="lk">${esc(link)}</div><div class="btns"><button class="btn btn-sm" id="cl">Copiar link</button><a class="btn btn-green btn-sm" id="sw" href="${waLink('', msg).replace('wa.me/55', 'wa.me/')}">Enviar no WhatsApp</a></div><p class="small" style="margin-top:10px;opacity:.85">Código: ${esc(d.codigo)}. Os pagamentos vão sempre direto ao Instituto.</p></div>` : ''}
+  <div class="card"><b>Funil de contatos</b><div class="bars" style="margin-top:8px">${Object.keys(ESTAGIOS).map(k => `<div class="b"><span>${ESTAGIOS[k]}</span><i><u style="width:${f[k] / max * 100}%"></u></i><b>${f[k]}</b></div>`).join('')}</div><a class="btn btn-ghost btn-sm" style="margin-top:8px" href="#/painel/contatos">Ver contatos</a></div>
+  <p class="small muted" style="margin-top:12px">Esta semana: ${d.confirmadas_semana} doação(ões) confirmada(s). <a href="#/ranking">Ver ranking</a></p>`);
+  if (link) { $('#cl').onclick = () => copy(link, 'Link copiado'); $('#sw').onclick = e => { if (navigator.share) { e.preventDefault(); navigator.share({ title: 'Instituto Bem Me Care', text: msg, url: link }).catch(() => {}); } else { $('#sw').href = 'https://wa.me/?text=' + encodeURIComponent(msg); } }; }
+}
+let leadFiltro = '', leadBusca = '';
+async function vContatos() {
+  amigoShell('contatos', '<div class="sk"></div>');
+  const q = new URLSearchParams(); if (leadFiltro) q.set('estagio', leadFiltro); if (leadBusca) q.set('q', leadBusca);
+  const { leads } = await api('GET', '/api/amigo/leads?' + q.toString());
+  amigoShell('contatos', `<h2>Contatos</h2><p class="small muted">Registre só quem pediu contato ou quem você conhece pessoalmente.</p><input id="bq" type="search" placeholder="Buscar por nome" value="${esc(leadBusca)}" style="margin:12px 0 8px"><div class="chips"><button class="chip ${!leadFiltro ? 'on' : ''}" data-e="">Todos</button>${Object.keys(ESTAGIOS).map(k => `<button class="chip ${leadFiltro === k ? 'on' : ''}" data-e="${k}">${ESTAGIOS[k]}</button>`).join('')}</div>
+  <div class="card">${leads.length ? leads.map(l => `<div class="item" data-id="${l.id}" style="cursor:pointer"><div><b>${esc(l.nome)}</b><div class="small muted">${l.whatsapp ? esc(phone(l.whatsapp)) : 'sem WhatsApp'}${l.proximo_contato ? ' · retorno ' + dt(l.proximo_contato + 'T12:00:00') : ''}</div>${l.proxima_acao ? `<div class="small">${esc(l.proxima_acao)}</div>` : ''}</div><span class="pill ${l.estagio === 'doou' ? 'green' : l.estagio === 'perdido' ? 'red' : ''}">${ESTAGIOS[l.estagio]}</span></div>`).join('') : '<p class="muted" style="padding:10px 0">Nenhum contato ainda. Toque em + para adicionar.</p>'}</div><button class="fab" id="novo" aria-label="Novo contato">+</button>`);
+  $$('.chip').forEach(c => c.onclick = () => { leadFiltro = c.dataset.e; vContatos(); });
+  let tm; $('#bq').oninput = e => { clearTimeout(tm); tm = setTimeout(() => { leadBusca = e.target.value; vContatos().then(() => { const i = $('#bq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 350); };
+  $$('.item[data-id]').forEach(i => i.onclick = () => leadSheet(i.dataset.id));
+  $('#novo').onclick = novoLead;
+}
+function novoLead() {
+  const d = sheet('Novo contato', `<form id="fl" novalidate><label class="f" for="n">Nome</label><input id="n"><label class="f" for="w">WhatsApp com DDD</label><input id="w" type="tel" inputmode="tel"><label class="f" for="c">Cidade</label><input id="c"><label class="f" for="o">Como chegou até você?</label><select id="o"><option value="">Escolha</option><option value="solicitou_contato">A pessoa pediu para ser contatada</option><option value="relacao_pessoal">Eu a conheço pessoalmente</option></select><label class="f" for="pc">Próximo contato</label><input id="pc" type="date"><p class="err" id="er" role="alert"></p></form>`, '<button class="btn btn-green" id="sv">Salvar contato</button>');
+  $('#sv', d).onclick = () => run($('#sv', d), async () => { await api('POST', '/api/amigo/leads', { nome: $('#n').value, whatsapp: $('#w').value, cidade: $('#c').value, base_legal: $('#o').value, proximo_contato: $('#pc').value }); closeSheet(); toast('Contato salvo'); route(); }, $('#er', d));
+}
+async function leadSheet(id) {
+  const { lead: l, interacoes } = await api('GET', '/api/amigo/leads/' + id);
+  const link = `${origin()}/a/${me.codigo}`, msg = `Olá, ${first(l.nome)}! Aqui é ${first(me.nome)}, Amigo Mobilizador do Instituto Bem Me Care. Você pode ajudar pelo meu link oficial. O pagamento vai direto ao Instituto: ${link}`;
+  const d = sheet(l.nome, `<form id="fl" novalidate><label class="f" for="es">Estágio</label><select id="es">${Object.keys(ESTAGIOS).map(k => `<option value="${k}" ${k === l.estagio ? 'selected' : ''}>${ESTAGIOS[k]}</option>`).join('')}</select>
+  <label class="f" for="w">WhatsApp</label><input id="w" type="tel" value="${esc(l.whatsapp || '')}"><label class="f" for="pa">Próxima ação</label><input id="pa" value="${esc(l.proxima_acao || '')}" maxlength="160"><label class="f" for="pc">Próximo contato</label><input id="pc" type="date" value="${esc(l.proximo_contato || '')}"><label class="f" for="nt">Notas</label><textarea id="nt">${esc(l.notas || '')}</textarea><p class="err" id="er" role="alert"></p></form>
+  ${l.whatsapp ? `<a class="btn btn-green btn-block" style="margin-top:12px" target="_blank" rel="noopener" href="${waLink(l.whatsapp, msg)}" id="wa">Chamar no WhatsApp com meu link</a>` : ''}
+  <h3 style="margin:20px 0 6px">Registros</h3><div class="row"><select id="tp" style="max-width:130px"><option value="nota">Nota</option><option value="whatsapp">WhatsApp</option><option value="ligacao">Ligação</option><option value="visita">Visita</option></select><input id="tx" placeholder="O que aconteceu?" maxlength="1000"><button class="btn btn-blue btn-sm" id="ai" type="button">Add</button></div>
+  <div style="margin-top:8px">${interacoes.map(i => `<div class="item"><div><span class="pill">${esc(i.tipo)}</span> ${esc(i.texto)}</div><span class="small muted">${dtt(i.created_at)}</span></div>`).join('') || '<p class="small muted">Sem registros.</p>'}</div>
+  <button class="btn btn-danger btn-sm" id="del" style="margin-top:16px">Excluir contato</button>`, '<button class="btn btn-dark" id="sv">Salvar</button>');
+  $('#sv', d).onclick = () => run($('#sv', d), async () => { await api('PATCH', '/api/amigo/leads/' + id, { estagio: $('#es').value, whatsapp: $('#w').value, proxima_acao: $('#pa').value, proximo_contato: $('#pc').value, notas: $('#nt').value }); closeSheet(); toast('Salvo'); route(); }, $('#er', d));
+  $('#ai', d).onclick = () => run($('#ai', d), async () => { if (!$('#tx').value.trim()) return; await api('POST', `/api/amigo/leads/${id}/interacoes`, { tipo: $('#tp').value, texto: $('#tx').value }); leadSheet(id); });
+  const wa = $('#wa', d); if (wa) wa.onclick = () => api('POST', `/api/amigo/leads/${id}/interacoes`, { tipo: 'whatsapp', texto: 'Mensagem com link enviada' }).catch(() => {});
+  $('#del', d).onclick = () => { if (confirm('Excluir este contato e seus registros?')) run(null, async () => { await api('DELETE', '/api/amigo/leads/' + id); closeSheet(); toast('Contato excluído'); route(); }); };
+}
+async function vAgenda() {
+  amigoShell('agenda', '<div class="sk"></div>');
+  const { leads } = await api('GET', '/api/amigo/leads');
+  const hoje = new Date().toISOString().slice(0, 10), em7 = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  const ab = leads.filter(l => l.proximo_contato && !['doou', 'perdido'].includes(l.estagio)).sort((a, b) => a.proximo_contato.localeCompare(b.proximo_contato));
+  const grp = [['Atrasados', ab.filter(l => l.proximo_contato < hoje)], ['Hoje', ab.filter(l => l.proximo_contato === hoje)], ['Próximos 7 dias', ab.filter(l => l.proximo_contato > hoje && l.proximo_contato <= em7)], ['Depois', ab.filter(l => l.proximo_contato > em7)]];
+  amigoShell('agenda', `<h2>Agenda</h2><p class="small muted">Contatos com retorno marcado.</p>${grp.map(([t, ls]) => ls.length ? `<h3 style="margin:18px 0 8px">${t}</h3><div class="card">${ls.map(l => `<div class="item" data-id="${l.id}" style="cursor:pointer"><div><b>${esc(l.nome)}</b><div class="small">${esc(l.proxima_acao || 'Retornar contato')}</div></div><span class="small muted">${dt(l.proximo_contato + 'T12:00:00')}</span></div>`).join('')}</div>` : '').join('') || '<div class="card" style="margin-top:12px"><p class="muted">Nada agendado. Defina “próximo contato” nos seus contatos.</p></div>'}`);
+  $$('.item[data-id]').forEach(i => i.onclick = () => leadSheet(i.dataset.id));
+}
+async function vDoacoesAmigo() {
+  amigoShell('doacoes', '<div class="sk"></div>');
+  const [{ doacoes }, { comissoes }] = await Promise.all([api('GET', '/api/amigo/doacoes'), api('GET', '/api/amigo/comissoes')]);
+  const tot = s => comissoes.filter(c => c.status === s).reduce((a, c) => a + c.valor_cent, 0);
+  amigoShell('doacoes', `<h2>Doações do meu link</h2><div class="kpis"><div class="kpi"><b>${brl(tot('a_pagar'))}</b><span>Comissão a receber</span></div><div class="kpi"><b>${brl(tot('paga'))}</b><span>Comissão paga</span></div></div><p class="small muted">Comissões dependem de regras definidas pelo Instituto e de validação jurídica. Nome do doador aparece abreviado.</p>
+  <div class="card" style="margin-top:12px">${doacoes.length ? doacoes.map(x => { const s = STATUS_DOA[x.status] || [x.status, '']; return `<div class="item"><div><b>${esc(x.doador)}</b><div class="small muted">${esc(x.codigo)} · ${dt(x.criada_em)}</div></div><div class="right"><b>${brl(x.valor_cent)}</b><div><span class="pill ${s[1]}">${s[0]}</span></div></div></div>`; }).join('') : '<p class="muted">Ainda não há doações pelo seu link.</p>'}</div>`);
+}
+async function vMais() {
+  amigoShell('mais', `<h2>Meu perfil</h2><div class="card" style="margin-top:12px"><b>${esc(me.nome)}</b><div class="small muted">${esc(me.email)}</div><p style="margin-top:8px"><span class="pill ${me.status === 'ativo' ? 'green' : 'gold'}">${me.status === 'ativo' ? 'Aprovado' : 'Em análise'}</span> ${me.codigo ? `<span class="pill">Código ${esc(me.codigo)}</span>` : ''}</p></div>
+  <div class="stack" style="margin-top:12px"><button class="btn btn-ghost btn-block" id="ps">Alterar senha</button><a class="btn btn-ghost btn-block" href="#/ranking">Ver ranking</a><button class="btn btn-dark btn-block" id="out">Sair</button></div>
+  <div class="card" style="margin-top:16px"><b>Conduta do Amigo Mobilizador</b><p class="small muted" style="margin-top:6px">Apresente o Instituto com respeito, nunca peça depósito em conta pessoal, senhas ou códigos, e envie sempre o link oficial. Contate apenas quem pediu ou quem você conhece.</p></div><div id="inst" style="margin-top:14px"></div>`);
+  $('#ps').onclick = () => senhaSheet(false); $('#out').onclick = logout;
+  let ev = window.__pwa; if (ev) $('#inst').innerHTML = '<button class="btn btn-green btn-block" id="ip">Instalar o app no celular</button>', $('#ip').onclick = () => ev.prompt();
+}
+
+/* ---------- admin ---------- */
+const lbl = { pendente: ['Pendente', 'gold'], ativo: ['Ativo', 'green'], suspenso: ['Suspenso', 'red'] };
+async function vAdmResumo() {
+  adminShell('resumo', '<div class="sk"></div>');
+  const d = await api('GET', '/api/admin/dashboard'), dn = d.doacoes, g = k => dn[k] || { qtd: 0, valor_cent: 0 };
+  const c = d.campanha;
+  adminShell('resumo', `<h2>Resumo</h2><div class="kpis"><div class="kpi"><b>${brl(g('confirmada').valor_cent)}</b><span>Arrecadado (${g('confirmada').qtd} doações)</span></div><div class="kpi"><b>${g('aguardando').qtd}</b><span>Aguardando confirmação (${brl(g('aguardando').valor_cent)})</span></div><div class="kpi"><b>${d.amigos.ativo}</b><span>Amigos ativos</span></div><div class="kpi"><b>${brl(d.comissoes.a_pagar || 0)}</b><span>Comissões a pagar</span></div></div>
+  ${d.amigos.pendente ? `<div class="warn"><b>${d.amigos.pendente} cadastro(s) de Amigos aguardando aprovação.</b> <a href="#/admin/amigos">Revisar</a></div>` : ''}
+  <div class="card" style="margin-top:12px"><b>Esta semana</b><p class="small muted">${d.semana.qtd} doações confirmadas · ${brl(d.semana.valor_cent)}</p></div>
+  <div class="card"><b>Gratidão Bem Me Care</b>${c ? `<p style="margin-top:6px"><span class="pill ${c.status === 'autorizada' ? 'green' : 'gold'}">${esc(c.status)}</span> ${esc(c.nome)}</p><p class="small muted" style="margin-top:6px">${c.emitidos} de ${c.total} números emitidos · ${c.pendentes_emissao} aguardando emissão</p>${c.pode_emitir.ok ? '' : `<p class="small" style="margin-top:6px;color:var(--red)">Emissão bloqueada: ${esc(c.pode_emitir.motivo)}</p>`}` : '<p class="small muted" style="margin-top:6px">Nenhuma campanha criada.</p>'}<a class="btn btn-ghost btn-sm" style="margin-top:10px" href="#/admin/gratidao">Abrir campanha</a></div>`);
+}
+let amFiltro = 'pendente';
+async function vAdmAmigos() {
+  adminShell('amigos', '<div class="sk"></div>');
+  const { amigos } = await api('GET', '/api/admin/amigos?status=' + amFiltro);
+  adminShell('amigos', `<h2>Amigos Mobilizadores</h2><div class="chips" style="margin-top:10px">${['pendente', 'ativo', 'suspenso'].map(s => `<button class="chip ${amFiltro === s ? 'on' : ''}" data-s="${s}">${lbl[s][0]}s</button>`).join('')}</div>
+  ${amigos.map(a => `<div class="card"><div class="row between"><b>${esc(a.nome)}</b><span class="pill ${lbl[a.status][1]}">${lbl[a.status][0]}</span></div><div class="small muted">${esc(a.email)} · ${esc(phone(a.whatsapp))}${a.cidade ? ' · ' + esc(a.cidade) : ''}</div>${a.experiencia ? `<p class="small" style="margin-top:6px">${esc(a.experiencia)}</p>` : ''}<p class="small muted" style="margin-top:6px">${esc(a.nivel)} · ${a.confirmadas} doações confirmadas (${brl(a.valor)}) · ${a.contatos} contatos${a.codigo ? ' · código ' + esc(a.codigo) : ''}</p><div class="row" style="margin-top:10px">${a.status !== 'ativo' ? `<button class="btn btn-green btn-sm" data-a="aprovar" data-id="${a.id}">${a.status === 'pendente' ? 'Aprovar' : 'Reativar'}</button>` : ''}${a.status !== 'suspenso' ? `<button class="btn btn-danger btn-sm" data-a="suspender" data-id="${a.id}">Suspender</button>` : ''}</div></div>`).join('') || '<div class="card" style="margin-top:12px"><p class="muted">Nenhum cadastro nesta lista.</p></div>'}`);
+  $$('.chip').forEach(c => c.onclick = () => { amFiltro = c.dataset.s; vAdmAmigos(); });
+  $$('[data-a]').forEach(b => b.onclick = () => run(b, async () => { await api('POST', `/api/admin/amigos/${b.dataset.id}/${b.dataset.a === 'aprovar' ? (amFiltro === 'suspenso' ? 'reativar' : 'aprovar') : 'suspender'}`, {}); toast('Atualizado'); vAdmAmigos(); }));
+}
+let doFiltro = 'aguardando', doBusca = '';
+async function vAdmDoacoes() {
+  adminShell('doacoes', '<div class="sk"></div>');
+  const q = new URLSearchParams({ status: doFiltro }); if (doBusca) q.set('q', doBusca);
+  const { doacoes } = await api('GET', '/api/admin/doacoes?' + q.toString());
+  adminShell('doacoes', `<div class="row between"><h2>Doações</h2><a class="btn btn-ghost btn-sm" href="/api/admin/export/doacoes">Exportar CSV</a></div><input id="bq" type="search" placeholder="Buscar nome, e-mail ou código" value="${esc(doBusca)}" style="margin:12px 0 8px"><div class="chips">${['aguardando', 'confirmada', 'estornada'].map(s => `<button class="chip ${doFiltro === s ? 'on' : ''}" data-s="${s}">${STATUS_DOA[s][0]}s</button>`).join('')}<button class="chip" id="lanc">+ Lançar doação</button></div>
+  ${doacoes.map(x => `<div class="card"><div class="row between"><b>${esc(x.nome || 'Anônimo')}</b><b>${brl(x.valor_cent)}</b></div><div class="small muted">${esc(x.codigo)} · ${dtt(x.created_at)}${x.email ? ' · ' + esc(x.email) : ''}${x.amigo_nome ? ' · via ' + esc(first(x.amigo_nome)) : ''}</div>${x.numeros_devidos ? `<div class="small" style="margin-top:4px">Números: ${x.numeros_emitidos}/${x.numeros_devidos}</div>` : ''}${x.referencia ? `<div class="small muted">Ref.: ${esc(x.referencia)}</div>` : ''}<div class="row wrap-r" style="margin-top:10px">${x.status === 'aguardando' ? `<button class="btn btn-green btn-sm" data-c="${x.id}">Confirmar pagamento</button>` : ''}${x.status === 'confirmada' ? `<button class="btn btn-danger btn-sm" data-e="${x.id}">Estornar</button>` : ''}${!x.anonimizado ? `<button class="btn btn-ghost btn-sm" data-an="${x.id}">Anonimizar (LGPD)</button>` : ''}</div></div>`).join('') || '<div class="card"><p class="muted">Nada por aqui.</p></div>'}`);
+  let tm; $('#bq').oninput = e => { clearTimeout(tm); tm = setTimeout(() => { doBusca = e.target.value; vAdmDoacoes().then(() => { const i = $('#bq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 350); };
+  $$('.chip[data-s]').forEach(c => c.onclick = () => { doFiltro = c.dataset.s; vAdmDoacoes(); });
+  $$('[data-c]').forEach(b => b.onclick = () => { const ref = prompt('Referência do pagamento (ex.: ID do Pix no extrato):', ''); if (ref === null) return; run(b, async () => { const r = await api('POST', `/api/admin/doacoes/${b.dataset.c}/confirmar`, { referencia: ref }); toast(r.numeros_emitidos ? `Confirmada. ${r.numeros_emitidos} número(s) emitido(s).` : 'Confirmada'); vAdmDoacoes(); }); });
+  $$('[data-e]').forEach(b => b.onclick = () => { if (confirm('Estornar esta doação? Números emitidos serão liberados.')) run(b, async () => { const r = await api('POST', `/api/admin/doacoes/${b.dataset.e}/estornar`, {}); toast(r.comissao_ja_paga ? 'Estornada. Atenção: a comissão já havia sido paga.' : 'Estornada'); vAdmDoacoes(); }); });
+  $$('[data-an]').forEach(b => b.onclick = () => { if (confirm('Remover nome, e-mail e WhatsApp desta doação? Não dá para desfazer.')) run(b, async () => { await api('POST', `/api/admin/doacoes/${b.dataset.an}/anonimizar`, {}); toast('Dados removidos'); vAdmDoacoes(); }); });
+  $('#lanc').onclick = () => { const d = sheet('Lançar doação', `<form novalidate><label class="f" for="n">Nome</label><input id="n"><label class="f" for="e">E-mail</label><input id="e" type="email"><label class="f" for="v">Valor (R$)</label><input id="v" type="number" step="1" inputmode="numeric"><label class="f" for="f">Forma</label><select id="f"><option value="pix">Pix</option><option value="transferencia">Transferência</option><option value="dinheiro">Dinheiro</option></select><label class="f" for="am">Código do Amigo (opcional)</label><input id="am" autocapitalize="characters"><p class="err" id="er" role="alert"></p></form>`, '<button class="btn btn-green" id="sv">Lançar</button>'); $('#sv', d).onclick = () => run($('#sv', d), async () => { await api('POST', '/api/admin/doacoes', { nome: $('#n').value, email: $('#e').value, valor: Number($('#v').value), forma: $('#f').value, amigo: $('#am').value }); closeSheet(); toast('Lançada como aguardando'); vAdmDoacoes(); }, $('#er', d)); };
+}
+async function vAdmGratidao() {
+  adminShell('gratidao', '<div class="sk"></div>');
+  const { campanhas } = await api('GET', '/api/admin/campanhas'), c = campanhas.find(x => x.status !== 'encerrada') || null;
+  const banner = '<div class="warn"><b>Regra do sistema:</b> números só são emitidos com o número e a data da autorização registrados, a campanha marcada como autorizada e até a data do sorteio. Confirme o plano autorizado (prêmios, extração da Loteria Federal e regra de apuração) com o jurídico.</div>';
+  if (!c) {
+    adminShell('gratidao', `<h2>Gratidão Bem Me Care</h2>${banner}<div class="card" style="margin-top:12px"><h3>Nova campanha</h3><form id="fc" novalidate>${campoCamp({})}<p class="err" id="er" role="alert"></p><button class="btn btn-dark btn-block" style="margin-top:14px">Criar em rascunho</button></form></div>`);
+    $('#fc').onsubmit = ev => { ev.preventDefault(); run($('#fc button'), async () => { await api('POST', '/api/admin/campanhas', lerCamp()); toast('Campanha criada'); vAdmGratidao(); }, $('#er')); };
+    return;
+  }
+  const hoje = new Date().toISOString().slice(0, 10);
+  const chk = [['Número da autorização', !!c.numero_autorizacao], ['Data da autorização', !!c.data_autorizacao], ['Data do sorteio no futuro', !!c.data_sorteio && c.data_sorteio >= hoje], ['Extração da Loteria Federal', !!c.extracao], ['Marcada como autorizada', c.status === 'autorizada']];
+  const apur = c.status === 'apurada';
+  adminShell('gratidao', `<h2>Gratidão Bem Me Care</h2>${banner}
+  <div class="card" style="margin-top:12px"><div class="row between"><b>${esc(c.nome)}</b><span class="pill ${c.status === 'autorizada' ? 'green' : c.status === 'apurada' ? 'gold' : ''}">${esc(c.status)}</span></div>${chk.map(x => `<div class="small" style="margin-top:4px">${x[1] ? '✅' : '⬜'} ${x[0]}</div>`).join('')}${apur ? `<p class="ok-msg" style="margin-top:12px">Apurada. Resultado ${esc(c.resultado)} · número vencedor <b>${String(c.numero_vencedor).padStart(c.digitos, '0')}</b></p>` : ''}
+  <div class="row wrap-r" style="margin-top:12px">${!apur && c.status !== 'autorizada' ? '<button class="btn btn-green btn-sm" id="aut">Marcar como autorizada</button>' : ''}${c.status === 'autorizada' ? '<button class="btn btn-blue btn-sm" id="emit">Emitir números pendentes</button><button class="btn btn-dark btn-sm" id="apu">Apurar sorteio</button><button class="btn btn-ghost btn-sm" id="rasc">Voltar a rascunho</button>' : ''}<button class="btn btn-ghost btn-sm" id="nums">Ver números</button></div></div>
+  ${apur ? '' : `<div class="card"><h3>Dados da campanha</h3><form id="fc" novalidate>${campoCamp(c)}<p class="err" id="er" role="alert"></p><button class="btn btn-dark btn-block" style="margin-top:14px">Salvar dados</button></form></div>`}`);
+  const patch = body => run(null, async () => { await api('PATCH', '/api/admin/campanhas/' + c.id, body); toast('Atualizado'); vAdmGratidao(); });
+  if ($('#fc')) $('#fc').onsubmit = ev => { ev.preventDefault(); run($('#fc button'), async () => { await api('PATCH', '/api/admin/campanhas/' + c.id, lerCamp(true)); toast('Salvo'); vAdmGratidao(); }, $('#er')); };
+  if ($('#aut')) $('#aut').onclick = () => patch({ status: 'autorizada' });
+  if ($('#rasc')) $('#rasc').onclick = () => patch({ status: 'rascunho' });
+  if ($('#emit')) $('#emit').onclick = () => run($('#emit'), async () => { const r = await api('POST', `/api/admin/campanhas/${c.id}/emitir-pendentes`, {}); toast(`${r.emitidos} número(s) emitido(s)`); });
+  if ($('#apu')) $('#apu').onclick = () => { const d = sheet('Apurar sorteio', `<p class="small muted">Informe o 1º prêmio da Loteria Federal da extração ${esc(c.extracao || '')}. Regra aplicada pelo sistema: número exato ou o mais próximo; em empate, o maior. Confira com o plano autorizado.</p><form novalidate><label class="f" for="rs">1º prêmio da Loteria Federal</label><input id="rs" inputmode="numeric" placeholder="ex.: 12345"><p class="err" id="er" role="alert"></p></form><div id="out"></div>`, '<button class="btn btn-dark" id="ok">Apurar</button>'); $('#ok', d).onclick = () => { if (!confirm('A apuração encerra a campanha e não pode ser desfeita. Continuar?')) return; run($('#ok', d), async () => { const r = await api('POST', `/api/admin/campanhas/${c.id}/apurar`, { resultado: $('#rs').value }); $('#out', d).innerHTML = `<div class="ok-msg" style="margin-top:12px">Número vencedor <b>${esc(r.numero_vencedor)}</b> ${r.exato ? '(exato)' : '(mais próximo)'}<br>${esc(r.ganhador.nome)} · ${esc(r.ganhador.email || '')} · ${esc(phone(r.ganhador.whatsapp))}<br>Doação ${esc(r.ganhador.doacao)}</div>`; }, $('#er', d)); }; };
+  $('#nums').onclick = () => run($('#nums'), async () => { const r = await api('GET', `/api/admin/campanhas/${c.id}/numeros`); sheet('Números emitidos (' + r.numeros.length + ')', r.numeros.length ? `<table><tr><th>Nº</th><th>Doação</th><th>Doador</th></tr>${r.numeros.map(n => `<tr><td><b>${esc(n.numero)}</b></td><td>${esc(n.doacao)}</td><td>${esc(n.nome || '')}</td></tr>`).join('')}</table>` : '<p class="muted">Nenhum número emitido.</p>'); });
+}
+function campoCamp(c) {
+  const v = k => esc(c[k] == null ? '' : c[k]);
+  return `<label class="f" for="cn">Nome da campanha</label><input id="cn" value="${v('nome')}"><div class="grid2"><div><label class="f" for="cv">Valor por número (R$)</label><input id="cv" type="number" step="1" inputmode="numeric" value="${c.valor_por_numero_cent ? c.valor_por_numero_cent / 100 : ''}"></div><div><label class="f" for="ct">Total de números</label><input id="ct" type="number" step="1" inputmode="numeric" value="${v('total_numeros')}"></div></div>
+  <label class="f" for="ca">Nº da autorização</label><input id="ca" value="${v('numero_autorizacao')}"><div class="grid2"><div><label class="f" for="co">Órgão</label><input id="co" value="${v('orgao')}" placeholder="SPA/MF"></div><div><label class="f" for="cd">Data da autorização</label><input id="cd" type="date" value="${v('data_autorizacao')}"></div></div>
+  <div class="grid2"><div><label class="f" for="cs">Data do sorteio</label><input id="cs" type="date" value="${v('data_sorteio')}"></div><div><label class="f" for="cx">Extração</label><input id="cx" value="${v('extracao')}" placeholder="Loteria Federal, concurso..."></div></div><label class="f" for="cr">Regra de apuração (conforme plano autorizado)</label><textarea id="cr">${v('regra')}</textarea>`;
+}
+function lerCamp(edit) {
+  const o = { nome: $('#cn').value, numero_autorizacao: $('#ca').value, orgao: $('#co').value, data_autorizacao: $('#cd').value, data_sorteio: $('#cs').value, extracao: $('#cx').value, regra: $('#cr').value };
+  if ($('#cv').value) o.valor_por_numero = Number($('#cv').value); if ($('#ct').value) o.total_numeros = Number($('#ct').value);
+  return o;
+}
+async function vAdmComissoes() {
+  adminShell('comissoes', '<div class="sk"></div>');
+  const { comissoes } = await api('GET', '/api/admin/comissoes');
+  const ap = comissoes.filter(c => c.status === 'a_pagar');
+  adminShell('comissoes', `<h2>Comissões</h2><p class="small muted">Somente doações confirmadas geram comissão. Percentuais ficam em Ajustes e valem a partir da próxima confirmação.</p><div class="kpis"><div class="kpi"><b>${brl(ap.reduce((a, c) => a + c.valor_cent, 0))}</b><span>A pagar</span></div><div class="kpi"><b>${brl(comissoes.filter(c => c.status === 'paga').reduce((a, c) => a + c.valor_cent, 0))}</b><span>Pagas</span></div></div>
+  <div class="card">${comissoes.map(c => `<div class="item"><label style="display:flex;gap:10px;align-items:flex-start">${c.status === 'a_pagar' ? `<input type="checkbox" data-id="${c.id}">` : ''}<span><b>${esc(c.amigo_nome)}</b><div class="small muted">${esc(c.doacao_codigo)} · ${(c.pct_bp / 100).toFixed(2)}% · ${dt(c.created_at)}${c.referencia ? ' · ref ' + esc(c.referencia) : ''}</div></span></label><div class="right"><b>${brl(c.valor_cent)}</b><div><span class="pill ${c.status === 'paga' ? 'green' : c.status === 'cancelada' ? 'red' : 'gold'}">${esc(c.status.replace('_', ' '))}</span></div></div></div>`).join('') || '<p class="muted">Sem comissões.</p>'}</div>${ap.length ? '<button class="btn btn-dark btn-block" id="pg" style="margin-top:12px">Marcar selecionadas como pagas</button>' : ''}`);
+  if ($('#pg')) $('#pg').onclick = () => { const ids = $$('input[data-id]:checked').map(i => i.dataset.id); if (!ids.length) return toast('Selecione ao menos uma'); const ref = prompt('Referência do pagamento (ex.: lote Pix 15/12):', ''); if (!ref) return; run($('#pg'), async () => { const r = await api('POST', '/api/admin/comissoes/pagar', { ids, referencia: ref }); toast(r.pagas + ' paga(s)'); vAdmComissoes(); }); };
+}
+async function vAdmAjustes() {
+  adminShell('ajustes', '<div class="sk"></div>');
+  const { config: c } = await api('GET', '/api/admin/config'), pc = k => (Number(c['comissao_bp_' + k]) / 100).toString();
+  adminShell('ajustes', `<h2>Ajustes</h2><form id="fa" novalidate><div class="card"><h3>Recebimento</h3><label class="f" for="pk">Chave Pix do Instituto</label><input id="pk" value="${esc(c.pix_chave)}" autocomplete="off"><div class="grid2"><div><label class="f" for="pn">Nome do recebedor</label><input id="pn" value="${esc(c.pix_nome)}" maxlength="25"></div><div><label class="f" for="pci">Cidade</label><input id="pci" value="${esc(c.pix_cidade)}" maxlength="15"></div></div><label class="f" for="vm">Valor mínimo de doação (R$)</label><input id="vm" type="number" step="1" value="${Number(c.valor_minimo_cent) / 100}"><label class="f" for="wi">WhatsApp do Instituto</label><input id="wi" value="${esc(c.whatsapp_instituto)}"></div>
+  <div class="card"><h3>Comissão por nível (%)</h3><p class="small muted">Deixe 0 até o percentual ser definido e validado pelo jurídico.</p><div class="grid2">${[['semente', 'Amigo Semente'], ['mobilizador', 'Amigo Mobilizador'], ['referencia', 'Amigo Referência'], ['embaixador', 'Amigo Embaixador']].map(([k, n]) => `<div><label class="f" for="cb_${k}">${n}</label><input id="cb_${k}" type="number" step="0.5" min="0" max="50" value="${pc(k)}"></div>`).join('')}</div></div>
+  <div class="card"><h3>Níveis (doações confirmadas)</h3><div class="grid2">${[['mobilizador', 'Mobilizador'], ['referencia', 'Referência'], ['embaixador', 'Embaixador']].map(([k, n]) => `<div><label class="f" for="nv_${k}">A partir de: ${n}</label><input id="nv_${k}" type="number" step="1" min="1" value="${c['nivel_min_' + k]}"></div>`).join('')}</div></div><p class="err" id="er" role="alert"></p><button class="btn btn-dark btn-block" style="margin-top:12px">Salvar ajustes</button></form>`);
+  $('#fa').onsubmit = ev => { ev.preventDefault(); run($('#fa button'), async () => {
+    const b = { pix_chave: $('#pk').value, pix_nome: $('#pn').value, pix_cidade: $('#pci').value, valor_minimo_cent: String(Math.round(Number($('#vm').value) * 100)), whatsapp_instituto: $('#wi').value };
+    ['semente', 'mobilizador', 'referencia', 'embaixador'].forEach(k => b['comissao_bp_' + k] = String(Math.round(Number($('#cb_' + k).value) * 100)));
+    ['mobilizador', 'referencia', 'embaixador'].forEach(k => b['nivel_min_' + k] = String(Math.round(Number($('#nv_' + k).value))));
+    await api('PUT', '/api/admin/config', b); toast('Ajustes salvos'); cfg = await api('GET', '/api/public/config');
+  }, $('#er')); };
+}
+async function vAdmAuditoria() {
+  adminShell('auditoria', '<div class="sk"></div>');
+  const { eventos } = await api('GET', '/api/admin/auditoria');
+  adminShell('auditoria', `<h2>Auditoria</h2><p class="small muted">Últimas 200 ações sensíveis.</p><div class="card" style="margin-top:12px">${eventos.map(e => `<div class="item"><div><b>${esc(e.acao)}</b><div class="small muted">${esc(e.nome || 'sistema')}${e.detalhe ? ' · ' + esc(e.detalhe) : ''}</div></div><span class="small muted">${dtt(e.quando)}</span></div>`).join('') || '<p class="muted">Sem eventos.</p>'}</div>`);
+}
+
+/* ---------- rotas ---------- */
+async function route() {
+  closeSheet();
+  const m = location.pathname.match(/^\/a\/([A-Za-z0-9]{4,12})\/?$/);
+  try {
+    if (m) return await vDoar(m[1].toUpperCase());
+    const h = (location.hash || '#/').slice(1).split('?')[0].replace(/\/+$/, '') || '/', p = h.split('/').filter(Boolean);
+    const need = role => { if (!me || (role && me.role !== role)) { location.hash = '#/entrar'; return false; } return true; };
+    if (!p.length) return vHome();
+    if (p[0] === 'entrar') return me ? go(me.role === 'admin' ? '#/admin/resumo' : '#/painel/inicio') : vEntrar();
+    if (p[0] === 'cadastro') return vCadastro();
+    if (p[0] === 'ranking') return vRanking();
+    if (p[0] === 'consulta') return vConsulta();
+    if (p[0] === 'doar') return vDoar(null);
+    if (p[0] === 'setup') return vSetup();
+    if (p[0] === 'painel') {
+      if (!need('amigo')) return;
+      if (me.must_change) senhaSheet(true);
+      const t = p[1] || 'inicio'; const V = { inicio: vInicio, contatos: vContatos, agenda: vAgenda, doacoes: vDoacoesAmigo, mais: vMais };
+      return await (V[t] || vInicio)();
+    }
+    if (p[0] === 'admin') {
+      if (!need('admin')) return;
+      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, ajustes: vAdmAjustes, auditoria: vAdmAuditoria };
+      return await (V[t] || vAdmResumo)();
+    }
+    vHome();
+  } catch (e) {
+    if (e.status === 401) return;
+    if (e.trocar_senha) return senhaSheet(true);
+    const msg = e.codigo === 'db' ? 'O banco de dados ainda não foi configurado. Adicione a variável DATABASE_URL na Vercel e publique de novo.' : e.codigo === 'cfg' ? 'Falta configurar variáveis de segurança na Vercel (SESSION_SECRET).' : (e.erro || 'Erro inesperado.');
+    publicShell(`<div class="card" style="margin-top:8px"><h2>Não foi possível carregar</h2><p class="muted" style="margin-top:8px">${esc(msg)}</p><button class="btn btn-dark" style="margin-top:12px" onclick="location.reload()">Tentar de novo</button></div>`);
+  }
+}
+async function boot() {
+  try { cfg = await api('GET', '/api/public/config'); } catch (e) { cfg = null; if (e.codigo === 'db' || e.codigo === 'cfg') { await route(); return; } }
+  try { me = (await api('GET', '/api/me')).user; } catch (e) { me = null; if (e.trocar_senha) me = { must_change: true, role: 'amigo' }; }
+  window.addEventListener('hashchange', route);
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.__pwa = e; });
+  await route();
+}
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+boot();
+})();

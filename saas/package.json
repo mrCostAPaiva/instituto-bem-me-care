@@ -1,0 +1,8 @@
+{
+  "name": "amigos-bem-me-care-crm",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CRM dos Amigos Mobilizadores Bem Me Care (Instituto Bem Me Care)",
+  "scripts": { "test": "node test/test.js" },
+  "dependencies": { "@neondatabase/serverless": "^1.0.0" }
+}
