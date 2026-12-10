@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/api/:p*", "destination": "/api/index?__p=:p*" },
     { "source": "/a/:code", "destination": "/index.html" }
   ],
   "headers": [
