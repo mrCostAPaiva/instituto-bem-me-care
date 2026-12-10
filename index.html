@@ -636,18 +636,12 @@ footer a{display:block;text-decoration:none;margin:4px 0;padding:6px 0}
         <ul><li>Comunicação clara e respeitosa</li><li>Ética e organização</li><li>Respeito ao doador e à sua decisão</li></ul>
         <p class="note" style="color:#9fb8cf;margin-top:18px">Remuneração, vínculo e metas dependem de validação jurídica e serão informados no processo seletivo. Não há promessa de ganhos.</p>
       </div>
-      <form class="card light form" id="f-amigo" novalidate>
-        <h3>Cadastro de interesse</h3>
-        <label for="a-nome">Nome completo</label><input id="a-nome" autocomplete="name">
-        <label for="a-mail">E-mail</label><input id="a-mail" type="email" autocomplete="email" inputmode="email">
-        <label for="a-tel">WhatsApp</label><input id="a-tel" type="tel" inputmode="tel" autocomplete="tel">
-        <label for="a-cid">Cidade e estado</label><input id="a-cid" autocomplete="address-level2">
-        <label for="a-exp">Experiência principal</label>
-        <select id="a-exp"><option>Atendimento ou relacionamento</option><option>Vendas ou prospecção</option><option>Telemarketing</option><option>Transição de carreira</option><option>Outra</option></select>
-        <label class="chk"><input type="checkbox" id="a-ok"><span>Concordo em compartilhar estes dados com o Instituto para análise do meu interesse, conforme o aviso de privacidade.</span></label>
-        <button class="btn btn-dark btn-block" type="submit" style="margin-top:20px">Quero ser Amigo Bem Me Care</button>
-        <div class="ok" id="ok-a" role="status"></div>
-      </form>
+      <div class="card light form" id="f-amigo">
+        <h3>Cadastro de Amigo Mobilizador</h3>
+        <p style="margin:6px 0 0">O cadastro é feito na plataforma oficial dos Amigos Bem Me Care, com e-mail e senha. Após a análise, você recebe seu link oficial e acompanha seus contatos e doações.</p>
+        <a class="btn btn-dark btn-block" style="margin-top:20px" href="https://amigos-bem-me-care.vercel.app/#/cadastro" rel="noopener">Fazer meu cadastro</a>
+        <p class="note" style="margin-top:12px">Já é Amigo? <a href="https://amigos-bem-me-care.vercel.app/#/entrar" rel="noopener">Entrar no painel</a>.</p>
+      </div>
     </div>
   </div>
 </section>
@@ -959,16 +953,6 @@ footer a{display:block;text-decoration:none;margin:4px 0;padding:6px 0}
       if(dt<2700)requestAnimationFrame(tick);else c.clearRect(0,0,cv.width,cv.height);
     })(t0);
   }
-
-  // formulário de Amigo
-  $('#f-amigo').addEventListener('submit',function(e){
-    e.preventDefault();
-    var ok=$('#ok-a'), n=$('#a-nome').value.trim();
-    ok.style.display='block';
-    if(!n){ok.textContent='Informe seu nome para continuar.';return}
-    if(!$('#a-ok').checked){ok.textContent='Marque a autorização de uso dos dados para continuar.';return}
-    ok.textContent='Obrigado, '+n.split(' ')[0]+'. Protótipo: seus dados não foram enviados.';
-  });
 
   // PWA
   var deferred=null, btn=$('#install');
