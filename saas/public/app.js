@@ -68,7 +68,7 @@ function amigoShell(tab, inner) {
   <main class="page wrap">${inner}</main><nav class="nav" aria-label="Painel do Amigo">${T.map(t => `<a href="#/painel/${t[0]}" class="${tab === t[0] ? 'on' : ''}" ${tab === t[0] ? 'aria-current="page"' : ''}>${ic(t[2])}${t[1]}</a>`).join('')}</nav></div>`;
 }
 function adminShell(tab, inner) {
-  const T = [['resumo', 'Resumo'], ['amigos', 'Amigos'], ['doacoes', 'Doações'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões'], ['ajustes', 'Ajustes'], ['auditoria', 'Auditoria']];
+  const T = [['resumo', 'Resumo'], ['amigos', 'Amigos'], ['doacoes', 'Doações'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões'], ['mensagens', 'Mensagens'], ['ajustes', 'Ajustes'], ['auditoria', 'Auditoria']];
   app.innerHTML = `<div class="shell" style="padding-bottom:30px"><header class="bar"><div class="wrap">${brand('#/admin/resumo')}<button class="btn btn-ghost btn-sm" id="sair">Sair</button></div><nav class="tabs" aria-label="Administração">${T.map(t => `<a href="#/admin/${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}</a>`).join('')}</nav></header><main class="page wrap">${inner}</main></div>`;
   $('#sair').onclick = logout;
 }
@@ -222,6 +222,7 @@ async function vAdmResumo() {
   const d = await api('GET', '/api/admin/dashboard'), dn = d.doacoes, g = k => dn[k] || { qtd: 0, valor_cent: 0 };
   const c = d.campanha;
   adminShell('resumo', `<h2>Resumo</h2><div class="kpis"><div class="kpi"><b>${brl(g('confirmada').valor_cent)}</b><span>Arrecadado (${g('confirmada').qtd} doações)</span></div><div class="kpi"><b>${g('aguardando').qtd}</b><span>Aguardando confirmação (${brl(g('aguardando').valor_cent)})</span></div><div class="kpi"><b>${d.amigos.ativo}</b><span>Amigos ativos</span></div><div class="kpi"><b>${brl(d.comissoes.a_pagar || 0)}</b><span>Comissões a pagar</span></div></div>
+  ${d.mensagens_novas ? `<div class="warn"><b>${d.mensagens_novas} mensagem(ns) nova(s) do atendimento.</b> <a href="#/admin/mensagens">Ver</a></div>` : ''}
   ${d.amigos.pendente ? `<div class="warn"><b>${d.amigos.pendente} cadastro(s) de Amigos aguardando aprovação.</b> <a href="#/admin/amigos">Revisar</a></div>` : ''}
   <div class="card" style="margin-top:12px"><b>Esta semana</b><p class="small muted">${d.semana.qtd} doações confirmadas · ${brl(d.semana.valor_cent)}</p></div>
   <div class="card"><b>Gratidão Bem Me Care</b>${c ? `<p style="margin-top:6px"><span class="pill ${c.status === 'autorizada' ? 'green' : 'gold'}">${esc(c.status)}</span> ${esc(c.nome)}</p><p class="small muted" style="margin-top:6px">${c.emitidos} de ${c.total} números emitidos · ${c.pendentes_emissao} aguardando emissão</p>${c.pode_emitir.ok ? '' : `<p class="small" style="margin-top:6px;color:var(--red)">Emissão bloqueada: ${esc(c.pode_emitir.motivo)}</p>`}` : '<p class="small muted" style="margin-top:6px">Nenhuma campanha criada.</p>'}<a class="btn btn-ghost btn-sm" style="margin-top:10px" href="#/admin/gratidao">Abrir campanha</a></div>`);
@@ -292,6 +293,15 @@ async function vAdmComissoes() {
   <div class="card">${comissoes.map(c => `<div class="item"><label style="display:flex;gap:10px;align-items:flex-start">${c.status === 'a_pagar' ? `<input type="checkbox" data-id="${c.id}">` : ''}<span><b>${esc(c.amigo_nome)}</b><div class="small muted">${esc(c.doacao_codigo)} · ${(c.pct_bp / 100).toFixed(2)}% · ${dt(c.created_at)}${c.referencia ? ' · ref ' + esc(c.referencia) : ''}</div></span></label><div class="right"><b>${brl(c.valor_cent)}</b><div><span class="pill ${c.status === 'paga' ? 'green' : c.status === 'cancelada' ? 'red' : 'gold'}">${esc(c.status.replace('_', ' '))}</span></div></div></div>`).join('') || '<p class="muted">Sem comissões.</p>'}</div>${ap.length ? '<button class="btn btn-dark btn-block" id="pg" style="margin-top:12px">Marcar selecionadas como pagas</button>' : ''}`);
   if ($('#pg')) $('#pg').onclick = () => { const ids = $$('input[data-id]:checked').map(i => i.dataset.id); if (!ids.length) return toast('Selecione ao menos uma'); const ref = prompt('Referência do pagamento (ex.: lote Pix 15/12):', ''); if (!ref) return; run($('#pg'), async () => { const r = await api('POST', '/api/admin/comissoes/pagar', { ids, referencia: ref }); toast(r.pagas + ' paga(s)'); vAdmComissoes(); }); };
 }
+let msgFiltro = 'nova';
+async function vAdmMensagens() {
+  adminShell('mensagens', '<div class="sk"></div>');
+  const { mensagens } = await api('GET', '/api/admin/mensagens?status=' + msgFiltro);
+  adminShell('mensagens', `<h2>Mensagens</h2><p class="small muted">Pedidos de contato feitos pelo atendimento virtual.</p><div class="chips" style="margin-top:10px"><button class="chip ${msgFiltro === 'nova' ? 'on' : ''}" data-s="nova">Novas</button><button class="chip ${msgFiltro === 'respondida' ? 'on' : ''}" data-s="respondida">Respondidas</button></div>
+  ${mensagens.map(m => { const w = dig(m.contato); const isMail = m.contato.includes('@'); return `<div class="card"><div class="row between"><b>${esc(m.nome)}</b><span class="small muted">${dtt(m.created_at)}</span></div><div class="small muted">${esc(m.contato)} · ${esc(m.origem || '')}</div><p style="margin-top:8px;white-space:pre-wrap">${esc(m.mensagem)}</p><div class="row wrap-r" style="margin-top:10px">${!isMail && w.length >= 10 ? `<a class="btn btn-green btn-sm" target="_blank" rel="noopener" href="${waLink(w, 'Olá, ' + first(m.nome) + '! Aqui é da equipe do Instituto Bem Me Care, sobre a sua mensagem.')}">Responder no WhatsApp</a>` : ''}${isMail ? `<a class="btn btn-blue btn-sm" href="mailto:${esc(m.contato)}">Responder por e-mail</a>` : ''}${m.status === 'nova' ? `<button class="btn btn-ghost btn-sm" data-r="${m.id}">Marcar como respondida</button>` : ''}</div></div>`; }).join('') || '<div class="card" style="margin-top:12px"><p class="muted">Nenhuma mensagem aqui.</p></div>'}`);
+  $$('.chip').forEach(c => c.onclick = () => { msgFiltro = c.dataset.s; vAdmMensagens(); });
+  $$('[data-r]').forEach(b => b.onclick = () => run(b, async () => { await api('POST', `/api/admin/mensagens/${b.dataset.r}/responder`, {}); toast('Marcada como respondida'); vAdmMensagens(); }));
+}
 async function vAdmAjustes() {
   adminShell('ajustes', '<div class="sk"></div>');
   const { config: c } = await api('GET', '/api/admin/config'), pc = k => (Number(c['comissao_bp_' + k]) / 100).toString();
@@ -334,7 +344,7 @@ async function route() {
     }
     if (p[0] === 'admin') {
       if (!need('admin')) return;
-      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, ajustes: vAdmAjustes, auditoria: vAdmAuditoria };
+      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria };
       return await (V[t] || vAdmResumo)();
     }
     vHome();

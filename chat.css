@@ -1,0 +1,41 @@
+.bmc-fab{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;align-items:center;gap:10px;font-family:inherit}
+.bmc-fab .bmc-tip{background:#fff;color:#0f2438;border-radius:16px;padding:9px 13px;font-size:14px;font-weight:600;box-shadow:0 8px 26px rgba(15,36,56,.18);border:1px solid #dce8f3;max-width:190px;line-height:1.25}
+.bmc-fab button.bmc-open{width:68px;height:68px;border-radius:50%;border:3px solid #fff;padding:0;background:#fff;box-shadow:0 10px 30px rgba(52,101,139,.4);cursor:pointer;overflow:hidden;flex:none}
+.bmc-fab button.bmc-open img{width:100%;height:100%;display:block;object-fit:cover}
+.bmc-fab button.bmc-open:focus-visible{outline:3px solid #34658B;outline-offset:3px}
+.bmc-with-nav .bmc-fab{bottom:88px}
+.bmc-panel{position:fixed;right:16px;bottom:16px;z-index:100;width:min(392px,calc(100vw - 24px));height:min(620px,calc(100dvh - 32px));background:#fff;border-radius:24px;box-shadow:0 24px 70px rgba(15,36,56,.35);display:none;flex-direction:column;overflow:hidden;font-family:inherit;color:#0f2438}
+.bmc-panel.on{display:flex}
+.bmc-hd{display:flex;align-items:center;gap:12px;padding:14px 14px 12px;background:linear-gradient(135deg,#34658B,#2a5578);color:#fff}
+.bmc-hd img{width:46px;height:46px;border-radius:50%;border:2px solid #fff;background:#fff;object-fit:cover}
+.bmc-hd b{display:block;font-size:16px;line-height:1.15}.bmc-hd small{opacity:.88;font-size:12.5px}
+.bmc-hd button{margin-left:auto;background:rgba(255,255,255,.16);border:0;color:#fff;width:36px;height:36px;border-radius:50%;font-size:22px;line-height:1;cursor:pointer}
+.bmc-hd button:focus-visible{outline:2px solid #fff}
+.bmc-msgs{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:#f3f8fd;-webkit-overflow-scrolling:touch}
+.bmc-m{max-width:86%;padding:10px 13px;border-radius:18px;font-size:15px;line-height:1.42;white-space:pre-wrap;word-wrap:break-word}
+.bmc-m.bot{background:#fff;border:1px solid #dce8f3;border-bottom-left-radius:6px;align-self:flex-start}
+.bmc-m.me{background:#34658B;color:#fff;border-bottom-right-radius:6px;align-self:flex-end}
+.bmc-m.sys{align-self:center;background:transparent;color:#5b6f82;font-size:12.5px;text-align:center;max-width:94%}
+.bmc-typing{display:inline-flex;gap:4px;align-items:center}.bmc-typing i{width:7px;height:7px;border-radius:50%;background:#82B9ED;animation:bmcb 1s infinite}
+.bmc-typing i:nth-child(2){animation-delay:.15s}.bmc-typing i:nth-child(3){animation-delay:.3s}
+@keyframes bmcb{0%,80%,100%{transform:translateY(0);opacity:.5}40%{transform:translateY(-4px);opacity:1}}
+.bmc-chips{display:flex;flex-wrap:wrap;gap:8px;align-self:flex-start}
+.bmc-chips button{background:#fff;border:1.5px solid #82B9ED;color:#2a5578;border-radius:999px;padding:8px 13px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.bmc-chips button:focus-visible{outline:2px solid #34658B}
+.bmc-ft{padding:10px;border-top:1px solid #e3edf6;background:#fff}
+.bmc-row{display:flex;gap:8px;align-items:flex-end}
+.bmc-row textarea{flex:1;resize:none;border:1.5px solid #cfdeec;border-radius:16px;padding:10px 12px;font:inherit;font-size:16px;line-height:1.3;max-height:96px;min-height:44px;color:#0f2438}
+.bmc-row textarea:focus{outline:none;border-color:#34658B}
+.bmc-send{background:#8CBF46;color:#10240a;border:0;border-radius:14px;height:44px;padding:0 16px;font:inherit;font-weight:800;cursor:pointer}
+.bmc-send:disabled{opacity:.5;cursor:default}
+.bmc-note{font-size:11.5px;color:#6b7e90;margin:6px 4px 0;text-align:center}
+.bmc-link{background:none;border:0;color:#34658B;font:inherit;font-size:13px;font-weight:700;text-decoration:underline;cursor:pointer;padding:6px}
+.bmc-form{display:flex;flex-direction:column;gap:8px;background:#fff;border:1px solid #dce8f3;border-radius:16px;padding:12px;align-self:stretch}
+.bmc-form label{font-size:13px;font-weight:700}
+.bmc-form input[type=text],.bmc-form textarea{border:1.5px solid #cfdeec;border-radius:12px;padding:9px 11px;font:inherit;font-size:16px;width:100%;box-sizing:border-box;color:#0f2438}
+.bmc-form .chk{display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:13px;line-height:1.35}
+.bmc-form .chk input{margin-top:2px;width:18px;height:18px;flex:none}
+.bmc-form .bmc-send{width:100%;height:46px}
+.bmc-err{color:#b3261e;font-size:13px;min-height:0}
+@media(max-width:560px){.bmc-panel{right:0;bottom:0;width:100vw;height:86dvh;border-radius:24px 24px 0 0}.bmc-fab .bmc-tip{display:none}}
+@media(prefers-reduced-motion:reduce){.bmc-typing i{animation:none}}

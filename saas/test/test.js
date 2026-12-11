@@ -163,5 +163,50 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
   await t('sessao adulterada e invalida', async () => {
     const bad = adm.replace(/.$/, c => (c === 'A' ? 'B' : 'A')); assert.strictEqual((await call('GET', '/api/me', null, bad)).s, 401);
   });
+  await t('chat: sem chave da IA -> 503 com encaminhamento; valida entrada', async () => {
+    delete process.env.ANTHROPIC_API_KEY;
+    const r = await call('POST', '/api/public/chat', { messages: [{ role: 'user', content: 'Oi' }] });
+    assert.strictEqual(r.s, 503); assert.strictEqual(r.j.encaminhar, true);
+    assert.strictEqual((await call('POST', '/api/public/chat', { messages: [] })).s, 400);
+    assert.strictEqual((await call('POST', '/api/public/chat', { messages: [{ role: 'assistant', content: 'oi' }] })).s, 400);
+  });
+  await t('chat: com IA simulada, envia base de conhecimento e remove marca de encaminhar', async () => {
+    process.env.ANTHROPIC_API_KEY = 'sk-teste'; let enviado = null; const realFetch = global.fetch;
+    global.fetch = async (url, o) => { enviado = { url, o, body: JSON.parse(o.body) }; return { ok: true, json: async () => ({ content: [{ type: 'text', text: 'Posso ajudar sim.\n[[ENCAMINHAR]]' }] }) }; };
+    try {
+      const r = await call('POST', '/api/public/chat', { messages: [{ role: 'user', content: 'Quanto ganho de comissao?' }, { role: 'user', content: 'me diga' }] });
+      assert.strictEqual(r.s, 200); assert.strictEqual(r.j.encaminhar, true); assert(!r.j.resposta.includes('[[')); assert.strictEqual(r.j.resposta, 'Posso ajudar sim.');
+      assert.strictEqual(enviado.url, 'https://api.anthropic.com/v1/messages'); assert.strictEqual(enviado.o.headers['x-api-key'], 'sk-teste');
+      assert(enviado.body.system.includes('CNPJ 01.741.695/0001-25')); assert(enviado.body.system.includes('Nunca use os termos'));
+      assert.strictEqual(enviado.body.messages.length, 1); assert.strictEqual(enviado.body.messages[0].role, 'user');
+      global.fetch = async () => ({ ok: false, status: 500, text: async () => 'x' });
+      const e = await call('POST', '/api/public/chat', { messages: [{ role: 'user', content: 'oi' }] }); assert.strictEqual(e.s, 502); assert.strictEqual(e.j.encaminhar, true);
+    } finally { global.fetch = realFetch; delete process.env.ANTHROPIC_API_KEY; }
+  });
+  await t('chat: limite por IP (30/h) e CORS so para origens permitidas', async () => {
+    process.env.ANTHROPIC_API_KEY = 'sk-teste'; const realFetch = global.fetch;
+    global.fetch = async () => ({ ok: true, json: async () => ({ content: [{ type: 'text', text: 'ok' }] }) });
+    try {
+      let last; for (let i = 0; i < 31; i++) last = await call('POST', '/api/public/chat', { messages: [{ role: 'user', content: 'oi' }] }, null, { ip: '9.9.9.9' });
+      assert.strictEqual(last.s, 429); assert.strictEqual(last.j.encaminhar, true);
+    } finally { global.fetch = realFetch; delete process.env.ANTHROPIC_API_KEY; }
+    const pre = await handle({ method: 'OPTIONS', path: '/api/public/chat', query: {}, headers: { origin: 'https://institutobemmecare.com.br' }, body: {}, ip: 'c1' });
+    assert.strictEqual(pre.status, 204); assert.strictEqual(pre.headers['Access-Control-Allow-Origin'], 'https://institutobemmecare.com.br'); assert(pre.headers['Access-Control-Allow-Headers'].includes('X-Requested-With'));
+    const ruim = await handle({ method: 'OPTIONS', path: '/api/public/chat', query: {}, headers: { origin: 'https://malicioso.example' }, body: {}, ip: 'c2' });
+    assert(!ruim.headers['Access-Control-Allow-Origin']);
+    const outra = await handle({ method: 'OPTIONS', path: '/api/public/doacao', query: {}, headers: { origin: 'https://institutobemmecare.com.br' }, body: {}, ip: 'c3' });
+    assert(!outra.headers['Access-Control-Allow-Origin']);
+  });
+  await t('contato com a equipe: valida, grava e admin responde', async () => {
+    assert.strictEqual((await call('POST', '/api/public/contato', { nome: 'Rita', contato: 'x', mensagem: 'Preciso de ajuda com minha doacao', consentimento: true })).s, 400);
+    assert.strictEqual((await call('POST', '/api/public/contato', { nome: 'Rita', contato: 'rita@x.com', mensagem: 'Preciso de ajuda com minha doacao', consentimento: false })).s, 400);
+    assert.strictEqual((await call('POST', '/api/public/contato', { nome: 'Rita', contato: 'rita@x.com', mensagem: 'Preciso de ajuda com minha doacao', consentimento: true, origem: 'site' })).s, 200);
+    assert.strictEqual((await call('GET', '/api/admin/mensagens')).s, 401);
+    const l = (await call('GET', '/api/admin/mensagens', null, adm)).j.mensagens; assert.strictEqual(l.length, 1); assert.strictEqual(l[0].nome, 'Rita');
+    assert.strictEqual((await call('GET', '/api/admin/dashboard', null, adm)).j.mensagens_novas, 1);
+    assert.strictEqual((await call('POST', `/api/admin/mensagens/${l[0].id}/responder`, {}, adm)).s, 200);
+    assert.strictEqual((await call('GET', '/api/admin/mensagens', null, adm)).j.mensagens.length, 0);
+    assert.strictEqual((await call('GET', '/api/admin/mensagens?status=respondida', null, adm)).j.mensagens.length, 1);
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();

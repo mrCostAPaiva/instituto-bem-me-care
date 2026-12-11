@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const { getDb, isUnique } = require('./db');
 const { migrate } = require('./schema');
 const { pixPayload } = require('./pix');
+const chat = require('./chat');
 
 /* ---------- utilidades ---------- */
 const uid = () => crypto.randomUUID();
@@ -271,6 +272,36 @@ route('POST', '/api/public/amigo-cadastro', null, async ({ db, body, ip }) => {
   catch (e) { if (isUnique(e)) throw new HttpError(409, 'Já existe um cadastro com este e-mail.'); throw e; }
   return { ok: true };
 });
+// ----- atendente virtual e contato
+const ORIGENS = ['site', 'saas', 'painel', 'admin'];
+route('POST', '/api/public/chat', null, async ({ db, body, ip, headers }) => {
+  const msgs = chat.limpa(body.messages);
+  if (!msgs) throw bad('Escreva sua pergunta.');
+  if (await limited(db, 'chat:' + ip, 30, 3600)) throw new HttpError(429, 'Conversamos bastante por agora. Tente de novo em alguns minutos ou fale com a equipe.', { encaminhar: true });
+  if (await limited(db, 'chat:all', num(process.env.CHAT_DAILY_MAX) || 800, 86400)) throw new HttpError(429, 'O atendimento virtual está com muitas conversas hoje. Deixe sua mensagem para a equipe.', { encaminhar: true });
+  const cfg = await getConfig(db);
+  const campanha = (await db.q(`SELECT * FROM @campanhas WHERE status <> 'encerrada' ORDER BY created_at DESC`))[0] || null;
+  let usuario = null;
+  const s = verify(cookies(headers.cookie).ibmc_s);
+  if (s) { const u = (await db.q(`SELECT nome, role, status FROM @users WHERE id = $1`, [s.u]))[0]; if (u && u.status !== 'suspenso') usuario = u; }
+  try { return await chat.responder(msgs, { cfg, campanha, usuario }); }
+  catch (e) {
+    if (e && e.code === 'CHAT_OFF') throw new HttpError(503, 'O atendimento virtual ainda não está ativo. Deixe sua mensagem para a equipe.', { encaminhar: true, codigo: 'chat_off' });
+    if (e && e.code === 'UPSTREAM') throw new HttpError(502, 'Não consegui responder agora. Deixe sua mensagem para a equipe.', { encaminhar: true });
+    throw e;
+  }
+});
+route('POST', '/api/public/contato', null, async ({ db, body, ip }) => {
+  if (await limited(db, 'ctt:' + ip, 5, 3600)) throw new HttpError(429, 'Muitas mensagens. Tente mais tarde.');
+  const nome = str(body.nome, 120), contato = str(body.contato, 160), mensagem = str(body.mensagem, 1500);
+  if (nome.length < 2) throw bad('Informe seu nome.');
+  if (!emailOk(contato.toLowerCase()) && digits(contato).length < 10) throw bad('Informe um e-mail ou WhatsApp com DDD.');
+  if (mensagem.length < 5) throw bad('Escreva sua mensagem.');
+  if (body.consentimento !== true) throw bad('É necessário autorizar o uso dos dados para a equipe responder.');
+  const origem = ORIGENS.includes(body.origem) ? body.origem : 'site';
+  await db.q(`INSERT INTO @mensagens (id, nome, contato, mensagem, origem, status, consent_at, created_at) VALUES ($1,$2,$3,$4,$5,'nova',$6,$6)`, [uid(), nome, contato, mensagem, origem, nowIso()]);
+  return { ok: true };
+});
 route('POST', '/api/webhook/pagamento', null, async ({ db, body, headers }) => {
   const tk = process.env.WEBHOOK_TOKEN || '';
   if (tk.length < 16 || !safeEq(headers['x-webhook-token'] || '', tk)) throw new HttpError(401, 'Token inválido.');
@@ -369,7 +400,8 @@ route('GET', '/api/admin/dashboard', adminOnly, async ({ db }) => {
   const emit = camp ? num((await db.q(`SELECT COUNT(*) AS c FROM @numeros WHERE campanha_id = $1`, [camp.id]))[0].c) : 0;
   const pend = camp ? num((await db.q(`SELECT COALESCE(SUM(numeros_devidos - numeros_emitidos),0) AS c FROM @doacoes WHERE campanha_id = $1 AND status = 'confirmada'`, [camp.id]))[0].c) : 0;
   const sem = await db.q(`SELECT COUNT(*) AS c, COALESCE(SUM(valor_cent),0) AS v FROM @doacoes WHERE status = 'confirmada' AND confirmada_em >= $1`, [inicioSemana()]);
-  return { amigos, doacoes, comissoes, semana: { qtd: num(sem[0].c), valor_cent: num(sem[0].v) },
+  const mn = num((await db.q(`SELECT COUNT(*) AS c FROM @mensagens WHERE status = 'nova'`))[0].c);
+  return { mensagens_novas: mn, amigos, doacoes, comissoes, semana: { qtd: num(sem[0].c), valor_cent: num(sem[0].v) },
     campanha: camp ? { id: camp.id, nome: camp.nome, status: camp.status, total: camp.total_numeros, emitidos: emit, pendentes_emissao: pend, pode_emitir: podeEmitir(camp) } : null };
 });
 route('GET', '/api/admin/amigos', adminOnly, async ({ db, query }) => {
@@ -535,6 +567,16 @@ route('PUT', '/api/admin/config', adminOnly, async ({ db, user, body }) => {
   await audit(db, user, 'config.editar', null, Object.keys(out));
   return { ok: true };
 });
+route('GET', '/api/admin/mensagens', adminOnly, async ({ db, query }) => {
+  const st = ['nova', 'respondida'].includes(query.status) ? query.status : 'nova';
+  return { mensagens: await db.q(`SELECT * FROM @mensagens WHERE status = $1 ORDER BY created_at DESC LIMIT 200`, [st]) };
+});
+route('POST', '/api/admin/mensagens/:id/responder', adminOnly, async ({ db, user, params }) => {
+  const r = await db.q(`UPDATE @mensagens SET status = 'respondida', respondida_em = $1 WHERE id = $2 AND status = 'nova' RETURNING id`, [nowIso(), params.id]);
+  if (!r[0]) throw new HttpError(404, 'Mensagem não encontrada.');
+  await audit(db, user, 'mensagem.respondida', params.id);
+  return { ok: true };
+});
 route('GET', '/api/admin/auditoria', adminOnly, async ({ db }) => ({ eventos: await db.q(`SELECT a.quando, a.acao, a.alvo, a.detalhe, u.nome FROM @auditoria a LEFT JOIN @users u ON u.id = a.user_id ORDER BY a.quando DESC LIMIT 200`) }));
 route('GET', '/api/admin/export/doacoes', adminOnly, async ({ db }) => {
   const rows = await db.q(`SELECT d.codigo, d.created_at, d.confirmada_em, d.status, d.valor_cent, d.nome, d.email, d.whatsapp, u.nome AS amigo, d.numeros_emitidos FROM @doacoes d LEFT JOIN @users u ON u.id = d.amigo_id ORDER BY d.created_at DESC`);
@@ -545,10 +587,21 @@ route('GET', '/api/admin/export/doacoes', adminOnly, async ({ db }) => {
 });
 
 /* ---------- despacho ---------- */
+const CORS_ORIGENS = ['https://institutobemmecare.com.br', 'https://www.institutobemmecare.com.br', 'https://institutobemmecare.org.br', 'https://www.institutobemmecare.org.br', 'https://instituto-bem-me-care.vercel.app', 'https://amigosbemmecare.com.br', 'https://amigos-bem-me-care.vercel.app'];
+const CORS_ROTAS = ['/api/public/chat', '/api/public/contato'];
+function corsHeaders(req, path) {
+  const o = req.headers && req.headers.origin;
+  if (!o || !CORS_ROTAS.includes(path)) return {};
+  const extra = String(process.env.CORS_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (!CORS_ORIGENS.concat(extra).includes(o)) return {};
+  return { 'Access-Control-Allow-Origin': o, 'Vary': 'Origin', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, X-Requested-With', 'Access-Control-Max-Age': '86400' };
+}
 async function handle(req) {
-  const out = (status, data, headers) => ({ status, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, headers || {}), body: typeof data === 'string' ? data : JSON.stringify(data) });
+  const cors = corsHeaders(req, (req.path || '').replace(/\/+$/, ''));
+  const out = (status, data, headers) => ({ status, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, headers || {}, cors), body: typeof data === 'string' ? data : JSON.stringify(data) });
   try {
     const path = req.path.replace(/\/+$/, '') || '/';
+    if (req.method === 'OPTIONS') return { status: 204, headers: Object.assign({ 'Cache-Control': 'no-store' }, cors), body: '' };
     let hit = null, params = {};
     for (const r of R) { if (r.method !== req.method) continue; const m = r.re.exec(path); if (m) { hit = r; params = m.groups || {}; break; } }
     if (!hit) return out(404, { erro: 'Rota não encontrada.' });

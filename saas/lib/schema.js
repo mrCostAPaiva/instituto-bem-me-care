@@ -1,4 +1,4 @@
-const SCHEMA_V = '3';
+const SCHEMA_V = '4';
 const DDL = [
 `CREATE TABLE IF NOT EXISTS @config (chave TEXT PRIMARY KEY, valor TEXT)`,
 `CREATE TABLE IF NOT EXISTS @users (
@@ -32,6 +32,10 @@ const DDL = [
   id TEXT PRIMARY KEY, amigo_id TEXT NOT NULL, doacao_id TEXT NOT NULL UNIQUE, valor_cent INTEGER NOT NULL, pct_bp INTEGER NOT NULL,
   status TEXT NOT NULL, referencia TEXT, pago_em TEXT, created_at TEXT NOT NULL)`,
 `CREATE TABLE IF NOT EXISTS @auditoria (id TEXT PRIMARY KEY, quando TEXT NOT NULL, user_id TEXT, acao TEXT NOT NULL, alvo TEXT, detalhe TEXT)`,
+`CREATE TABLE IF NOT EXISTS @mensagens (
+  id TEXT PRIMARY KEY, nome TEXT NOT NULL, contato TEXT NOT NULL, mensagem TEXT NOT NULL, origem TEXT,
+  status TEXT NOT NULL, consent_at TEXT, created_at TEXT NOT NULL, respondida_em TEXT)`,
+`CREATE INDEX IF NOT EXISTS idx_ibmc_msg_status ON @mensagens (status)`,
 `CREATE TABLE IF NOT EXISTS @rate (id TEXT PRIMARY KEY, chave TEXT NOT NULL, ts TEXT NOT NULL)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_rate ON @rate (chave, ts)`
 ];

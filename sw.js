@@ -1,5 +1,5 @@
 /* Service worker do Instituto Bem Me Care. Altere VERSION a cada publicação para renovar o cache. */
-const VERSION = 'ibmc-v3';
+const VERSION = 'ibmc-v4';
 const SHELL = ['./', './index.html', './offline.html', './manifest.webmanifest', './logo.jpg','./images/caminho.webp','./images/mesa.webp','./images/salao.webp','./images/grupo.webp','./images/voluntaria.webp','./images/criancas.webp','./images/multidao.webp',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
