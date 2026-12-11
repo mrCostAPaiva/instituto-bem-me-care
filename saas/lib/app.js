@@ -4,6 +4,7 @@ const { getDb, isUnique } = require('./db');
 const { migrate } = require('./schema');
 const { pixPayload } = require('./pix');
 const chat = require('./chat');
+const { extenso } = require('./recibo');
 
 /* ---------- utilidades ---------- */
 const uid = () => crypto.randomUUID();
@@ -244,6 +245,39 @@ route('POST', '/api/public/consulta', null, async ({ db, body, ip }) => {
   const camp = d.campanha_id ? (await db.q(`SELECT digitos, nome, data_sorteio, extracao, status, numero_vencedor FROM @campanhas WHERE id = $1`, [d.campanha_id]))[0] : null;
   return { codigo: d.codigo, status: d.status, valor_cent: d.valor_cent, criada_em: d.created_at, numeros_devidos: d.numeros_devidos,
     numeros: nums.map(n => String(num(n.numero)).padStart(camp ? camp.digitos : 5, '0')), campanha: camp ? { nome: camp.nome, data_sorteio: camp.data_sorteio, extracao: camp.extracao, status: camp.status } : null };
+});
+
+/* ---------- recibo de doacao ---------- */
+async function reciboDe(db, d) {
+  if (d.status !== 'confirmada') throw new HttpError(409, d.status === 'estornada' ? 'Doação estornada: não há recibo.' : 'O recibo só fica disponível depois da confirmação do pagamento.');
+  const camp = d.campanha_id ? (await db.q(`SELECT * FROM @campanhas WHERE id = $1`, [d.campanha_id]))[0] : null;
+  const nums = await db.q(`SELECT numero FROM @numeros WHERE doacao_id = $1 ORDER BY numero`, [d.id]);
+  const dig = camp ? num(camp.digitos) : 5;
+  return {
+    numero: 'REC-' + d.codigo, codigo: d.codigo,
+    instituto: { nome: 'Instituto Bem Me Care', cnpj: '01.741.695/0001-25', endereco: 'Rua Maria Luísa de Pinho, 100, Parque da Mooca, São Paulo/SP, CEP 03124-090' },
+    doador: d.anonimizado ? null : (d.nome || null),
+    valor_cent: num(d.valor_cent), valor_extenso: extenso(d.valor_cent),
+    forma: d.forma || 'pix', doacao_em: d.created_at, confirmada_em: d.confirmada_em, referencia: d.referencia || null,
+    gratidao: camp && num(d.numeros_devidos) > 0 ? {
+      campanha: camp.nome, valor_por_numero_cent: num(camp.valor_por_numero_cent), numeros_devidos: num(d.numeros_devidos),
+      numeros: nums.map(n => String(num(n.numero)).padStart(dig, '0')),
+      emitidos: nums.length, data_sorteio: camp.data_sorteio || null, extracao: camp.extracao || null,
+      autorizacao: (camp.status === 'autorizada' || camp.status === 'apurada') && camp.numero_autorizacao ? { numero: camp.numero_autorizacao, orgao: camp.orgao, data: camp.data_autorizacao } : null
+    } : null,
+    emitido_em: nowIso()
+  };
+}
+route('POST', '/api/public/recibo', null, async ({ db, body, ip }) => {
+  if (await limited(db, 'rec:' + ip, 20, 3600)) throw new HttpError(429, 'Muitas consultas. Tente mais tarde.');
+  const d = (await db.q(`SELECT * FROM @doacoes WHERE codigo = $1 AND email = $2 AND anonimizado = 0`, [str(body.codigo, 20).toUpperCase(), str(body.email, 160).toLowerCase()]))[0];
+  if (!d) throw new HttpError(404, 'Não encontramos uma doação com esses dados.');
+  return { recibo: await reciboDe(db, d) };
+});
+route('GET', '/api/admin/doacoes/:id/recibo', 'admin', async ({ db, params }) => {
+  const d = (await db.q(`SELECT * FROM @doacoes WHERE id = $1`, [params.id]))[0];
+  if (!d) throw new HttpError(404, 'Doação não encontrada.');
+  return { recibo: await reciboDe(db, d) };
 });
 route('GET', '/api/public/ranking', null, async ({ db, query }) => {
   const semana = query.periodo !== 'total';

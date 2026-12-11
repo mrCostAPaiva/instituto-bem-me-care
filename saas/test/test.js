@@ -208,5 +208,23 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual((await call('GET', '/api/admin/mensagens', null, adm)).j.mensagens.length, 0);
     assert.strictEqual((await call('GET', '/api/admin/mensagens?status=respondida', null, adm)).j.mensagens.length, 1);
   });
+  await t('recibo: so apos confirmacao, com extenso, numeros e protecao de acesso', async () => {
+    const r = await call('POST', '/api/public/doacao', { nome: 'Marta Lima', email: 'marta@x.com', valor: 120, consentimento: true });
+    assert.strictEqual((await call('POST', '/api/public/recibo', { codigo: r.j.codigo, email: 'marta@x.com' })).s, 409);
+    const d = (await call('GET', `/api/admin/doacoes?q=${r.j.codigo}`, null, adm)).j.doacoes[0];
+    await call('POST', `/api/admin/doacoes/${d.id}/confirmar`, { referencia: 'E2E-REC' }, adm);
+    const rc = await call('POST', '/api/public/recibo', { codigo: r.j.codigo.toLowerCase(), email: 'MARTA@x.com' });
+    assert.strictEqual(rc.s, 200, JSON.stringify(rc.j));
+    const x = rc.j.recibo; assert.strictEqual(x.numero, 'REC-' + r.j.codigo); assert.strictEqual(x.valor_cent, 12000);
+    assert.strictEqual(x.valor_extenso, 'cento e vinte reais'); assert.strictEqual(x.doador, 'Marta Lima'); assert.strictEqual(x.instituto.cnpj, '01.741.695/0001-25');
+    assert.strictEqual(x.gratidao, null); // campanha ja apurada: nova doacao nao gera numeros
+    const g = (await call('POST', '/api/public/recibo', { codigo: don1.codigo, email: 'carlos@x.com' })).j.recibo.gratidao;
+    assert(g && g.numeros_devidos === 4 && g.numeros.length === 4 && g.autorizacao.numero && g.extracao);
+    assert.strictEqual((await call('POST', '/api/public/recibo', { codigo: r.j.codigo, email: 'outro@x.com' })).s, 404);
+    assert.strictEqual((await call('GET', `/api/admin/doacoes/${d.id}/recibo`)).s, 401);
+    assert.strictEqual((await call('GET', `/api/admin/doacoes/${d.id}/recibo`, null, adm)).j.recibo.numero, x.numero);
+    await call('POST', `/api/admin/doacoes/${d.id}/estornar`, {}, adm);
+    assert.strictEqual((await call('POST', '/api/public/recibo', { codigo: r.j.codigo, email: 'marta@x.com' })).s, 409);
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();

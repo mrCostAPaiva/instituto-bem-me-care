@@ -115,6 +115,7 @@ function vConsulta() {
   $('#f').onsubmit = ev => { ev.preventDefault(); run($('#f button'), async () => {
     const r = await api('POST', '/api/public/consulta', { codigo: $('#c').value, email: $('#e').value }); const st = STATUS_DOA[r.status] || [r.status, ''];
     $('#res').innerHTML = `<div class="notice"><div class="row between"><b>${esc(r.codigo)}</b><span class="pill ${st[1]}">${st[0]}</span></div><p style="margin-top:6px">${brl(r.valor_cent)} · ${dt(r.criada_em)}</p></div>${r.status === 'estornada' ? '<p class="small muted" style="margin-top:10px">Esta doação foi estornada.</p>' : r.numeros.length ? `<h3 style="margin:16px 0 4px">Seus números da Gratidão</h3><div>${r.numeros.map(n => `<span class="num">${esc(n)}</span>`).join('')}</div><p class="small muted" style="margin-top:10px">${esc(r.campanha ? r.campanha.nome : '')}${r.campanha && r.campanha.data_sorteio ? ' · sorteio em ' + dt(r.campanha.data_sorteio + 'T12:00:00') : ''}</p>` : r.numeros_devidos > 0 ? '<p class="warn" style="margin-top:12px">Seus números ainda não foram emitidos. Eles só são liberados após a confirmação do pagamento e com a campanha autorizada.</p>' : '<p class="small muted" style="margin-top:12px">Esta doação não gera números.</p>'}`;
+    if (r.status === 'confirmada') { $('#res').insertAdjacentHTML('beforeend', '<button class="btn btn-ghost btn-block" id="vrec" type="button" style="margin-top:14px">Ver recibo da doação</button>'); $('#vrec').onclick = () => { try { sessionStorage.setItem('ibmc_rec', JSON.stringify({ codigo: $('#c').value, email: $('#e').value })); } catch (e) { /* ignora */ } location.hash = '#/recibo'; }; }
   }, $('#er')); };
 }
 async function vDoar(code) {
@@ -242,7 +243,7 @@ async function vAdmDoacoes() {
   const q = new URLSearchParams({ status: doFiltro }); if (doBusca) q.set('q', doBusca);
   const { doacoes } = await api('GET', '/api/admin/doacoes?' + q.toString());
   adminShell('doacoes', `<div class="row between"><h2>Doações</h2><a class="btn btn-ghost btn-sm" href="/api/admin/export/doacoes">Exportar CSV</a></div><input id="bq" type="search" placeholder="Buscar nome, e-mail ou código" value="${esc(doBusca)}" style="margin:12px 0 8px"><div class="chips">${['aguardando', 'confirmada', 'estornada'].map(s => `<button class="chip ${doFiltro === s ? 'on' : ''}" data-s="${s}">${STATUS_DOA[s][0]}s</button>`).join('')}<button class="chip" id="lanc">+ Lançar doação</button></div>
-  ${doacoes.map(x => `<div class="card"><div class="row between"><b>${esc(x.nome || 'Anônimo')}</b><b>${brl(x.valor_cent)}</b></div><div class="small muted">${esc(x.codigo)} · ${dtt(x.created_at)}${x.email ? ' · ' + esc(x.email) : ''}${x.amigo_nome ? ' · via ' + esc(first(x.amigo_nome)) : ''}</div>${x.numeros_devidos ? `<div class="small" style="margin-top:4px">Números: ${x.numeros_emitidos}/${x.numeros_devidos}</div>` : ''}${x.referencia ? `<div class="small muted">Ref.: ${esc(x.referencia)}</div>` : ''}<div class="row wrap-r" style="margin-top:10px">${x.status === 'aguardando' ? `<button class="btn btn-green btn-sm" data-c="${x.id}">Confirmar pagamento</button>` : ''}${x.status === 'confirmada' ? `<button class="btn btn-danger btn-sm" data-e="${x.id}">Estornar</button>` : ''}${!x.anonimizado ? `<button class="btn btn-ghost btn-sm" data-an="${x.id}">Anonimizar (LGPD)</button>` : ''}</div></div>`).join('') || '<div class="card"><p class="muted">Nada por aqui.</p></div>'}`);
+  ${doacoes.map(x => `<div class="card"><div class="row between"><b>${esc(x.nome || 'Anônimo')}</b><b>${brl(x.valor_cent)}</b></div><div class="small muted">${esc(x.codigo)} · ${dtt(x.created_at)}${x.email ? ' · ' + esc(x.email) : ''}${x.amigo_nome ? ' · via ' + esc(first(x.amigo_nome)) : ''}</div>${x.numeros_devidos ? `<div class="small" style="margin-top:4px">Números: ${x.numeros_emitidos}/${x.numeros_devidos}</div>` : ''}${x.referencia ? `<div class="small muted">Ref.: ${esc(x.referencia)}</div>` : ''}<div class="row wrap-r" style="margin-top:10px">${x.status === 'aguardando' ? `<button class="btn btn-green btn-sm" data-c="${x.id}">Confirmar pagamento</button>` : ''}${x.status === 'confirmada' ? `<a class="btn btn-ghost btn-sm" href="#/recibo/adm/${x.id}">Recibo</a>` : ''}${x.status === 'confirmada' ? `<button class="btn btn-danger btn-sm" data-e="${x.id}">Estornar</button>` : ''}${!x.anonimizado ? `<button class="btn btn-ghost btn-sm" data-an="${x.id}">Anonimizar (LGPD)</button>` : ''}</div></div>`).join('') || '<div class="card"><p class="muted">Nada por aqui.</p></div>'}`);
   let tm; $('#bq').oninput = e => { clearTimeout(tm); tm = setTimeout(() => { doBusca = e.target.value; vAdmDoacoes().then(() => { const i = $('#bq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 350); };
   $$('.chip[data-s]').forEach(c => c.onclick = () => { doFiltro = c.dataset.s; vAdmDoacoes(); });
   $$('[data-c]').forEach(b => b.onclick = () => { const ref = prompt('Referência do pagamento (ex.: ID do Pix no extrato):', ''); if (ref === null) return; run(b, async () => { const r = await api('POST', `/api/admin/doacoes/${b.dataset.c}/confirmar`, { referencia: ref }); toast(r.numeros_emitidos ? `Confirmada. ${r.numeros_emitidos} número(s) emitido(s).` : 'Confirmada'); vAdmDoacoes(); }); });
@@ -321,6 +322,37 @@ async function vAdmAuditoria() {
   adminShell('auditoria', `<h2>Auditoria</h2><p class="small muted">Últimas 200 ações sensíveis.</p><div class="card" style="margin-top:12px">${eventos.map(e => `<div class="item"><div><b>${esc(e.acao)}</b><div class="small muted">${esc(e.nome || 'sistema')}${e.detalhe ? ' · ' + esc(e.detalhe) : ''}</div></div><span class="small muted">${dtt(e.quando)}</span></div>`).join('') || '<p class="muted">Sem eventos.</p>'}</div>`);
 }
 
+
+/* ---------- recibo ---------- */
+const FORMA = { pix: 'Pix', transferencia: 'transferência bancária', dinheiro: 'dinheiro' };
+async function vRecibo(admId) {
+  app.innerHTML = '<div class="wrap page"><div class="sk"></div></div>';
+  let rec;
+  try {
+    if (admId) rec = (await api('GET', `/api/admin/doacoes/${encodeURIComponent(admId)}/recibo`)).recibo;
+    else {
+      let q = null; try { q = JSON.parse(sessionStorage.getItem('ibmc_rec') || 'null'); } catch (e) { /* ignora */ }
+      if (!q) { location.hash = '#/consulta'; return; }
+      rec = (await api('POST', '/api/public/recibo', q)).recibo;
+    }
+  } catch (e) {
+    app.innerHTML = `<div class="wrap page"><div class="card"><h2>Recibo indisponível</h2><p class="warn" style="margin-top:10px">${esc(e.erro || 'Não foi possível gerar o recibo.')}</p><a class="btn btn-dark btn-block" style="margin-top:14px" href="${admId ? '#/admin/doacoes' : '#/consulta'}">Voltar</a></div></div>`;
+    return;
+  }
+  const g = rec.gratidao, I = rec.instituto;
+  app.innerHTML = `<div class="wrap page"><div class="row between noprint" style="margin-bottom:12px"><a class="btn btn-ghost btn-sm" href="${admId ? '#/admin/doacoes' : '#/consulta'}">← Voltar</a><button class="btn btn-dark btn-sm" id="imp">Imprimir / salvar PDF</button></div>
+  <article class="recibo" aria-label="Recibo de doação ${esc(rec.numero)}">
+    <header class="rc-head"><img src="/logo.jpg" alt="" width="56" height="56"><div><b>${esc(I.nome)}</b><div>CNPJ ${esc(I.cnpj)}</div><div>${esc(I.endereco)}</div></div></header>
+    <h1 class="rc-t">Recibo de doação</h1><p class="rc-n">Nº ${esc(rec.numero)}</p>
+    <p class="rc-v">${brl(rec.valor_cent)}</p>
+    <p class="rc-txt">O <b>${esc(I.nome)}</b> declara ter recebido de <b>${esc(rec.doador || 'doador não identificado')}</b> a importância de <b>${brl(rec.valor_cent)}</b> (${esc(rec.valor_extenso)}), a título de doação, por meio de ${esc(FORMA[rec.forma] || rec.forma)}, com pagamento confirmado em ${dt(rec.confirmada_em)}.</p>
+    <dl class="rc-dl"><div><dt>Código da doação</dt><dd>${esc(rec.codigo)}</dd></div><div><dt>Data da doação</dt><dd>${dtt(rec.doacao_em)}</dd></div><div><dt>Confirmação</dt><dd>${dtt(rec.confirmada_em)}</dd></div>${rec.referencia ? `<div><dt>Referência do pagamento</dt><dd>${esc(rec.referencia)}</dd></div>` : ''}</dl>
+    ${g ? `<section class="rc-g"><h2>Gratidão Bem Me Care</h2><p>${esc(g.campanha)}: a cada ${brl(g.valor_por_numero_cent)} doados, 1 número da sorte (frações abaixo desse valor não geram número). Esta doação dá direito a <b>${g.numeros_devidos}</b> número(s)${g.emitidos < g.numeros_devidos ? `; <b>${g.emitidos}</b> já emitido(s). Os demais serão emitidos assim que a emissão estiver liberada para a campanha` : ''}.</p>${g.numeros.length ? `<div class="rc-nums">${g.numeros.map(n => `<span>${esc(n)}</span>`).join('')}</div>` : ''}<p class="rc-sm">O resultado é definido pela extração da Loteria Federal${g.extracao ? ' (' + esc(g.extracao) + ')' : ''}${g.data_sorteio ? ', em ' + dt(g.data_sorteio + 'T12:00:00') : ''}.${g.autorizacao ? ` Autorização nº ${esc(g.autorizacao.numero)}${g.autorizacao.orgao ? ' · ' + esc(g.autorizacao.orgao) : ''}${g.autorizacao.data ? ' · ' + dt(g.autorizacao.data + 'T12:00:00') : ''}.` : ''}</p></section>` : ''}
+    <div class="rc-sign"><div class="rc-line"></div><span>${esc(I.nome)} · responsável legal</span></div>
+    <footer class="rc-foot">Documento emitido eletronicamente em ${dtt(rec.emitido_em)}. Para conferir a autenticidade, use o código e o e-mail da doação em ${esc(location.origin)}/#/consulta. Para fins tributários, consulte seu contador.</footer>
+  </article></div>`;
+  $('#imp').onclick = () => window.print();
+}
 /* ---------- rotas ---------- */
 async function route() {
   closeSheet();
@@ -334,6 +366,7 @@ async function route() {
     if (p[0] === 'cadastro') return vCadastro();
     if (p[0] === 'ranking') return vRanking();
     if (p[0] === 'consulta') return vConsulta();
+    if (p[0] === 'recibo') { if (p[1] === 'adm') { if (!need('admin')) return; return vRecibo(p[2]); } return vRecibo(null); }
     if (p[0] === 'doar') return vDoar(null);
     if (p[0] === 'setup') return vSetup();
     if (p[0] === 'painel') {
