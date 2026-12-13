@@ -608,12 +608,6 @@ footer a{display:block;text-decoration:none;margin:4px 0;padding:6px 0}
       </article>
     </div>
 
-    <div class="campaign glass" id="meta">
-      <div><b>Meta da campanha</b><small>Exemplo ilustrativo. O valor real será definido pelo Instituto.</small></div>
-      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="15" aria-label="Progresso da campanha"><i id="barfill"></i></div>
-      <span class="tag" style="justify-self:start">15% · exemplo</span>
-    </div>
-
     <div class="trust">
       <div><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8CBF46" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg></i><span>Pagamento somente em canal oficial do Instituto.</span></div>
       <div><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8CBF46" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg></i><span>Nenhum Amigo recebe doação em conta pessoal nem pede senhas.</span></div>
@@ -704,18 +698,6 @@ footer a{display:block;text-decoration:none;margin:4px 0;padding:6px 0}
       <div class="doc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><div><b>Relatórios de atividades e resultados</b><span class="tag">A publicar</span></div></div>
       <div class="doc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg><div><b>Receitas, despesas e custos de captação</b><span class="tag">A publicar</span></div></div>
       <div class="doc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><div><b>Canal de dúvidas, reclamações e denúncias</b><span class="tag">A publicar</span></div></div>
-    </div>
-    <div class="roadmap" id="roteiro">
-      <h3>Roteiro de implantação</h3>
-      <div class="phases">
-        <div class="phase"><small>Fase 1</small><b>Validação</b><span>Estatuto, pareceres jurídicos, políticas e orçamento aprovados pela direção.</span></div>
-        <div class="phase"><small>Fase 2</small><b>Site e doação</b><span>Site, projetos, doação direta, transparência e formulário de interesse.</span></div>
-        <div class="phase"><small>Fase 3</small><b>Rastreamento</b><span>Cadastro de Amigos, links individuais, atribuição e conciliação.</span></div>
-        <div class="phase"><small>Fase 4</small><b>CRM e painel</b><span>Contatos, agenda, painel do mobilizador, relatórios e treinamento.</span></div>
-        <div class="phase"><small>Fase 5</small><b>Piloto</b><span>Grupo pequeno, com supervisão e indicadores reais.</span></div>
-        <div class="phase"><small>Fase 6</small><b>Expansão</b><span>Ampliação regional somente após sustentabilidade comprovada.</span></div>
-      </div>
-      <p class="note" style="color:#9fb8cf;margin-top:22px">Indicativo de planejamento: 90 dias para os três primeiros blocos. O prazo real depende de equipe, integrações e aprovações.</p>
     </div>
   </div>
 </section>
@@ -867,10 +849,6 @@ footer a{display:block;text-decoration:none;margin:4px 0;padding:6px 0}
     })},{rootMargin:'0px 0px -6% 0px'});
     $$('[data-reveal]').forEach(function(el){ro.observe(el)});
   }
-
-  // barra de meta (exemplo)
-  var bf=$('#barfill');
-  if('IntersectionObserver' in window){new IntersectionObserver(function(es,o){if(es[0].isIntersecting){bf.style.width='15%';o.disconnect()}},{threshold:.4}).observe($('#meta'))}else{bf.style.width='15%'}
 
   // cartões: destaca o central no celular
   var dc=$('#dcards'), cards=$$('.dcard',dc), raf;
