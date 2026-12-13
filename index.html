@@ -128,6 +128,10 @@ section{padding:72px 0;position:relative}
 @keyframes mq{to{transform:translateX(-50%)}}
 
 /* portas com foto */
+.rede-fotos{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.rede-fotos figure{margin:0;border-radius:var(--r);overflow:hidden;aspect-ratio:3/4;background:var(--deep);box-shadow:0 14px 36px rgba(11,35,56,.18)}
+.rede-fotos img{width:100%;height:100%;object-fit:cover;object-position:var(--pos,50% 50%);display:block}
+@media(min-width:900px){.rede-fotos{gap:18px;margin-top:18px}.rede-fotos figure{aspect-ratio:4/3}}
 .doors{display:grid;gap:14px;margin-top:40px}
 .door{position:relative;border-radius:var(--r);padding:26px;min-height:300px;display:flex;flex-direction:column;justify-content:flex-end;text-decoration:none;overflow:hidden;color:#fff;isolation:isolate;transition:transform .4s var(--ease);transform-style:preserve-3d}
 .door .im{position:absolute;inset:0;z-index:-2;background:var(--img) var(--pos,50% 50%)/cover;transition:transform 1.2s var(--ease)}
@@ -470,9 +474,8 @@ footer a{display:block;text-decoration:none;margin:4px 0;padding:6px 0}
 <main>
 <section class="hero" id="inicio">
   <div class="hero-bg" aria-hidden="true">
-    <div class="slide on" style="--pos:50% 74%"><img src="images/caminho.webp" alt="" fetchpriority="high" decoding="async"></div>
-    <div class="slide" style="--pos:50% 62%"><img src="images/mesa.webp" alt="" loading="lazy" decoding="async"></div>
-    <div class="slide" style="--pos:50% 48%"><img src="images/salao.webp" alt="" loading="lazy" decoding="async"></div>
+    <div class="slide on" style="--pos:38% 38%"><img src="images/hero-entrega.webp" alt="" fetchpriority="high" decoding="async"></div>
+    <div class="slide" style="--pos:32% 40%"><img src="images/hero-mutirao.webp" alt="" loading="lazy" decoding="async"></div>
   </div>
   <div class="hero-shade"></div>
   <div class="bokeh" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -487,7 +490,7 @@ footer a{display:block;text-decoration:none;margin:4px 0;padding:6px 0}
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         <a class="btn btn-glass" href="#amigo">Quero ser Amigo</a>
       </div>
-      <div class="dots" id="hdots" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+      <div class="dots" id="hdots" aria-hidden="true"><i class="on"></i><i></i></div>
     </div>
     <nav class="aud glass" aria-label="Escolha seu caminho">
       <a href="#doar"><div><small>Para quem quer ajudar</small><b>Seja um Amigo</b></div><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
@@ -510,6 +513,10 @@ footer a{display:block;text-decoration:none;margin:4px 0;padding:6px 0}
       <a class="door d1 tilt" href="#doar" data-reveal><span class="im" style="--img:url(images/mesa.webp);--pos:50% 70%"></span><span class="arrow"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M7 17L17 7M9 7h8v8"/></svg></span><small>Para quem quer ajudar</small><h3>Doar</h3><p>Contribua uma vez ou todos os meses, direto ao Instituto.</p></a>
       <a class="door d2 tilt" href="#amigo" data-reveal><span class="im" style="--img:url(images/caminho.webp);--pos:50% 75%"></span><span class="arrow"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M7 17L17 7M9 7h8v8"/></svg></span><small>Para quem quer trabalhar</small><h3>Mobilizar</h3><p>Seja Mobilizador Social Bem Me Care. Trabalhe com propósito.</p></a>
       <a class="door d3 tilt" href="#empresas" data-reveal><span class="im" style="--img:url(images/grupo.webp);--pos:50% 40%"></span><span class="arrow"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M7 17L17 7M9 7h8v8"/></svg></span><small>Para quem quer transformar vidas</small><h3>Apoiar</h3><p>Leve sua empresa para o programa Empresa Amiga Bem Me Care.</p></a>
+    </div>
+    <div class="rede-fotos" data-reveal>
+      <figure><img src="images/rede-campo1.webp" alt="Voluntários do IBMC, de colete branco com a logo, descarregam doações de um caminhão" style="--pos:50% 40%" loading="lazy" decoding="async"></figure>
+      <figure><img src="images/rede-campo2.webp" alt="Voluntários do IBMC caminham por uma estrada de terra levando doações" style="--pos:50% 60%" loading="lazy" decoding="async"></figure>
     </div>
   </div>
 </section>
