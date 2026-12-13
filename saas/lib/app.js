@@ -29,7 +29,7 @@ const NIVEIS = [
 ];
 const DEFAULTS = {
   pix_chave: '', pix_nome: 'INSTITUTO BEM ME CARE', pix_cidade: 'SAO PAULO', valor_minimo_cent: '500',
-  comissao_bp_semente: '0', comissao_bp_mobilizador: '0', comissao_bp_referencia: '0', comissao_bp_embaixador: '0',
+  comissao_bp_semente: '0', comissao_bp_mobilizador: '0', comissao_bp_referencia: '0', comissao_bp_embaixador: '0', comissao_bens_bp: '0',
   nivel_min_mobilizador: '1', nivel_min_referencia: '10', nivel_min_embaixador: '30', whatsapp_instituto: ''
 };
 async function getConfig(db) {
@@ -279,6 +279,112 @@ route('GET', '/api/admin/doacoes/:id/recibo', 'admin', async ({ db, params }) =>
   if (!d) throw new HttpError(404, 'Doação não encontrada.');
   return { recibo: await reciboDe(db, d) };
 });
+
+/* ---------- doacao de bens (moveis, equipamentos, utensilios) ---------- */
+const BEM_CAT = ['movel', 'eletrodomestico', 'equipamento', 'utensilio', 'outros'];
+const BEM_EST = ['novo', 'bom', 'regular', 'precisa_reparo'];
+const BEM_STATUS = ['oferecido', 'aceito', 'recusado', 'recebido', 'em_outlet', 'vendido', 'cancelado'];
+async function criarBem(db, b, { amigoId, origem, exigeConsent }) {
+  const nome = str(b.nome, 120), email = str(b.email, 160).toLowerCase(), tel = digits(b.telefone).slice(0, 13);
+  const desc = str(b.descricao, 600), local = str(b.local_retirada, 200), cat = BEM_CAT.includes(b.categoria) ? b.categoria : 'outros';
+  const estado = BEM_EST.includes(b.estado) ? b.estado : 'bom', qtd = Math.max(1, Math.min(999, Math.round(Number(b.quantidade) || 1)));
+  const est = b.valor_estimado === '' || b.valor_estimado == null ? null : Math.round(Number(b.valor_estimado) * 100);
+  if (nome.length < 2) throw bad('Informe o nome do doador.');
+  if (!emailOk(email)) throw bad('Informe um e-mail válido.');
+  if (tel && (tel.length < 10 || tel.length > 13)) throw bad('Telefone inválido.');
+  if (desc.length < 5) throw bad('Descreva o bem (o que é, marca, medidas ou características).');
+  if (est != null && (!Number.isFinite(est) || est < 0 || est > 1000000000)) throw bad('Valor estimado inválido.');
+  if (exigeConsent && b.consentimento !== true) throw bad('É necessário autorizar o uso dos dados.');
+  const entrega = b.entrega === 'retirada' ? 'retirada' : 'doador_entrega';
+  let codigo = '', id = uid();
+  for (let i = 0; i < 5; i++) {
+    codigo = 'BEM-' + rcode(6);
+    try { await db.q(`INSERT INTO @bens (id,codigo,amigo_id,nome,email,telefone,local_retirada,categoria,descricao,quantidade,estado,valor_estimado_cent,entrega,observacoes,status,origem,consent_at,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'oferecido',$15,$16,$16)`,
+      [id, codigo, amigoId || null, nome, email, tel || null, local || null, cat, desc, qtd, estado, est, entrega, str(b.observacoes, 400) || null, origem, nowIso()]); break; }
+    catch (e) { if (!isUnique(e) || i === 4) throw e; }
+  }
+  return { id, codigo };
+}
+route('POST', '/api/public/bem', null, async ({ db, body, ip }) => {
+  if (await limited(db, 'bem:' + ip, 8, 3600)) throw new HttpError(429, 'Muitas tentativas. Tente mais tarde.');
+  let amigo = null, amigoNome = null;
+  if (body.amigo) { const u = (await db.q(`SELECT id, nome, status FROM @users WHERE codigo = $1 AND role = 'amigo'`, [str(body.amigo, 12).toUpperCase()]))[0]; if (u && u.status === 'ativo') { amigo = u.id; amigoNome = u.nome; } }
+  const r = await criarBem(db, body, { amigoId: amigo, origem: 'publico', exigeConsent: true });
+  return { codigo: r.codigo, indicado_por: amigoNome ? firstName(amigoNome) : null };
+});
+route('POST', '/api/public/bem/consulta', null, async ({ db, body, ip }) => {
+  if (await limited(db, 'bemc:' + ip, 20, 3600)) throw new HttpError(429, 'Muitas consultas. Tente mais tarde.');
+  const b = (await db.q(`SELECT codigo, categoria, descricao, quantidade, status, motivo, created_at, recebido_em FROM @bens WHERE codigo = $1 AND email = $2 AND anonimizado = 0`, [str(body.codigo, 20).toUpperCase(), str(body.email, 160).toLowerCase()]))[0];
+  if (!b) throw new HttpError(404, 'Não encontramos uma doação de bens com esses dados.');
+  return { bem: b };
+});
+route('GET', '/api/amigo/bens', 'amigo', async ({ db, user }) => {
+  const rows = await db.q(`SELECT codigo, nome, categoria, descricao, quantidade, status, created_at, valor_venda_cent, comissao_cent, comissao_bp, comissao_status FROM @bens WHERE amigo_id = $1 AND anonimizado = 0 ORDER BY created_at DESC LIMIT 200`, [user.id]);
+  const tot = rows.reduce((a, r) => { if (r.comissao_status === 'a_pagar') a.a_pagar += num(r.comissao_cent); if (r.comissao_status === 'paga') a.paga += num(r.comissao_cent); if (r.status === 'vendido') a.vendas += num(r.valor_venda_cent); return a; }, { a_pagar: 0, paga: 0, vendas: 0 });
+  return { bens: rows.map(r => ({ ...r, nome: firstName(r.nome || '') })), totais: tot };
+});
+route('GET', '/api/admin/bens', 'admin', async ({ db, query }) => {
+  const st = BEM_STATUS.includes(query.status) ? query.status : null, q = '%' + str(query.q, 60).toLowerCase() + '%';
+  const rows = await db.q(`SELECT b.*, u.nome AS amigo_nome, u.codigo AS amigo_codigo FROM @bens b LEFT JOIN @users u ON u.id = b.amigo_id WHERE ${st ? 'b.status = $2 AND ' : ''}(LOWER(COALESCE(b.nome,'')) LIKE $1 OR LOWER(b.descricao) LIKE $1 OR LOWER(b.codigo) LIKE $1) ORDER BY b.created_at DESC LIMIT 300`, st ? [q, st] : [q]);
+  const cnt = await db.q(`SELECT status, COUNT(*) AS c FROM @bens GROUP BY status`);
+  return { bens: rows, contagem: Object.fromEntries(cnt.map(c => [c.status, num(c.c)])) };
+});
+route('POST', '/api/admin/bens', 'admin', async ({ db, user, body }) => {
+  let amigo = null;
+  if (body.amigo_codigo) { const u = (await db.q(`SELECT id FROM @users WHERE codigo = $1 AND role = 'amigo'`, [str(body.amigo_codigo, 12).toUpperCase()]))[0]; if (!u) throw bad('Código de Amigo não encontrado.'); amigo = u.id; }
+  const r = await criarBem(db, body, { amigoId: amigo, origem: 'admin', exigeConsent: false });
+  await audit(db, user, 'bem.cadastrar', r.id, { codigo: r.codigo });
+  return r;
+});
+const bemDe = async (db, id) => { const b = (await db.q(`SELECT * FROM @bens WHERE id = $1`, [id]))[0]; if (!b) throw new HttpError(404, 'Bem não encontrado.'); return b; };
+route('POST', '/api/admin/bens/:id/status', 'admin', async ({ db, user, params, body }) => {
+  const b = await bemDe(db, params.id), novo = str(body.status, 20);
+  const ok = { oferecido: ['aceito', 'recusado', 'cancelado'], aceito: ['recebido', 'recusado', 'cancelado'], recebido: ['em_outlet', 'cancelado'], em_outlet: ['recebido'], recusado: ['oferecido'] };
+  if (!(ok[b.status] || []).includes(novo)) throw bad(`Não é possível mudar de "${b.status}" para "${novo}".`);
+  const sets = ['status = $1', 'motivo = $2'], vals = [novo, str(body.motivo, 300) || null];
+  if (novo === 'recebido' && !b.recebido_em) { sets.push('recebido_em = $3'); vals.push(nowIso()); }
+  vals.push(b.id);
+  await db.q(`UPDATE @bens SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
+  await audit(db, user, 'bem.status', b.id, { de: b.status, para: novo });
+  return { ok: true };
+});
+route('POST', '/api/admin/bens/:id/outlet', 'admin', async ({ db, user, params, body }) => {
+  const b = await bemDe(db, params.id);
+  if (!['recebido', 'em_outlet'].includes(b.status)) throw bad('Só bens já recebidos podem ir para o outlet.');
+  const preco = Math.round(Number(body.preco) * 100);
+  if (!Number.isFinite(preco) || preco <= 0 || preco > 1000000000) throw bad('Informe o preço do outlet.');
+  await db.q(`UPDATE @bens SET status = 'em_outlet', preco_outlet_cent = $1 WHERE id = $2`, [preco, b.id]);
+  await audit(db, user, 'bem.outlet', b.id, { preco_cent: preco });
+  return { ok: true };
+});
+route('POST', '/api/admin/bens/:id/venda', 'admin', async ({ db, user, params, body }) => {
+  const b = await bemDe(db, params.id);
+  if (b.status !== 'em_outlet') throw bad('Só bens que estão no outlet podem ser vendidos.');
+  const valor = Math.round(Number(body.valor) * 100);
+  if (!Number.isFinite(valor) || valor <= 0 || valor > 1000000000) throw bad('Informe o valor da venda.');
+  const cfg = await getConfig(db), bp = num(cfg.comissao_bens_bp);
+  let com = null, st = null;
+  if (b.amigo_id) { com = Math.floor(valor * bp / 10000); st = com > 0 ? 'a_pagar' : null; }
+  await db.q(`UPDATE @bens SET status = 'vendido', vendido_em = $1, valor_venda_cent = $2, comissao_bp = $3, comissao_cent = $4, comissao_status = $5 WHERE id = $6`, [nowIso(), valor, b.amigo_id ? bp : null, com, st, b.id]);
+  await audit(db, user, 'bem.venda', b.id, { valor_cent: valor, comissao_cent: com });
+  return { ok: true, comissao_cent: com };
+});
+route('POST', '/api/admin/bens/:id/venda/desfazer', 'admin', async ({ db, user, params }) => {
+  const b = await bemDe(db, params.id);
+  if (b.status !== 'vendido') throw bad('Este bem não está vendido.');
+  if (b.comissao_status === 'paga') throw bad('A comissão desta venda já foi paga. Resolva o pagamento antes de desfazer.');
+  await db.q(`UPDATE @bens SET status = 'em_outlet', vendido_em = NULL, valor_venda_cent = NULL, comissao_bp = NULL, comissao_cent = NULL, comissao_status = NULL WHERE id = $1`, [b.id]);
+  await audit(db, user, 'bem.venda_desfeita', b.id, {});
+  return { ok: true };
+});
+route('POST', '/api/admin/bens/:id/comissao/pagar', 'admin', async ({ db, user, params, body }) => {
+  const b = await bemDe(db, params.id);
+  if (b.comissao_status !== 'a_pagar') throw bad('Não há comissão a pagar neste bem.');
+  const ref = str(body.referencia, 80);
+  await db.q(`UPDATE @bens SET comissao_status = 'paga', comissao_ref = $1, comissao_pago_em = $2 WHERE id = $3`, [ref || null, nowIso(), b.id]);
+  await audit(db, user, 'bem.comissao_paga', b.id, { cent: b.comissao_cent, ref });
+  return { ok: true };
+});
 route('GET', '/api/public/ranking', null, async ({ db, query }) => {
   const semana = query.periodo !== 'total';
   const ini = semana ? inicioSemana() : '0';
@@ -435,7 +541,8 @@ route('GET', '/api/admin/dashboard', adminOnly, async ({ db }) => {
   const pend = camp ? num((await db.q(`SELECT COALESCE(SUM(numeros_devidos - numeros_emitidos),0) AS c FROM @doacoes WHERE campanha_id = $1 AND status = 'confirmada'`, [camp.id]))[0].c) : 0;
   const sem = await db.q(`SELECT COUNT(*) AS c, COALESCE(SUM(valor_cent),0) AS v FROM @doacoes WHERE status = 'confirmada' AND confirmada_em >= $1`, [inicioSemana()]);
   const mn = num((await db.q(`SELECT COUNT(*) AS c FROM @mensagens WHERE status = 'nova'`))[0].c);
-  return { mensagens_novas: mn, amigos, doacoes, comissoes, semana: { qtd: num(sem[0].c), valor_cent: num(sem[0].v) },
+  const bn = num((await db.q(`SELECT COUNT(*) AS c FROM @bens WHERE status = 'oferecido'`))[0].c);
+  return { bens_novos: bn, mensagens_novas: mn, amigos, doacoes, comissoes, semana: { qtd: num(sem[0].c), valor_cent: num(sem[0].v) },
     campanha: camp ? { id: camp.id, nome: camp.nome, status: camp.status, total: camp.total_numeros, emitidos: emit, pendentes_emissao: pend, pode_emitir: podeEmitir(camp) } : null };
 });
 route('GET', '/api/admin/amigos', adminOnly, async ({ db, query }) => {
@@ -593,7 +700,7 @@ route('PUT', '/api/admin/config', adminOnly, async ({ db, user, body }) => {
   for (const k of Object.keys(DEFAULTS)) {
     if (!(k in body)) continue;
     let v = str(body[k], 200);
-    if (/^(comissao_bp_|nivel_min_|valor_minimo_cent)/.test(k)) { if (!/^\d+$/.test(v)) throw bad('Valor numérico inválido em ' + k); if (k.startsWith('comissao_bp_') && num(v) > 5000) throw bad('Comissão acima de 50% não é aceita.'); }
+    if (/^(comissao_bp_|comissao_bens_bp|nivel_min_|valor_minimo_cent)/.test(k)) { if (!/^\d+$/.test(v)) throw bad('Valor numérico inválido em ' + k); if ((k.startsWith('comissao_bp_') || k === 'comissao_bens_bp') && num(v) > 5000) throw bad('Comissão acima de 50% não é aceita.'); }
     if (k === 'pix_chave' && v.length > 77) throw bad('Chave Pix inválida.');
     out[k] = v;
   }

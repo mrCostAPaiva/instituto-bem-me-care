@@ -226,5 +226,41 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     await call('POST', `/api/admin/doacoes/${d.id}/estornar`, {}, adm);
     assert.strictEqual((await call('POST', '/api/public/recibo', { codigo: r.j.codigo, email: 'marta@x.com' })).s, 409);
   });
+  await t('bens: cadastro por link do Amigo, estoque, outlet, venda e comissao', async () => {
+    assert.strictEqual((await call('POST', '/api/public/bem', { nome: 'Rui', email: 'rui@x.com', descricao: 'Sofá 3 lugares', consentimento: false })).s, 400);
+    const r = await call('POST', '/api/public/bem', { nome: 'Rui Barbosa', email: 'rui@x.com', telefone: '(11) 97777-6666', categoria: 'movel', descricao: 'Sofá de 3 lugares em couro, 2,10 m', quantidade: 1, estado: 'bom', valor_estimado: 800, local_retirada: 'Mooca', entrega: 'retirada', consentimento: true, amigo: amigoCod });
+    assert.strictEqual(r.s, 200, JSON.stringify(r.j)); assert(/^BEM-/.test(r.j.codigo));
+    const c1 = await call('POST', '/api/public/bem/consulta', { codigo: r.j.codigo.toLowerCase(), email: 'RUI@x.com' });
+    assert.strictEqual(c1.j.bem.status, 'oferecido'); assert.strictEqual(c1.j.bem.valor_venda_cent, undefined);
+    assert.strictEqual((await call('POST', '/api/public/bem/consulta', { codigo: r.j.codigo, email: 'x@x.com' })).s, 404);
+    assert.strictEqual((await call('GET', '/api/admin/bens')).s, 401);
+    const l = (await call('GET', '/api/admin/bens?status=oferecido', null, adm)).j.bens.find(x => x.codigo === r.j.codigo);
+    assert(l && l.amigo_codigo === amigoCod);
+    assert.strictEqual((await call('GET', '/api/admin/dashboard', null, adm)).j.bens_novos >= 1, true);
+    const st = (s2, b2) => call('POST', `/api/admin/bens/${l.id}/${s2}`, b2 || {}, adm);
+    assert.strictEqual((await st('outlet', { preco: 500 })).s, 400);            // ainda nao recebido
+    assert.strictEqual((await st('status', { status: 'recebido' })).s, 400);    // precisa aceitar antes
+    assert.strictEqual((await st('status', { status: 'aceito' })).s, 200);
+    assert.strictEqual((await st('status', { status: 'recebido' })).s, 200);
+    assert.strictEqual((await st('venda', { valor: 600 })).s, 400);             // nao esta no outlet
+    assert.strictEqual((await st('outlet', { preco: 650 })).s, 200);
+    assert.strictEqual((await call('PUT', '/api/admin/config', { comissao_bens_bp: '1000' }, adm)).s, 200);
+    const v = await st('venda', { valor: 600 }); assert.strictEqual(v.j.comissao_cent, 6000);
+    const meus = await call('GET', '/api/amigo/bens', null, amigo);
+    const mb = meus.j.bens.find(x => x.codigo === r.j.codigo); assert(mb && mb.status === 'vendido' && mb.comissao_cent === 6000 && mb.nome === 'Rui');
+    assert.strictEqual(meus.j.totais.a_pagar, 6000);
+    assert.strictEqual((await st('venda/desfazer')).s, 200);
+    assert.strictEqual((await st('venda', { valor: 700 })).j.comissao_cent, 7000);
+    assert.strictEqual((await st('comissao/pagar', { referencia: 'PIX-1' })).s, 200);
+    assert.strictEqual((await st('comissao/pagar')).s, 400);
+    assert.strictEqual((await st('venda/desfazer')).s, 400);                     // comissao ja paga
+    assert.strictEqual((await call('GET', '/api/amigo/bens', null, amigo)).j.totais.paga, 7000);
+    // bem sem Amigo nao gera comissao; cadastro manual pelo admin
+    const m = await call('POST', '/api/admin/bens', { nome: 'Lia', email: 'lia@x.com', descricao: 'Cadeira de rodas', categoria: 'equipamento' }, adm); assert.strictEqual(m.s, 200);
+    const id2 = m.j.id; for (const x of ['aceito', 'recebido']) await call('POST', `/api/admin/bens/${id2}/status`, { status: x }, adm);
+    await call('POST', `/api/admin/bens/${id2}/outlet`, { preco: 300 }, adm);
+    assert.strictEqual((await call('POST', `/api/admin/bens/${id2}/venda`, { valor: 250 }, adm)).j.comissao_cent, null);
+    await call('PUT', '/api/admin/config', { comissao_bens_bp: '0' }, adm);
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();

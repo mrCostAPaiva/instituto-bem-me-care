@@ -1,4 +1,4 @@
-const SCHEMA_V = '4';
+const SCHEMA_V = '5';
 const DDL = [
 `CREATE TABLE IF NOT EXISTS @config (chave TEXT PRIMARY KEY, valor TEXT)`,
 `CREATE TABLE IF NOT EXISTS @users (
@@ -36,6 +36,14 @@ const DDL = [
   id TEXT PRIMARY KEY, nome TEXT NOT NULL, contato TEXT NOT NULL, mensagem TEXT NOT NULL, origem TEXT,
   status TEXT NOT NULL, consent_at TEXT, created_at TEXT NOT NULL, respondida_em TEXT)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_msg_status ON @mensagens (status)`,
+`CREATE TABLE IF NOT EXISTS @bens (
+  id TEXT PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, amigo_id TEXT, nome TEXT, email TEXT, telefone TEXT, local_retirada TEXT,
+  categoria TEXT NOT NULL, descricao TEXT NOT NULL, quantidade INTEGER NOT NULL DEFAULT 1, estado TEXT, valor_estimado_cent INTEGER,
+  entrega TEXT, observacoes TEXT, status TEXT NOT NULL, motivo TEXT, origem TEXT, consent_at TEXT, anonimizado INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL, recebido_em TEXT, preco_outlet_cent INTEGER, vendido_em TEXT, valor_venda_cent INTEGER,
+  comissao_bp INTEGER, comissao_cent INTEGER, comissao_status TEXT, comissao_ref TEXT, comissao_pago_em TEXT)`,
+`CREATE INDEX IF NOT EXISTS idx_ibmc_bem_amigo ON @bens (amigo_id)`,
+`CREATE INDEX IF NOT EXISTS idx_ibmc_bem_status ON @bens (status)`,
 `CREATE TABLE IF NOT EXISTS @rate (id TEXT PRIMARY KEY, chave TEXT NOT NULL, ts TEXT NOT NULL)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_rate ON @rate (chave, ts)`
 ];

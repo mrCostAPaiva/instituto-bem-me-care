@@ -68,7 +68,7 @@ function amigoShell(tab, inner) {
   <main class="page wrap">${inner}</main><nav class="nav" aria-label="Painel do Amigo">${T.map(t => `<a href="#/painel/${t[0]}" class="${tab === t[0] ? 'on' : ''}" ${tab === t[0] ? 'aria-current="page"' : ''}>${ic(t[2])}${t[1]}</a>`).join('')}</nav></div>`;
 }
 function adminShell(tab, inner) {
-  const T = [['resumo', 'Resumo'], ['amigos', 'Amigos'], ['doacoes', 'Doações'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões'], ['mensagens', 'Mensagens'], ['ajustes', 'Ajustes'], ['auditoria', 'Auditoria']];
+  const T = [['resumo', 'Resumo'], ['amigos', 'Amigos'], ['doacoes', 'Doações'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões'], ['bens', 'Bens'], ['mensagens', 'Mensagens'], ['ajustes', 'Ajustes'], ['auditoria', 'Auditoria']];
   app.innerHTML = `<div class="shell" style="padding-bottom:30px"><header class="bar"><div class="wrap">${brand('#/admin/resumo')}<button class="btn btn-ghost btn-sm" id="sair">Sair</button></div><nav class="tabs" aria-label="Administração">${T.map(t => `<a href="#/admin/${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}</a>`).join('')}</nav></header><main class="page wrap">${inner}</main></div>`;
   $('#sair').onclick = logout;
 }
@@ -84,7 +84,7 @@ function campanhaInfo() {
 function vHome() {
   publicShell(`<section class="hero"><p class="kicker" style="color:#fff">Instituto Bem Me Care</p><h1>Venha ser um <em>Amigo Bem Me Care!</em></h1><p>Quem doa transforma vidas. Quem mobiliza também. Entre para a Rede Nacional de Solidariedade Bem Me Care como Amigo Mobilizador.</p><div class="btns"><a class="btn btn-green" href="#/cadastro">Quero ser Amigo Mobilizador</a><a class="btn" href="#/doar">Quero doar</a></div></section>
   ${cfg && cfg.setup_necessario ? `<div class="warn" style="margin-top:14px">Primeiro acesso: o administrador ainda não foi criado. <a href="#/setup">Concluir instalação</a></div>` : ''}
-  <div class="tiles"><a class="tile" href="#/consulta"><b>Consultar minha doação</b><span class="small muted">Veja o status e os números da Gratidão.</span></a><a class="tile" href="#/ranking"><b>Ranking dos Amigos</b><span class="small muted">Quem mais mobilizou na semana.</span></a><a class="tile" href="#/entrar"><b>Entrar no painel</b><span class="small muted">Para Amigos Mobilizadores e equipe.</span></a></div>${campanhaInfo()}`);
+  <div class="tiles"><a class="tile" href="#/consulta"><b>Consultar minha doação</b><span class="small muted">Veja o status e os números da Gratidão.</span></a><a class="tile" href="#/bens"><b>Doar móveis e equipamentos</b><span class="small muted">Bens aceitos viram renda para o Instituto.</span></a><a class="tile" href="#/ranking"><b>Ranking dos Amigos</b><span class="small muted">Quem mais mobilizou na semana.</span></a><a class="tile" href="#/entrar"><b>Entrar no painel</b><span class="small muted">Para Amigos Mobilizadores e equipe.</span></a></div>${campanhaInfo()}`);
 }
 function vEntrar() {
   publicShell(`<div class="card" style="margin-top:8px"><h2>Entrar</h2><form id="f" novalidate><label class="f" for="e">E-mail</label><input id="e" type="email" autocomplete="username" inputmode="email" required><label class="f" for="s">Senha</label><input id="s" type="password" autocomplete="current-password" required><p class="err" id="er" role="alert"></p><button class="btn btn-dark btn-block" style="margin-top:14px">Entrar</button></form><p class="small muted center" style="margin-top:14px">Ainda não é Amigo? <a href="#/cadastro">Faça seu cadastro</a>.</p></div>`, true);
@@ -205,7 +205,7 @@ async function vDoacoesAmigo() {
   amigoShell('doacoes', '<div class="sk"></div>');
   const [{ doacoes }, { comissoes }] = await Promise.all([api('GET', '/api/amigo/doacoes'), api('GET', '/api/amigo/comissoes')]);
   const tot = s => comissoes.filter(c => c.status === s).reduce((a, c) => a + c.valor_cent, 0);
-  amigoShell('doacoes', `<h2>Doações do meu link</h2><div class="kpis"><div class="kpi"><b>${brl(tot('a_pagar'))}</b><span>Comissão a receber</span></div><div class="kpi"><b>${brl(tot('paga'))}</b><span>Comissão paga</span></div></div><p class="small muted">Comissões dependem de regras definidas pelo Instituto e de validação jurídica. Nome do doador aparece abreviado.</p>
+  amigoShell('doacoes', `<h2>Doações do meu link</h2><a class="btn btn-ghost btn-block" href="#/painel/bens" style="margin-bottom:10px">Bens doados pelo meu link</a><div class="kpis"><div class="kpi"><b>${brl(tot('a_pagar'))}</b><span>Comissão a receber</span></div><div class="kpi"><b>${brl(tot('paga'))}</b><span>Comissão paga</span></div></div><p class="small muted">Comissões dependem de regras definidas pelo Instituto e de validação jurídica. Nome do doador aparece abreviado.</p>
   <div class="card" style="margin-top:12px">${doacoes.length ? doacoes.map(x => { const s = STATUS_DOA[x.status] || [x.status, '']; return `<div class="item"><div><b>${esc(x.doador)}</b><div class="small muted">${esc(x.codigo)} · ${dt(x.criada_em)}</div></div><div class="right"><b>${brl(x.valor_cent)}</b><div><span class="pill ${s[1]}">${s[0]}</span></div></div></div>`; }).join('') : '<p class="muted">Ainda não há doações pelo seu link.</p>'}</div>`);
 }
 async function vMais() {
@@ -223,6 +223,7 @@ async function vAdmResumo() {
   const d = await api('GET', '/api/admin/dashboard'), dn = d.doacoes, g = k => dn[k] || { qtd: 0, valor_cent: 0 };
   const c = d.campanha;
   adminShell('resumo', `<h2>Resumo</h2><div class="kpis"><div class="kpi"><b>${brl(g('confirmada').valor_cent)}</b><span>Arrecadado (${g('confirmada').qtd} doações)</span></div><div class="kpi"><b>${g('aguardando').qtd}</b><span>Aguardando confirmação (${brl(g('aguardando').valor_cent)})</span></div><div class="kpi"><b>${d.amigos.ativo}</b><span>Amigos ativos</span></div><div class="kpi"><b>${brl(d.comissoes.a_pagar || 0)}</b><span>Comissões a pagar</span></div></div>
+  ${d.bens_novos ? `<div class="warn"><b>${d.bens_novos} oferta(s) de bens aguardando análise.</b> <a href="#/admin/bens">Ver</a></div>` : ''}
   ${d.mensagens_novas ? `<div class="warn"><b>${d.mensagens_novas} mensagem(ns) nova(s) do atendimento.</b> <a href="#/admin/mensagens">Ver</a></div>` : ''}
   ${d.amigos.pendente ? `<div class="warn"><b>${d.amigos.pendente} cadastro(s) de Amigos aguardando aprovação.</b> <a href="#/admin/amigos">Revisar</a></div>` : ''}
   <div class="card" style="margin-top:12px"><b>Esta semana</b><p class="small muted">${d.semana.qtd} doações confirmadas · ${brl(d.semana.valor_cent)}</p></div>
@@ -308,10 +309,12 @@ async function vAdmAjustes() {
   const { config: c } = await api('GET', '/api/admin/config'), pc = k => (Number(c['comissao_bp_' + k]) / 100).toString();
   adminShell('ajustes', `<h2>Ajustes</h2><form id="fa" novalidate><div class="card"><h3>Recebimento</h3><label class="f" for="pk">Chave Pix do Instituto</label><input id="pk" value="${esc(c.pix_chave)}" autocomplete="off"><div class="grid2"><div><label class="f" for="pn">Nome do recebedor</label><input id="pn" value="${esc(c.pix_nome)}" maxlength="25"></div><div><label class="f" for="pci">Cidade</label><input id="pci" value="${esc(c.pix_cidade)}" maxlength="15"></div></div><label class="f" for="vm">Valor mínimo de doação (R$)</label><input id="vm" type="number" step="1" value="${Number(c.valor_minimo_cent) / 100}"><label class="f" for="wi">WhatsApp do Instituto</label><input id="wi" value="${esc(c.whatsapp_instituto)}"></div>
   <div class="card"><h3>Comissão por nível (%)</h3><p class="small muted">Deixe 0 até o percentual ser definido e validado pelo jurídico.</p><div class="grid2">${[['semente', 'Amigo Semente'], ['mobilizador', 'Amigo Mobilizador'], ['referencia', 'Amigo Referência'], ['embaixador', 'Amigo Embaixador']].map(([k, n]) => `<div><label class="f" for="cb_${k}">${n}</label><input id="cb_${k}" type="number" step="0.5" min="0" max="50" value="${pc(k)}"></div>`).join('')}</div></div>
+  <div class="card"><h3>Comissão sobre venda de bens (%)</h3><p class="small muted">Percentual sobre o valor vendido no outlet, para bens vinculados a um Amigo Mobilizador. Mantenha 0 até a definição.</p><label class="f" for="cbb">Percentual</label><input id="cbb" type="number" step="0.5" min="0" max="50" value="${Number(c.comissao_bens_bp || 0) / 100}"></div>
   <div class="card"><h3>Níveis (doações confirmadas)</h3><div class="grid2">${[['mobilizador', 'Mobilizador'], ['referencia', 'Referência'], ['embaixador', 'Embaixador']].map(([k, n]) => `<div><label class="f" for="nv_${k}">A partir de: ${n}</label><input id="nv_${k}" type="number" step="1" min="1" value="${c['nivel_min_' + k]}"></div>`).join('')}</div></div><p class="err" id="er" role="alert"></p><button class="btn btn-dark btn-block" style="margin-top:12px">Salvar ajustes</button></form>`);
   $('#fa').onsubmit = ev => { ev.preventDefault(); run($('#fa button'), async () => {
     const b = { pix_chave: $('#pk').value, pix_nome: $('#pn').value, pix_cidade: $('#pci').value, valor_minimo_cent: String(Math.round(Number($('#vm').value) * 100)), whatsapp_instituto: $('#wi').value };
     ['semente', 'mobilizador', 'referencia', 'embaixador'].forEach(k => b['comissao_bp_' + k] = String(Math.round(Number($('#cb_' + k).value) * 100)));
+    b.comissao_bens_bp = String(Math.round(Number($('#cbb').value) * 100));
     ['mobilizador', 'referencia', 'embaixador'].forEach(k => b['nivel_min_' + k] = String(Math.round(Number($('#nv_' + k).value))));
     await api('PUT', '/api/admin/config', b); toast('Ajustes salvos'); cfg = await api('GET', '/api/public/config');
   }, $('#er')); };
@@ -353,6 +356,93 @@ async function vRecibo(admId) {
   </article></div>`;
   $('#imp').onclick = () => window.print();
 }
+
+/* ---------- doacao de bens ---------- */
+const BCAT = { movel: 'Móvel', eletrodomestico: 'Eletrodoméstico', equipamento: 'Equipamento', utensilio: 'Utensílio', outros: 'Outros' };
+const BEST = { novo: 'Novo', bom: 'Bom estado', regular: 'Regular', precisa_reparo: 'Precisa de reparo' };
+const BSTAT = { oferecido: ['Oferecido', 'gold'], aceito: ['Aceito', 'green'], recusado: ['Recusado', 'red'], recebido: ['Recebido', 'green'], em_outlet: ['No outlet', 'green'], vendido: ['Vendido', 'green'], cancelado: ['Cancelado', 'red'] };
+const bpill = st => `<span class="pill ${(BSTAT[st] || ['', 'gold'])[1]}">${esc((BSTAT[st] || [st])[0])}</span>`;
+function vBens() {
+  const code = ((location.hash.split('?')[1] || '').match(/amigo=([A-Za-z0-9]{4,12})/) || [])[1] || '';
+  publicShell(`<div class="card" style="margin-top:8px"><p class="kicker">Doação de bens</p><h2>Móveis, equipamentos e <em>utensílios</em>.</h2><p class="small muted" style="margin-top:8px">O que você não usa mais pode virar apoio ao Instituto: os bens aceitos são vendidos no nosso outlet e a renda é revertida em ações do Instituto Bem Me Care.${code ? ' Esta doação ficará vinculada ao Amigo Mobilizador que convidou você.' : ''}</p>
+  <div id="ok" hidden></div>
+  <form id="f" novalidate><label class="f" for="b_d">O que você quer doar?</label><textarea id="b_d" rows="3" maxlength="600" placeholder="Ex.: sofá de 3 lugares, couro, 2,10 m"></textarea>
+  <div class="grid2"><div><label class="f" for="b_c">Tipo</label><select id="b_c">${Object.keys(BCAT).map(k => `<option value="${k}">${BCAT[k]}</option>`).join('')}</select></div><div><label class="f" for="b_q">Quantidade</label><input id="b_q" type="number" min="1" max="999" value="1" inputmode="numeric"></div></div>
+  <div class="grid2"><div><label class="f" for="b_e">Estado</label><select id="b_e">${Object.keys(BEST).map(k => `<option value="${k}" ${k === 'bom' ? 'selected' : ''}>${BEST[k]}</option>`).join('')}</select></div><div><label class="f" for="b_v">Valor estimado (R$, opcional)</label><input id="b_v" type="number" min="0" step="1" inputmode="numeric"></div></div>
+  <label class="f" for="b_l">Bairro / cidade onde o bem está</label><input id="b_l" maxlength="200" autocomplete="address-level2">
+  <label class="f" for="b_t">Como será a entrega?</label><select id="b_t"><option value="retirada">Preciso que o Instituto retire</option><option value="doador_entrega">Eu levo até o Instituto</option></select>
+  <label class="f" for="b_n">Seu nome</label><input id="b_n" autocomplete="name"><label class="f" for="b_m">E-mail</label><input id="b_m" type="email" inputmode="email" autocomplete="email"><label class="f" for="b_w">WhatsApp (opcional)</label><input id="b_w" type="tel" inputmode="tel" autocomplete="tel">
+  <label class="chk"><input type="checkbox" id="b_k"> <span>Autorizo o Instituto a usar meus dados para tratar esta doação de bens.</span></label><p class="err" id="er" role="alert"></p><button class="btn btn-green btn-block" id="go" type="submit">Oferecer doação</button></form></div>
+  <div class="card"><h3>Consultar uma doação de bens</h3><form id="fc" novalidate><label class="f" for="c_c">Código (BEM-…)</label><input id="c_c" autocapitalize="characters"><label class="f" for="c_e">E-mail da doação</label><input id="c_e" type="email" inputmode="email"><p class="err" id="er2" role="alert"></p><button class="btn btn-ghost btn-block" type="submit">Consultar</button></form><div id="cres"></div></div>`);
+  $('#f').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => {
+    const r = await api('POST', '/api/public/bem', { descricao: $('#b_d').value, categoria: $('#b_c').value, quantidade: Number($('#b_q').value), estado: $('#b_e').value, valor_estimado: $('#b_v').value, local_retirada: $('#b_l').value, entrega: $('#b_t').value, nome: $('#b_n').value, email: $('#b_m').value, telefone: $('#b_w').value, consentimento: $('#b_k').checked, amigo: code });
+    $('#f').hidden = true; const ok = $('#ok'); ok.hidden = false;
+    ok.innerHTML = `<div class="card" style="margin-top:12px;border-color:#8CBF46"><b>Obrigado, ${esc(first($('#b_n').value))}! Recebemos sua oferta.</b><p class="small muted" style="margin-top:6px">Seu código:</p><div class="code">${esc(r.codigo)}</div><p class="small muted" style="margin-top:8px">A equipe vai analisar e entrar em contato. Guarde o código para consultar o andamento com o seu e-mail.${r.indicado_por ? ' Indicação de ' + esc(r.indicado_por) + '.' : ''}</p></div>`;
+  }, $('#er')); };
+  $('#fc').onsubmit = ev => { ev.preventDefault(); run($('#fc button'), async () => {
+    const { bem } = await api('POST', '/api/public/bem/consulta', { codigo: $('#c_c').value, email: $('#c_e').value });
+    $('#cres').innerHTML = `<div style="margin-top:12px"><div class="row between"><b>${esc(BCAT[bem.categoria] || '')}${bem.quantidade > 1 ? ' (' + bem.quantidade + ')' : ''}</b>${bpill(bem.status)}</div><p class="small muted">${esc(bem.descricao)}</p>${bem.motivo ? `<p class="small" style="margin-top:6px">${esc(bem.motivo)}</p>` : ''}<p class="small muted" style="margin-top:6px">Oferecido em ${dt(bem.created_at)}</p></div>`;
+  }, $('#er2')); };
+}
+async function vBensAmigo() {
+  amigoShell('doacoes', '<div class="sk"></div>');
+  const { bens, totais } = await api('GET', '/api/amigo/bens'), link = `${origin()}/#/bens?amigo=${me.codigo}`;
+  amigoShell('doacoes', `<div class="row between"><h2>Bens doados</h2><a class="btn btn-ghost btn-sm" href="#/painel/doacoes">← Doações</a></div>
+  <div class="link-card"><b>Seu link para doação de bens</b><div class="url" id="lk">${esc(link)}</div><div class="btns"><button class="btn btn-sm" id="cl">Copiar link</button><a class="btn btn-green btn-sm" target="_blank" rel="noopener" href="${waLink('', 'Você tem móveis ou equipamentos para doar ao Instituto Bem Me Care? Ofereça por aqui: ' + link)}">Enviar por WhatsApp</a></div></div>
+  <div class="kpis"><div class="kpi"><b>${brl(totais.a_pagar)}</b><span>Comissão a receber</span></div><div class="kpi"><b>${brl(totais.paga)}</b><span>Comissão paga</span></div></div>
+  <p class="small muted">A comissão é calculada sobre o valor da venda do bem no outlet, conforme regra definida pelo Instituto. Nome do doador aparece abreviado.</p>
+  <div class="card">${bens.map(b => `<div class="item"><div><b>${esc(BCAT[b.categoria] || '')}${b.quantidade > 1 ? ' (' + b.quantidade + ')' : ''} · ${esc(b.nome)}</b><div class="small muted">${esc(b.descricao.slice(0, 80))} · ${dt(b.created_at)}</div>${b.status === 'vendido' ? `<div class="small muted">Vendido por ${brl(b.valor_venda_cent)}${b.comissao_cent ? ` · comissão ${brl(b.comissao_cent)} (${b.comissao_status === 'paga' ? 'paga' : 'a pagar'})` : ''}</div>` : ''}</div>${bpill(b.status)}</div>`).join('') || '<p class="muted">Ainda não há bens doados pelo seu link.</p>'}</div>`);
+  $('#cl').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link copiado'); } catch (e) { toast('Copie o link manualmente'); } };
+}
+const BFILT = [['oferecido', 'Novos'], ['aceito', 'Aceitos'], ['recebido', 'Em estoque'], ['em_outlet', 'No outlet'], ['vendido', 'Vendidos'], ['recusado', 'Recusados'], ['', 'Todos']];
+async function vAdmBens() {
+  adminShell('bens', '<div class="sk"></div>');
+  let filtro = sessionStorage.getItem('bens_f'); if (filtro === null) filtro = 'oferecido'; let q = '';
+  const draw = async () => {
+    const { bens, contagem } = await api('GET', `/api/admin/bens?status=${filtro}&q=${encodeURIComponent(q)}`);
+    $('#bl').innerHTML = (bens.map(b => {
+      const acts = [];
+      const A = (id, t, cls) => acts.push(`<button class="btn ${cls || 'btn-ghost'} btn-sm" data-a="${id}" data-i="${b.id}">${t}</button>`);
+      if (b.status === 'oferecido') { A('aceito', 'Aceitar', 'btn-green'); A('recusado', 'Recusar'); }
+      if (b.status === 'aceito') { A('recebido', 'Marcar recebido', 'btn-green'); A('cancelado', 'Cancelar'); }
+      if (b.status === 'recebido') { A('outlet', 'Enviar ao outlet', 'btn-green'); }
+      if (b.status === 'em_outlet') { A('venda', 'Registrar venda', 'btn-green'); A('voltar', 'Voltar ao estoque'); }
+      if (b.status === 'vendido') { if (b.comissao_status === 'a_pagar') A('pagar', 'Pagar comissão', 'btn-green'); if (b.comissao_status !== 'paga') A('desfazer', 'Desfazer venda'); }
+      if (b.status === 'recusado') A('reabrir', 'Reabrir');
+      const w = dig(b.telefone || '');
+      return `<div class="card"><div class="row between"><b>${esc(BCAT[b.categoria] || '')}${b.quantidade > 1 ? ' (' + b.quantidade + ')' : ''} · ${esc(b.codigo)}</b>${bpill(b.status)}</div>
+      <p style="margin-top:6px">${esc(b.descricao)}</p><div class="small muted">${esc(BEST[b.estado] || '')}${b.valor_estimado_cent != null ? ' · estimado ' + brl(b.valor_estimado_cent) : ''} · ${b.entrega === 'retirada' ? 'precisa de retirada' : 'doador entrega'}${b.local_retirada ? ' · ' + esc(b.local_retirada) : ''}</div>
+      <div class="small muted">${esc(b.nome || '')} · ${esc(b.email || '')}${w ? ` · <a target="_blank" rel="noopener" href="${waLink(w, 'Olá! Aqui é do Instituto Bem Me Care, sobre a sua oferta de doação ' + b.codigo + '.')}">WhatsApp</a>` : ''} · ${dtt(b.created_at)}</div>
+      <div class="small muted">${b.amigo_nome ? 'Amigo Mobilizador: ' + esc(b.amigo_nome) + ' (' + esc(b.amigo_codigo) + ')' : 'Sem Amigo vinculado'}${b.preco_outlet_cent ? ' · outlet ' + brl(b.preco_outlet_cent) : ''}${b.status === 'vendido' ? ' · vendido ' + brl(b.valor_venda_cent) + (b.comissao_cent ? ' · comissão ' + brl(b.comissao_cent) + ' (' + (b.comissao_status === 'paga' ? 'paga' : 'a pagar') + ')' : '') : ''}</div>
+      ${b.motivo ? `<div class="small">${esc(b.motivo)}</div>` : ''}<div class="btns" style="margin-top:10px">${acts.join('')}</div></div>`;
+    }).join('') || '<p class="muted">Nada por aqui.</p>');
+    $('#bc').innerHTML = BFILT.map(([k, n]) => `<button class="chip ${k === filtro ? 'on' : ''}" data-f="${k}">${n}${k && contagem[k] ? ' (' + contagem[k] + ')' : ''}</button>`).join('');
+    $$('#bc [data-f]').forEach(x => x.onclick = () => { filtro = x.dataset.f; sessionStorage.setItem('bens_f', filtro); draw(); });
+    $$('#bl [data-a]').forEach(x => x.onclick = async () => {
+      const id = x.dataset.i, a = x.dataset.a, ask = (m, d) => { const v = window.prompt(m, d || ''); return v === null ? null : v.replace(',', '.'); };
+      try {
+        if (a === 'aceito' || a === 'recebido' || a === 'cancelado') await api('POST', `/api/admin/bens/${id}/status`, { status: a });
+        else if (a === 'recusado') { const m = window.prompt('Motivo da recusa (aparece para o doador):', ''); if (m === null) return; await api('POST', `/api/admin/bens/${id}/status`, { status: 'recusado', motivo: m }); }
+        else if (a === 'reabrir') await api('POST', `/api/admin/bens/${id}/status`, { status: 'oferecido' });
+        else if (a === 'voltar') await api('POST', `/api/admin/bens/${id}/status`, { status: 'recebido' });
+        else if (a === 'outlet') { const v = ask('Preço de venda no outlet (R$):'); if (!v) return; await api('POST', `/api/admin/bens/${id}/outlet`, { preco: v }); }
+        else if (a === 'venda') { const v = ask('Valor efetivamente vendido (R$):'); if (!v) return; const r = await api('POST', `/api/admin/bens/${id}/venda`, { valor: v }); toast(r.comissao_cent ? 'Venda registrada. Comissão: ' + brl(r.comissao_cent) : 'Venda registrada'); }
+        else if (a === 'desfazer') { if (!window.confirm('Desfazer a venda e voltar o bem ao outlet?')) return; await api('POST', `/api/admin/bens/${id}/venda/desfazer`, {}); }
+        else if (a === 'pagar') { const ref = window.prompt('Referência do pagamento (ex.: comprovante Pix):', ''); if (ref === null) return; await api('POST', `/api/admin/bens/${id}/comissao/pagar`, { referencia: ref }); }
+        draw();
+      } catch (e) { toast(e.erro || 'Não foi possível concluir'); }
+    });
+  };
+  adminShell('bens', `<div class="row between"><h2>Bens doados</h2><button class="btn btn-ghost btn-sm" id="nb">+ Cadastrar</button></div><p class="small muted">Fluxo: oferecido → aceito → recebido → outlet → vendido. O bem vinculado a um Amigo gera comissão sobre o valor da venda (percentual em Ajustes).</p><div class="chips" id="bc" style="margin:10px 0"></div><input id="bq" type="search" placeholder="Buscar por doador, descrição ou código"><div id="bl"></div>`);
+  let tm; $('#bq').oninput = () => { clearTimeout(tm); tm = setTimeout(() => { q = $('#bq').value; draw(); }, 250); };
+  $('#nb').onclick = () => bemNovoSheet(draw);
+  draw();
+}
+function bemNovoSheet(done) {
+  sheet('Cadastrar doação de bens', `<form id="fn" novalidate><label class="f" for="n_d">Descrição</label><textarea id="n_d" rows="2" maxlength="600"></textarea><div class="grid2"><div><label class="f" for="n_c">Tipo</label><select id="n_c">${Object.keys(BCAT).map(k => `<option value="${k}">${BCAT[k]}</option>`).join('')}</select></div><div><label class="f" for="n_q">Quantidade</label><input id="n_q" type="number" min="1" value="1"></div></div>
+  <label class="f" for="n_n">Doador</label><input id="n_n"><label class="f" for="n_m">E-mail</label><input id="n_m" type="email"><label class="f" for="n_w">WhatsApp (opcional)</label><input id="n_w" type="tel"><label class="f" for="n_a">Código do Amigo Mobilizador (opcional)</label><input id="n_a" maxlength="12" autocapitalize="characters"><p class="err" id="er" role="alert"></p><button class="btn btn-green btn-block" id="go" type="submit">Cadastrar</button></form>`);
+  $('#fn').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => { await api('POST', '/api/admin/bens', { descricao: $('#n_d').value, categoria: $('#n_c').value, quantidade: Number($('#n_q').value), nome: $('#n_n').value, email: $('#n_m').value, telefone: $('#n_w').value, amigo_codigo: $('#n_a').value }); closeSheet(); toast('Cadastrado'); done(); }, $('#er')); };
+}
 /* ---------- rotas ---------- */
 async function route() {
   closeSheet();
@@ -368,16 +458,17 @@ async function route() {
     if (p[0] === 'consulta') return vConsulta();
     if (p[0] === 'recibo') { if (p[1] === 'adm') { if (!need('admin')) return; return vRecibo(p[2]); } return vRecibo(null); }
     if (p[0] === 'doar') return vDoar(null);
+    if (p[0] === 'bens') return vBens();
     if (p[0] === 'setup') return vSetup();
     if (p[0] === 'painel') {
       if (!need('amigo')) return;
       if (me.must_change) senhaSheet(true);
-      const t = p[1] || 'inicio'; const V = { inicio: vInicio, contatos: vContatos, agenda: vAgenda, doacoes: vDoacoesAmigo, mais: vMais };
+      const t = p[1] || 'inicio'; const V = { inicio: vInicio, contatos: vContatos, agenda: vAgenda, doacoes: vDoacoesAmigo, bens: vBensAmigo, mais: vMais };
       return await (V[t] || vInicio)();
     }
     if (p[0] === 'admin') {
       if (!need('admin')) return;
-      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria };
+      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria };
       return await (V[t] || vAdmResumo)();
     }
     vHome();
