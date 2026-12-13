@@ -220,7 +220,7 @@ route('POST', '/api/public/doacao', null, async ({ db, body, ip }) => {
   const valor = Math.round(Number(body.valor) * 100);
   if (nome.length < 2) throw bad('Informe seu nome.');
   if (!emailOk(email)) throw bad('Informe um e-mail válido.');
-  if (wpp && (wpp.length < 10 || wpp.length > 13)) throw bad('WhatsApp inválido.');
+  if (wpp.length < 10 || wpp.length > 13) throw bad('Informe seu WhatsApp com DDD. Ele é usado para enviar o recibo e comunicados oficiais.');
   if (!Number.isFinite(valor) || valor < num(cfg.valor_minimo_cent)) throw bad(`O valor mínimo é R$ ${(num(cfg.valor_minimo_cent) / 100).toFixed(2).replace('.', ',')}.`);
   if (valor > 5000000) throw bad('Para valores acima de R$ 50.000, fale com o Instituto.');
   if (body.consentimento !== true) throw bad('É necessário autorizar o uso dos dados.');
@@ -300,7 +300,7 @@ async function criarBem(db, b, { amigoId, origem, exigeConsent }) {
   const est = b.valor_estimado === '' || b.valor_estimado == null ? null : Math.round(Number(b.valor_estimado) * 100);
   if (nome.length < 2) throw bad('Informe o nome do doador.');
   if (!emailOk(email)) throw bad('Informe um e-mail válido.');
-  if (tel && (tel.length < 10 || tel.length > 13)) throw bad('Telefone inválido.');
+  if (exigeConsent ? (tel.length < 10 || tel.length > 13) : (tel && (tel.length < 10 || tel.length > 13))) throw bad('Informe seu WhatsApp com DDD. Ele é usado para os contatos oficiais sobre a doação.');
   if (desc.length < 5) throw bad('Descreva o bem (o que é, marca, medidas ou características).');
   if (est != null && (!Number.isFinite(est) || est < 0 || est > 1000000000)) throw bad('Valor estimado inválido.');
   if (exigeConsent && b.consentimento !== true) throw bad('É necessário autorizar o uso dos dados.');

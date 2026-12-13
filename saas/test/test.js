@@ -67,8 +67,8 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const x = await call('PATCH', `/api/admin/campanhas/${camp}`, { status: 'autorizada' }, adm); assert.strictEqual(x.s, 400); assert(/autorização/i.test(x.j.erro));
   });
   await t('doacao publica com link do Amigo: valida, gera Pix e codigo', async () => {
-    assert.strictEqual((await call('POST', '/api/public/doacao', { nome: 'Carlos Doador', email: 'carlos@x.com', valor: 2, consentimento: true })).s, 400);
-    assert.strictEqual((await call('POST', '/api/public/doacao', { nome: 'Carlos Doador', email: 'carlos@x.com', valor: 100 })).s, 400);
+    assert.strictEqual((await call('POST', '/api/public/doacao', { nome: 'Carlos Doador', whatsapp: '11999990001', email: 'carlos@x.com', valor: 2, consentimento: true })).s, 400);
+    assert.strictEqual((await call('POST', '/api/public/doacao', { nome: 'Carlos Doador', whatsapp: '11999990001', email: 'carlos@x.com', valor: 100 })).s, 400);
     const r = await call('POST', '/api/public/doacao', { nome: 'Carlos Doador', email: 'carlos@x.com', whatsapp: '(11) 98888-7777', valor: 100, consentimento: true, amigo: amigoCod });
     assert.strictEqual(r.s, 200); assert(/^BMC-/.test(r.j.codigo)); assert.strictEqual(r.j.numeros_previstos, 4); assert.strictEqual(r.j.numeros_liberados, false); assert(r.j.pix.copia_cola.startsWith('000201'));
     don1 = r.j.codigo;
@@ -92,7 +92,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual((await call('PATCH', `/api/admin/campanhas/${camp}`, { total_numeros: 900 }, adm)).s, 409);
   });
   await t('webhook: token invalido 401; valor divergente 409; ok emite na hora', async () => {
-    const r = await call('POST', '/api/public/doacao', { nome: 'Dora Doadora', email: 'dora@x.com', valor: 60, consentimento: true, amigo: amigo2.codigo }); don2 = r.j.codigo;
+    const r = await call('POST', '/api/public/doacao', { nome: 'Dora Doadora', whatsapp: '11999990001', email: 'dora@x.com', valor: 60, consentimento: true, amigo: amigo2.codigo }); don2 = r.j.codigo;
     assert.strictEqual((await call('POST', '/api/webhook/pagamento', { codigo: don2 }, null, { headers: { 'x-webhook-token': 'ruim' } })).s, 401);
     const h = { 'x-webhook-token': process.env.WEBHOOK_TOKEN };
     assert.strictEqual((await call('POST', '/api/webhook/pagamento', { codigo: don2, valor_cent: 1 }, null, { headers: h })).s, 409);
@@ -131,7 +131,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual((await call('POST', '/api/admin/comissoes/pagar', { ids: l.map(c => c.id), referencia: 'X' }, adm)).j.pagas, 0);
   });
   await t('estorno libera numeros e cancela comissao pendente', async () => {
-    const r = await call('POST', '/api/public/doacao', { nome: 'Eva', email: 'eva@x.com', valor: 50, consentimento: true, amigo: amigo2.codigo });
+    const r = await call('POST', '/api/public/doacao', { nome: 'Eva', whatsapp: '11999990001', email: 'eva@x.com', valor: 50, consentimento: true, amigo: amigo2.codigo });
     const d = (await call('GET', `/api/admin/doacoes?q=${r.j.codigo}`, null, adm)).j.doacoes[0];
     const c = await call('POST', `/api/admin/doacoes/${d.id}/confirmar`, {}, adm); assert.strictEqual(c.j.numeros_emitidos, 2);
     const e = await call('POST', `/api/admin/doacoes/${d.id}/estornar`, {}, adm); assert.strictEqual(e.s, 200);
@@ -209,7 +209,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual((await call('GET', '/api/admin/mensagens?status=respondida', null, adm)).j.mensagens.length, 1);
   });
   await t('recibo: so apos confirmacao, com extenso, numeros e protecao de acesso', async () => {
-    const r = await call('POST', '/api/public/doacao', { nome: 'Marta Lima', email: 'marta@x.com', valor: 120, consentimento: true });
+    const r = await call('POST', '/api/public/doacao', { nome: 'Marta Lima', whatsapp: '11999990001', email: 'marta@x.com', valor: 120, consentimento: true });
     assert.strictEqual((await call('POST', '/api/public/recibo', { codigo: r.j.codigo, email: 'marta@x.com' })).s, 409);
     const d = (await call('GET', `/api/admin/doacoes?q=${r.j.codigo}`, null, adm)).j.doacoes[0];
     await call('POST', `/api/admin/doacoes/${d.id}/confirmar`, { referencia: 'E2E-REC' }, adm);
@@ -271,7 +271,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       return { ok: true, json: async () => pagto };
     };
     try {
-      const r = await call('POST', '/api/public/doacao', { nome: 'Paula Mota', email: 'paula@x.com', valor: 40, consentimento: true });
+      const r = await call('POST', '/api/public/doacao', { nome: 'Paula Mota', whatsapp: '11999990001', email: 'paula@x.com', valor: 40, consentimento: true });
       assert.strictEqual(r.s, 200, JSON.stringify(r.j)); assert.strictEqual(r.j.pix.provider, 'mercadopago'); assert.strictEqual(r.j.pix.copia_cola, '00020126MPQR'); assert.strictEqual(r.j.pix.qr_base64, 'QUJD');
       const c0 = chamadas[0]; assert(c0.url.endsWith('/v1/payments')); assert.strictEqual(c0.body.transaction_amount, 40); assert.strictEqual(c0.body.payment_method_id, 'pix'); assert.strictEqual(c0.body.external_reference, r.j.codigo);
       assert(c0.body.notification_url.endsWith('/api/webhook/mercadopago')); assert.strictEqual(c0.headers['X-Idempotency-Key'], 'ibmc-' + r.j.codigo); assert.strictEqual(c0.headers.Authorization, 'Bearer APP_USR-teste');
@@ -301,7 +301,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       // sem token configurado, o webhook recusa e a doacao cai no Pix estatico
       delete process.env.MERCADOPAGO_ACCESS_TOKEN;
       assert.strictEqual((await wh({ type: 'payment', data: { id: '777' } })).s, 503);
-      const r2 = await call('POST', '/api/public/doacao', { nome: 'Paula Mota', email: 'paula@x.com', valor: 40, consentimento: true }); assert.notStrictEqual((r2.j.pix || {}).provider, 'mercadopago');
+      const r2 = await call('POST', '/api/public/doacao', { nome: 'Paula Mota', whatsapp: '11999990001', email: 'paula@x.com', valor: 40, consentimento: true }); assert.notStrictEqual((r2.j.pix || {}).provider, 'mercadopago');
     } finally { global.fetch = realFetch; delete process.env.MERCADOPAGO_ACCESS_TOKEN; delete process.env.MP_WEBHOOK_SECRET; }
   });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
