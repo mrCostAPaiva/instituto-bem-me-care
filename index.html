@@ -923,8 +923,9 @@ footer a{display:block;text-decoration:none;margin:4px 0;padding:6px 0}
   $('#pixcopy').addEventListener('click',function(){try{navigator.clipboard.writeText($('#pixkey').textContent);this.textContent='Copiado'}catch(e){this.textContent='Selecione e copie'}});
 
   // abrir pelos cartões
-  $$('.dcard[data-v] .go').forEach(function(b){b.addEventListener('click',function(){openSheet(parseInt(b.closest('.dcard').dataset.v,10))})});
-  $('.go-free').addEventListener('click',function(){var v=parseInt($('#livre').value,10);if(!(v>=5)){$('#livre').focus();$('#livre').style.borderColor='#c93b52';return}openSheet(v)});
+  var DOAR='https://amigosbemmecare.com.br/#/doar?valor=';
+  $$('.dcard[data-v] .go').forEach(function(b){b.addEventListener('click',function(){location.href=DOAR+parseInt(b.closest('.dcard').dataset.v,10)})});
+  $('.go-free').addEventListener('click',function(){var v=parseInt($('#livre').value,10);if(!(v>=5)){$('#livre').focus();$('#livre').style.borderColor='#c93b52';return}location.href=DOAR+v});
 
   // confete de corações
   function celebrate(){

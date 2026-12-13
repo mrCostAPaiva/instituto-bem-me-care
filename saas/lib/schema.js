@@ -1,4 +1,4 @@
-const SCHEMA_V = '5';
+const SCHEMA_V = '6';
 const DDL = [
 `CREATE TABLE IF NOT EXISTS @config (chave TEXT PRIMARY KEY, valor TEXT)`,
 `CREATE TABLE IF NOT EXISTS @users (
@@ -44,6 +44,10 @@ const DDL = [
   comissao_bp INTEGER, comissao_cent INTEGER, comissao_status TEXT, comissao_ref TEXT, comissao_pago_em TEXT)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_bem_amigo ON @bens (amigo_id)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_bem_status ON @bens (status)`,
+`CREATE TABLE IF NOT EXISTS @pagamentos (
+  id TEXT PRIMARY KEY, doacao_id TEXT NOT NULL, provider TEXT NOT NULL, ext_id TEXT NOT NULL UNIQUE, status TEXT, qr_code TEXT, qr_base64 TEXT,
+  ticket_url TEXT, created_at TEXT NOT NULL, updated_at TEXT)`,
+`CREATE INDEX IF NOT EXISTS idx_ibmc_pg_doa ON @pagamentos (doacao_id)`,
 `CREATE TABLE IF NOT EXISTS @rate (id TEXT PRIMARY KEY, chave TEXT NOT NULL, ts TEXT NOT NULL)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_rate ON @rate (chave, ts)`
 ];

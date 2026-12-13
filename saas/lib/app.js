@@ -4,6 +4,7 @@ const { getDb, isUnique } = require('./db');
 const { migrate } = require('./schema');
 const { pixPayload } = require('./pix');
 const chat = require('./chat');
+const mp = require('./mp');
 const { extenso } = require('./recibo');
 
 /* ---------- utilidades ---------- */
@@ -201,7 +202,7 @@ route('GET', '/api/public/config', null, async ({ db }) => {
   const cfg = await getConfig(db), c = await campanhaVigente(db);
   const adm = num((await db.q(`SELECT COUNT(*) AS c FROM @users WHERE role = 'admin'`))[0].c);
   return {
-    instituto: 'Instituto Bem Me Care', setup_necessario: adm === 0, pix_configurado: !!cfg.pix_chave,
+    instituto: 'Instituto Bem Me Care', setup_necessario: adm === 0, pix_configurado: !!cfg.pix_chave, mp: mp.configurado(),
     minimo_cent: num(cfg.valor_minimo_cent), whatsapp_instituto: cfg.whatsapp_instituto,
     campanha: c ? { nome: c.nome, status: c.status, valor_por_numero_cent: c.valor_por_numero_cent, data_sorteio: c.data_sorteio, extracao: c.extracao,
       autorizacao: c.status === 'autorizada' ? { numero: c.numero_autorizacao, orgao: c.orgao, data: c.data_autorizacao } : null, regra: c.regra, emissao_liberada: podeEmitir(c).ok } : null
@@ -234,7 +235,15 @@ route('POST', '/api/public/doacao', null, async ({ db, body, ip }) => {
       [id, codigo, camp ? camp.id : null, amigo, nome, email, wpp || null, valor, nowIso(), devidos]); break; }
     catch (e) { if (!isUnique(e) || i === 4) throw e; }
   }
-  const pix = cfg.pix_chave ? { chave: cfg.pix_chave, nome: cfg.pix_nome, copia_cola: pixPayload({ chave: cfg.pix_chave, nome: cfg.pix_nome, cidade: cfg.pix_cidade, valor_cent: valor, txid: codigo.replace('-', '') }) } : null;
+  let pix = null;
+  if (mp.configurado()) {
+    try {
+      const g = await mp.criarPix({ codigo, valor_cent: valor, email, nome });
+      await db.q(`INSERT INTO @pagamentos (id, doacao_id, provider, ext_id, status, qr_code, qr_base64, ticket_url, created_at, updated_at) VALUES ($1,$2,'mercadopago',$3,$4,$5,$6,$7,$8,$8)`, [uid(), id, g.id, g.status, g.qr_code, g.qr_base64, g.ticket_url, nowIso()]);
+      pix = { nome: 'Instituto Bem Me Care', copia_cola: g.qr_code, qr_base64: g.qr_base64, ticket_url: g.ticket_url, provider: 'mercadopago', automatico: true };
+    } catch (e) { await audit(db, null, 'mp.erro_criar', id, { code: e.code, status: e.status || null }); }
+  }
+  if (!pix && cfg.pix_chave) pix = { chave: cfg.pix_chave, nome: cfg.pix_nome, copia_cola: pixPayload({ chave: cfg.pix_chave, nome: cfg.pix_nome, cidade: cfg.pix_cidade, valor_cent: valor, txid: codigo.replace('-', '') }) };
   return { codigo, valor_cent: valor, pix, numeros_previstos: devidos, numeros_liberados: camp ? podeEmitir(camp).ok : false };
 });
 route('POST', '/api/public/consulta', null, async ({ db, body, ip }) => {
@@ -441,6 +450,49 @@ route('POST', '/api/public/contato', null, async ({ db, body, ip }) => {
   const origem = ORIGENS.includes(body.origem) ? body.origem : 'site';
   await db.q(`INSERT INTO @mensagens (id, nome, contato, mensagem, origem, status, consent_at, created_at) VALUES ($1,$2,$3,$4,$5,'nova',$6,$6)`, [uid(), nome, contato, mensagem, origem, nowIso()]);
   return { ok: true };
+});
+
+/* ---------- Mercado Pago: webhook, sincronizacao e status ---------- */
+async function aplicarPagamentoMP(db, pay) {
+  const ref = str(pay.external_reference, 20).toUpperCase(), ext = String(pay.id);
+  const d = ref ? (await db.q(`SELECT * FROM @doacoes WHERE codigo = $1`, [ref]))[0] : null;
+  if (!d) return { ignorado: 'sem_doacao' };
+  const pg = (await db.q(`SELECT * FROM @pagamentos WHERE ext_id = $1`, [ext]))[0];
+  if (!pg || pg.doacao_id !== d.id) return { ignorado: 'pagamento_desconhecido' };
+  await db.q(`UPDATE @pagamentos SET status = $1, updated_at = $2 WHERE id = $3`, [str(pay.status, 30), nowIso(), pg.id]);
+  if (pay.status === 'approved') {
+    if (Math.round(Number(pay.transaction_amount) * 100) !== num(d.valor_cent)) { await audit(db, null, 'mp.valor_divergente', d.id, { pago: pay.transaction_amount, esperado_cent: d.valor_cent }); return { ignorado: 'valor_divergente' }; }
+    if (d.status === 'aguardando') { try { await confirmarDoacao(db, d.id, 'mercadopago:' + ext, null); } catch (e) { if (e.status !== 409) throw e; } }
+    return { status: 'approved', doacao: (await db.q(`SELECT status FROM @doacoes WHERE id = $1`, [d.id]))[0].status };
+  }
+  if ((pay.status === 'refunded' || pay.status === 'charged_back') && d.status === 'confirmada') await audit(db, null, 'mp.reembolso_detectado', d.id, { status: pay.status });
+  return { status: pay.status };
+}
+route('POST', '/api/webhook/mercadopago', null, async ({ db, body, query, headers }) => {
+  if (!mp.configurado()) throw new HttpError(503, 'Mercado Pago não configurado.');
+  const b = body || {}, tipo = str(b.type || query.type || query.topic, 40), dataId = str((b.data && b.data.id) || query['data.id'] || query.id, 40);
+  if (tipo && tipo !== 'payment') return { ok: true, ignorado: tipo };
+  if (!dataId) return { ok: true, ignorado: 'sem_id' };
+  const secret = process.env.MP_WEBHOOK_SECRET || '';
+  if (secret && !mp.assinaturaOk(headers, query['data.id'] || dataId, secret)) throw new HttpError(401, 'Assinatura inválida.');
+  let pay;
+  try { pay = await mp.buscar(dataId); } catch (e) { if (e.status === 404) return { ok: true, ignorado: 'nao_encontrado' }; throw new HttpError(502, 'Não foi possível consultar o Mercado Pago.'); }
+  return { ok: true, ...(await aplicarPagamentoMP(db, pay)) };
+});
+route('POST', '/api/admin/doacoes/:id/mp/sincronizar', 'admin', async ({ db, user, params }) => {
+  if (!mp.configurado()) throw bad('Mercado Pago não configurado.');
+  const pg = (await db.q(`SELECT * FROM @pagamentos WHERE doacao_id = $1 AND provider = 'mercadopago' ORDER BY created_at DESC`, [params.id]))[0];
+  if (!pg) throw bad('Esta doação não tem pagamento no Mercado Pago.');
+  let pay; try { pay = await mp.buscar(pg.ext_id); } catch (e) { throw new HttpError(502, 'Não foi possível consultar o Mercado Pago.'); }
+  const r = await aplicarPagamentoMP(db, pay);
+  await audit(db, user, 'mp.sincronizar', params.id, { status: pay.status });
+  return r;
+});
+route('POST', '/api/public/doacao/status', null, async ({ db, body, ip }) => {
+  if (await limited(db, 'dst:' + ip, 300, 3600)) throw new HttpError(429, 'Muitas consultas.');
+  const d = (await db.q(`SELECT status FROM @doacoes WHERE codigo = $1 AND email = $2 AND anonimizado = 0`, [str(body.codigo, 20).toUpperCase(), str(body.email, 160).toLowerCase()]))[0];
+  if (!d) throw new HttpError(404, 'Doação não encontrada.');
+  return { status: d.status };
 });
 route('POST', '/api/webhook/pagamento', null, async ({ db, body, headers }) => {
   const tk = process.env.WEBHOOK_TOKEN || '';

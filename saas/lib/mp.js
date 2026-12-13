@@ -1,0 +1,45 @@
+'use strict';
+/* Integracao Mercado Pago (Pix). Token em MERCADOPAGO_ACCESS_TOKEN (variavel da Vercel).
+   Webhook assinado: MP_WEBHOOK_SECRET (chave secreta do painel de Webhooks do Mercado Pago). */
+const crypto = require('crypto');
+const API = 'https://api.mercadopago.com';
+const configurado = () => !!process.env.MERCADOPAGO_ACCESS_TOKEN;
+const baseUrl = () => (process.env.PUBLIC_BASE_URL || 'https://amigosbemmecare.com.br').replace(/\/+$/, '');
+
+async function chamar(method, path, body, extraHeaders) {
+  const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
+  if (!token) { const e = new Error('Mercado Pago não configurado'); e.code = 'MP_OFF'; throw e; }
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(API + path, { method, signal: ctl.signal, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...(extraHeaders || {}) }, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error('Mercado Pago respondeu ' + r.status); e.code = 'MP_HTTP'; e.status = r.status; e.detalhe = j && (j.message || j.error) || ''; throw e; }
+    return j;
+  } catch (err) { if (err.code) throw err; const e = new Error('Falha ao falar com o Mercado Pago'); e.code = 'MP_NET'; throw e; }
+  finally { clearTimeout(tm); }
+}
+
+/* Cria um Pix no valor da doacao. external_reference = codigo da doacao. */
+async function criarPix({ codigo, valor_cent, email, nome }) {
+  const p = await chamar('POST', '/v1/payments', {
+    transaction_amount: Math.round(valor_cent) / 100, description: 'Doação ' + codigo + ' · Instituto Bem Me Care', payment_method_id: 'pix',
+    payer: { email, first_name: String(nome || '').split(/\s+/)[0] || 'Doador' }, external_reference: codigo,
+    notification_url: baseUrl() + '/api/webhook/mercadopago'
+  }, { 'X-Idempotency-Key': 'ibmc-' + codigo });
+  const td = (p.point_of_interaction && p.point_of_interaction.transaction_data) || {};
+  if (!p.id || !td.qr_code) { const e = new Error('Resposta do Mercado Pago sem QR Code'); e.code = 'MP_BAD'; throw e; }
+  return { id: String(p.id), status: p.status || 'pending', qr_code: td.qr_code, qr_base64: td.qr_code_base64 || null, ticket_url: td.ticket_url || null };
+}
+const buscar = id => chamar('GET', '/v1/payments/' + encodeURIComponent(String(id)));
+
+/* Valida o cabecalho x-signature (ts=...,v1=...) conforme a documentacao do Mercado Pago. */
+function assinaturaOk(headers, dataId, secret) {
+  const sig = String(headers['x-signature'] || ''), rid = String(headers['x-request-id'] || '');
+  const ts = (sig.match(/(?:^|,)\s*ts=([^,]+)/) || [])[1], v1 = (sig.match(/(?:^|,)\s*v1=([^,]+)/) || [])[1];
+  if (!ts || !v1 || !secret) return false;
+  const id = /^[a-z0-9]+$/i.test(String(dataId)) ? String(dataId).toLowerCase() : String(dataId);
+  const esperado = crypto.createHmac('sha256', secret).update(`id:${id};request-id:${rid};ts:${ts};`).digest('hex');
+  const a = Buffer.from(esperado), b = Buffer.from(v1.trim());
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+module.exports = { configurado, criarPix, buscar, assinaturaOk, baseUrl };

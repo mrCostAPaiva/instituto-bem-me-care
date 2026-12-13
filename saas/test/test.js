@@ -262,5 +262,47 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual((await call('POST', `/api/admin/bens/${id2}/venda`, { valor: 250 }, adm)).j.comissao_cent, null);
     await call('PUT', '/api/admin/config', { comissao_bens_bp: '0' }, adm);
   });
+  await t('mercado pago: Pix automatico, webhook confirma sozinho, valida valor/assinatura e e idempotente', async () => {
+    const crypto = require('crypto'), realFetch = global.fetch; process.env.MERCADOPAGO_ACCESS_TOKEN = 'APP_USR-teste';
+    let pagto = { id: 777, status: 'pending', transaction_amount: 40, external_reference: null }, chamadas = [];
+    global.fetch = async (url, o) => {
+      chamadas.push({ url, method: o.method, headers: o.headers, body: o.body && JSON.parse(o.body) });
+      if (o.method === 'POST') { pagto.external_reference = JSON.parse(o.body).external_reference; return { ok: true, json: async () => ({ id: 777, status: 'pending', point_of_interaction: { transaction_data: { qr_code: '00020126MPQR', qr_code_base64: 'QUJD', ticket_url: 'https://mp.test/t' } } }) }; }
+      return { ok: true, json: async () => pagto };
+    };
+    try {
+      const r = await call('POST', '/api/public/doacao', { nome: 'Paula Mota', email: 'paula@x.com', valor: 40, consentimento: true });
+      assert.strictEqual(r.s, 200, JSON.stringify(r.j)); assert.strictEqual(r.j.pix.provider, 'mercadopago'); assert.strictEqual(r.j.pix.copia_cola, '00020126MPQR'); assert.strictEqual(r.j.pix.qr_base64, 'QUJD');
+      const c0 = chamadas[0]; assert(c0.url.endsWith('/v1/payments')); assert.strictEqual(c0.body.transaction_amount, 40); assert.strictEqual(c0.body.payment_method_id, 'pix'); assert.strictEqual(c0.body.external_reference, r.j.codigo);
+      assert(c0.body.notification_url.endsWith('/api/webhook/mercadopago')); assert.strictEqual(c0.headers['X-Idempotency-Key'], 'ibmc-' + r.j.codigo); assert.strictEqual(c0.headers.Authorization, 'Bearer APP_USR-teste');
+      const st = async () => (await call('POST', '/api/public/doacao/status', { codigo: r.j.codigo, email: 'paula@x.com' })).j.status;
+      assert.strictEqual(await st(), 'aguardando');
+      const wh = (body, q, h) => call('POST', '/api/webhook/mercadopago' + (q || ''), body, null, { headers: h || {} });
+      assert.strictEqual((await wh({ type: 'merchant_order', data: { id: '1' } })).j.ignorado, 'merchant_order');
+      // pendente nao confirma
+      await wh({ type: 'payment', data: { id: '777' } }); assert.strictEqual(await st(), 'aguardando');
+      // valor divergente nao confirma
+      pagto.status = 'approved'; pagto.transaction_amount = 10; assert.strictEqual((await wh({ type: 'payment', data: { id: '777' } })).j.ignorado, 'valor_divergente'); assert.strictEqual(await st(), 'aguardando');
+      // pagamento que nao criamos e ignorado
+      pagto.transaction_amount = 40; const outro = { ...pagto, id: 999 }; const f0 = global.fetch; global.fetch = async () => ({ ok: true, json: async () => outro });
+      assert.strictEqual((await wh({ type: 'payment', data: { id: '999' } })).j.ignorado, 'pagamento_desconhecido'); global.fetch = f0;
+      // assinatura obrigatoria quando ha segredo
+      process.env.MP_WEBHOOK_SECRET = 'segredo-mp-123';
+      assert.strictEqual((await wh({ type: 'payment', data: { id: '777' } }, '?data.id=777')).s, 401);
+      const ts = '1700000000', rid = 'req-1', v1 = crypto.createHmac('sha256', 'segredo-mp-123').update(`id:777;request-id:${rid};ts:${ts};`).digest('hex');
+      assert.strictEqual((await wh({ type: 'payment', data: { id: '777' } }, '?data.id=777', { 'x-signature': `ts=${ts},v1=${'0'.repeat(64)}`, 'x-request-id': rid })).s, 401);
+      const ok = await wh({ type: 'payment', data: { id: '777' } }, '?data.id=777', { 'x-signature': `ts=${ts},v1=${v1}`, 'x-request-id': rid });
+      assert.strictEqual(ok.s, 200, JSON.stringify(ok.j)); assert.strictEqual(ok.j.doacao, 'confirmada'); assert.strictEqual(await st(), 'confirmada');
+      delete process.env.MP_WEBHOOK_SECRET;
+      // idempotente: segundo aviso nao duplica nem falha
+      const again = await wh({ type: 'payment', data: { id: '777' } }); assert.strictEqual(again.s, 200);
+      const d = (await call('GET', `/api/admin/doacoes?q=${r.j.codigo}`, null, adm)).j.doacoes[0]; assert.strictEqual(d.status, 'confirmada'); assert(String(d.referencia).startsWith('mercadopago:777'));
+      assert.strictEqual((await call('POST', '/api/public/recibo', { codigo: r.j.codigo, email: 'paula@x.com' })).s, 200);
+      // sem token configurado, o webhook recusa e a doacao cai no Pix estatico
+      delete process.env.MERCADOPAGO_ACCESS_TOKEN;
+      assert.strictEqual((await wh({ type: 'payment', data: { id: '777' } })).s, 503);
+      const r2 = await call('POST', '/api/public/doacao', { nome: 'Paula Mota', email: 'paula@x.com', valor: 40, consentimento: true }); assert.notStrictEqual((r2.j.pix || {}).provider, 'mercadopago');
+    } finally { global.fetch = realFetch; delete process.env.MERCADOPAGO_ACCESS_TOKEN; delete process.env.MP_WEBHOOK_SECRET; }
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();
