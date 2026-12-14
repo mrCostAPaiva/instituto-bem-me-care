@@ -241,7 +241,7 @@ route('POST', '/api/public/doacao', null, async ({ db, body, ip }) => {
       const g = await mp.criarPix({ codigo, valor_cent: valor, email, nome });
       await db.q(`INSERT INTO @pagamentos (id, doacao_id, provider, ext_id, status, qr_code, qr_base64, ticket_url, created_at, updated_at) VALUES ($1,$2,'mercadopago',$3,$4,$5,$6,$7,$8,$8)`, [uid(), id, g.id, g.status, g.qr_code, g.qr_base64, g.ticket_url, nowIso()]);
       pix = { nome: 'Instituto Bem Me Care', copia_cola: g.qr_code, qr_base64: g.qr_base64, ticket_url: g.ticket_url, provider: 'mercadopago', automatico: true };
-    } catch (e) { await audit(db, null, 'mp.erro_criar', id, { code: e.code, status: e.status || null }); }
+    } catch (e) { console.error('mp.erro_criar', e.code, e.status || '', String(e.detalhe || e.message || '').slice(0, 300)); await audit(db, null, 'mp.erro_criar', id, { code: e.code, status: e.status || null, detalhe: String(e.detalhe || '').slice(0, 200) }); }
   }
   if (!pix && cfg.pix_chave) pix = { chave: cfg.pix_chave, nome: cfg.pix_nome, copia_cola: pixPayload({ chave: cfg.pix_chave, nome: cfg.pix_nome, cidade: cfg.pix_cidade, valor_cent: valor, txid: codigo.replace('-', '') }) };
   return { codigo, valor_cent: valor, pix, numeros_previstos: devidos, numeros_liberados: camp ? podeEmitir(camp).ok : false };
