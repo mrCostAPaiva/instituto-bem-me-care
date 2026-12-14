@@ -1,13 +1,16 @@
 .bmc-fab{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;align-items:center;gap:10px;font-family:inherit}
 .bmc-fab .bmc-tip{background:#fff;color:#0f2438;border-radius:16px;padding:9px 13px;font-size:14px;font-weight:600;box-shadow:0 8px 26px rgba(15,36,56,.18);border:1px solid #dce8f3;max-width:190px;line-height:1.25}
-.bmc-fab button.bmc-open{width:68px;height:68px;border-radius:50%;border:3px solid #fff;padding:0;background:#fff;box-shadow:0 10px 30px rgba(52,101,139,.4);cursor:pointer;overflow:hidden;flex:none}
-.bmc-fab button.bmc-open img{width:100%;height:100%;display:block;object-fit:cover}
+.bmc-fab button.bmc-open{width:150px;border:0;padding:0;background:transparent;cursor:pointer;flex:none;filter:drop-shadow(0 10px 18px rgba(52,101,139,.35));transition:transform .25s}
+.bmc-fab button.bmc-open:hover{transform:translateY(-3px) scale(1.03)}
+.bmc-fab button.bmc-open img{width:100%;height:auto;display:block}
 .bmc-fab button.bmc-open:focus-visible{outline:3px solid #34658B;outline-offset:3px}
-.bmc-with-nav .bmc-fab{bottom:88px}
-.bmc-panel{position:fixed;right:16px;bottom:16px;z-index:100;width:min(392px,calc(100vw - 24px));height:min(620px,calc(100dvh - 32px));background:#fff;border-radius:24px;box-shadow:0 24px 70px rgba(15,36,56,.35);display:none;flex-direction:column;overflow:hidden;font-family:inherit;color:#0f2438}
+.bmc-with-nav .bmc-fab{bottom:80px}
+@media(min-width:900px){.bmc-fab button.bmc-open{width:190px}}
+.bmc-panel{padding:0;margin:0;position:fixed;right:16px;bottom:16px;z-index:100;width:min(392px,calc(100vw - 24px));height:min(620px,calc(100dvh - 32px));background:#fff;border-radius:24px;box-shadow:0 24px 70px rgba(15,36,56,.35);display:none;flex-direction:column;overflow:hidden;font-family:inherit;color:#0f2438}
 .bmc-panel.on{display:flex}
 .bmc-hd{display:flex;align-items:center;gap:12px;padding:14px 14px 12px;background:linear-gradient(135deg,#34658B,#2a5578);color:#fff}
-.bmc-hd img{width:46px;height:46px;border-radius:50%;border:2px solid #fff;background:#fff;object-fit:cover}
+.bmc-hd img{width:56px;height:auto;flex:none;background:#fff;border-radius:14px;padding:3px;box-sizing:content-box}
+.bmc-hero{display:block;width:min(200px,62%);height:auto;margin:0 auto 2px;flex:none}
 .bmc-hd b{display:block;font-size:16px;line-height:1.15}.bmc-hd small{opacity:.88;font-size:12.5px}
 .bmc-hd button{margin-left:auto;background:rgba(255,255,255,.16);border:0;color:#fff;width:36px;height:36px;border-radius:50%;font-size:22px;line-height:1;cursor:pointer}
 .bmc-hd button:focus-visible{outline:2px solid #fff}

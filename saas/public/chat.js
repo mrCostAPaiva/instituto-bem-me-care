@@ -14,11 +14,11 @@
   var fab = el('div', 'bmc-fab');
   var tip = el('div', 'bmc-tip', 'Posso ajudar com suas dúvidas?'); tip.setAttribute('aria-hidden', 'true');
   var openBtn = el('button', 'bmc-open'); openBtn.type = 'button'; openBtn.setAttribute('aria-label', 'Abrir atendimento do Instituto Bem Me Care');
-  var av = el('img'); av.src = ASSETS + '/mascote-avatar.webp'; av.alt = ''; av.width = 68; av.height = 68; openBtn.appendChild(av);
-  fab.appendChild(tip); fab.appendChild(openBtn);
+  var av = el('img'); av.src = ASSETS + '/mascote-completo.webp'; av.alt = ''; av.width = 190; av.height = 188; openBtn.appendChild(av);
+  fab.appendChild(openBtn);
 
   var panel = el('section', 'bmc-panel'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Atendimento Bem Me Care');
-  var hd = el('div', 'bmc-hd'); var hav = el('img'); hav.src = ASSETS + '/mascote-avatar.webp'; hav.alt = ''; hd.appendChild(hav);
+  var hd = el('div', 'bmc-hd'); var hav = el('img'); hav.src = ASSETS + '/mascote-completo.webp'; hav.alt = ''; hav.width = 56; hav.height = 55; hd.appendChild(hav);
   var ht = el('div'); ht.appendChild(el('b', '', 'Atendimento Bem Me Care')); ht.appendChild(el('small', '', 'Assistente virtual do Instituto')); hd.appendChild(ht);
   var closeBtn = el('button', '', '×'); closeBtn.type = 'button'; closeBtn.setAttribute('aria-label', 'Fechar atendimento'); hd.appendChild(closeBtn);
   var msgs = el('div', 'bmc-msgs'); msgs.setAttribute('aria-live', 'polite');
@@ -41,9 +41,10 @@
   }
   function render() {
     msgs.textContent = '';
+    var hero = el('img', 'bmc-hero'); hero.src = ASSETS + '/mascote-completo.webp'; hero.alt = 'Assistente virtual do Instituto Bem Me Care'; msgs.appendChild(hero);
     add('bot', 'Olá! Eu sou o assistente virtual do Instituto Bem Me Care. Como posso ajudar você hoje?');
     hist.forEach(function (h) { add(h.role === 'user' ? 'me' : 'bot', h.content); });
-    if (!hist.length) chips();
+    if (!hist.length) { chips(); msgs.scrollTop = 0; }
   }
   var busy = false;
   function setBusy(b) { busy = b; send.disabled = b; }
