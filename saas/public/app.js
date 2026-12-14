@@ -59,7 +59,7 @@ const IC = {
 const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
 const brand = (href) => `<a class="brand" href="${href || '#/'}" aria-label="Amigos Bem Me Care"><img src="/logo.jpg" alt="Logo do Instituto Bem Me Care" width="44" height="44"><span><b>Instituto Bem Me Care</b><small>Amigos Bem Me Care</small></span></a>`;
 function publicShell(inner, back) {
-  app.innerHTML = `<div class="wrap"><div class="top">${brand('#/')}${me ? `<a class="btn btn-ghost btn-sm" href="${me.role === 'admin' ? '#/admin/resumo' : '#/painel/inicio'}">Meu painel</a>` : `<a class="btn btn-ghost btn-sm" href="#/entrar">Entrar</a>`}</div>${back ? `<p class="small" style="margin:4px 0 10px"><a href="#/">← Voltar</a></p>` : ''}${inner}<p class="small muted center" style="padding:26px 0 30px">Instituto Bem Me Care · CNPJ 01.741.695/0001-25<br>O bem começa com você.</p></div>`;
+  app.innerHTML = `<div class="wrap"><div class="top">${brand('#/')}${me ? `<a class="btn btn-ghost btn-sm" href="${me.role === 'admin' ? '#/admin/resumo' : '#/painel/inicio'}">Meu painel</a>` : `<a class="btn btn-ghost btn-sm" href="#/entrar">Entrar</a>`}</div>${back ? `<p class="small" style="margin:4px 0 10px"><a href="#/">← Voltar</a></p>` : ''}${inner}<p class="small muted center" style="padding:26px 0 130px">Instituto Bem Me Care · CNPJ 01.741.695/0001-25<br>O bem começa com você.</p></div>`;
   window.scrollTo(0, 0);
 }
 function amigoShell(tab, inner) {
@@ -118,40 +118,104 @@ function vConsulta() {
     if (r.status === 'confirmada') { $('#res').insertAdjacentHTML('beforeend', '<button class="btn btn-ghost btn-block" id="vrec" type="button" style="margin-top:14px">Ver recibo da doação</button>'); $('#vrec').onclick = () => { try { sessionStorage.setItem('ibmc_rec', JSON.stringify({ codigo: $('#c').value, email: $('#e').value })); } catch (e) { /* ignora */ } location.hash = '#/recibo'; }; }
   }, $('#er')); };
 }
+/* ---------- doacao: Pix e cartao (Mercado Pago), confirmacao, numero da Gratidao e recibo ---------- */
+const ICO_PIX = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l4 4-4 4-4-4 4-4zM12 13l4 4-4 4-4-4 4-4zM3 12l4-4M3 12l4 4M21 12l-4-4M21 12l-4 4"/></svg>';
+const ICO_CARD = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6 15h4"/></svg>';
+const ICO_LOCK = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>';
+const DONA_KEY = 'ibmc_doacao';
+function guardaDoacao(codigo, email) { try { const v = JSON.stringify({ codigo, email }); sessionStorage.setItem(DONA_KEY, v); localStorage.setItem(DONA_KEY, v); } catch (e) { /* ignora */ } }
+function lerDoacao(codigo) { for (const st of [sessionStorage, localStorage]) { try { const o = JSON.parse(st.getItem(DONA_KEY) || 'null'); if (o && o.codigo === codigo && o.email) return o; } catch (e) { /* ignora */ } } return null; }
+function doaHero(kicker, titulo, texto) { return `<section class="don-hero"><img class="don-mascote" src="/mascote-avatar.webp" alt="" width="84" height="84"><div><p class="kicker">${kicker}</p><h1>${titulo}</h1>${texto ? `<p>${texto}</p>` : ''}</div></section>`; }
+function passos(atual) {
+  const P = ['Pagamento', 'Número da sorte', 'Recibo'];
+  return `<ol class="steps" aria-label="Etapas da doação">${P.map((t, i) => `<li class="${i < atual ? 'done' : i === atual ? 'now' : ''}"><i>${i < atual ? '✓' : i + 1}</i><span>${t}</span></li>`).join('')}</ol>`;
+}
 async function vDoar(code) {
   publicShell('<div class="sk" style="margin-top:8px"></div>', !code);
   let amigo = null;
   if (code) { try { amigo = await api('GET', '/api/public/amigo/' + encodeURIComponent(code)); } catch (e) { return publicShell(`<div class="card" style="margin-top:8px"><h2>Link não encontrado</h2><p class="muted">Confira o link com quem convidou você, ou doe diretamente ao Instituto.</p><a class="btn btn-green" style="margin-top:12px" href="#/doar">Doar ao Instituto</a></div>`); } }
-  const min = cfg ? cfg.minimo_cent : 500; let valor = 50;
-  publicShell(`<div class="card" style="margin-top:8px"><p class="kicker">${amigo ? 'Convite de ' + esc(amigo.nome) : 'Doação direta'}</p><h2>Seu gesto <em>muda o dia</em> de alguém.</h2>${amigo ? `<p class="small muted" style="margin-top:8px">${esc(amigo.nome)} é Amigo Mobilizador Bem Me Care${amigo.cidade ? ' em ' + esc(amigo.cidade) : ''}. O pagamento é feito direto ao Instituto, nunca ao Amigo.</p>` : ''}
-  <form id="f" novalidate><div class="amounts" role="group" aria-label="Valor">${[25, 50, 100, 250].map(v => `<button type="button" data-v="${v}" class="${v === 50 ? 'on' : ''}">R$ ${v}</button>`).join('')}</div><label class="f" for="v">Outro valor (R$)</label><input id="v" type="number" min="${min / 100}" step="1" inputmode="numeric" value="50">
+  const min = cfg ? cfg.minimo_cent : 500, temCartao = !!(cfg && cfg.cartao); let valor = 50, forma = 'pix';
+  const camp = cfg && cfg.campanha;
+  publicShell(`${doaHero(amigo ? 'Convite de ' + esc(amigo.nome) : 'Doação direta', 'Seu gesto <em>muda o dia</em> de alguém.', amigo ? `${esc(amigo.nome)} é Amigo Mobilizador Bem Me Care${amigo.cidade ? ' em ' + esc(amigo.cidade) : ''}. O pagamento é feito direto ao Instituto, nunca ao Amigo.` : 'Cada doação vira cuidado, acolhimento e dignidade para quem precisa. O bem começa com você.')}
+  <div class="card don-card"><form id="f" novalidate>
+  <h3>Quanto você quer doar?</h3>
+  <div class="amounts" role="group" aria-label="Valor">${[25, 50, 100, 250].map(v => `<button type="button" data-v="${v}" class="${v === 50 ? 'on' : ''}">R$ ${v}</button>`).join('')}</div>
+  <label class="f" for="v">Outro valor (R$)</label><input id="v" type="number" min="${min / 100}" step="1" inputmode="numeric" value="50">
+  <h3 style="margin-top:22px">Seus dados</h3>
   <label class="f" for="n">Seu nome</label><input id="n" autocomplete="name"><label class="f" for="e">E-mail (para o comprovante)</label><input id="e" type="email" inputmode="email" autocomplete="email"><label class="f" for="w">WhatsApp (com DDD)</label><input id="w" type="tel" inputmode="tel" autocomplete="tel" placeholder="(11) 99999-9999" required>
-  <label class="chk"><input type="checkbox" id="ok"><span>Autorizo o uso dos meus dados para registrar e confirmar esta doação e enviar comprovante, conforme a LGPD.</span></label><p class="err" id="er" role="alert"></p><button class="btn btn-green btn-block" id="go" style="margin-top:14px">Continuar para o Pix</button></form></div>${campanhaInfo()}`, !code);
+  <h3 style="margin-top:22px">Como prefere pagar?</h3>
+  <div class="paychoice" role="radiogroup" aria-label="Forma de pagamento"><label class="opt on" data-f="pix"><input type="radio" name="fp" value="pix" checked><span class="oi">${ICO_PIX}</span><b>Pix</b><small>Aprovação na hora, sem taxa para você</small></label>${temCartao ? `<label class="opt" data-f="cartao"><input type="radio" name="fp" value="cartao"><span class="oi">${ICO_CARD}</span><b>Cartão de crédito</b><small>Parcelamento definido pelo Mercado Pago</small></label>` : ''}</div>
+  <label class="chk"><input type="checkbox" id="ok"><span>Autorizo o uso dos meus dados para registrar e confirmar esta doação e enviar comprovante, conforme a LGPD.</span></label><p class="err" id="er" role="alert"></p>
+  <button class="btn btn-green btn-block btn-lg" id="go" style="margin-top:14px">Continuar para o Pix</button>
+  <p class="seguro">${ICO_LOCK}<span>Pagamento processado pelo <b>Mercado Pago</b>. Os dados do seu cartão nunca passam pelo Instituto.</span></p>
+  </form></div>
+  <div class="card como"><h3>Depois do pagamento</h3><div class="como-g"><div><b>1</b><span>Confirmamos o pagamento automaticamente.</span></div><div><b>2</b><span>${camp ? 'Você recebe seu número da sorte da Gratidão Bem Me Care, ligado à Loteria Federal.' : 'Se houver campanha Gratidão, você recebe seu número da sorte.'}</span></div><div><b>3</b><span>Seu recibo de doação fica disponível na hora.</span></div></div></div>${campanhaInfo()}`, !code);
+  const rotulo = () => { $('#go').textContent = forma === 'cartao' ? 'Pagar com cartão de crédito' : 'Continuar para o Pix'; };
+  $$('.paychoice .opt').forEach(o => o.onclick = () => { forma = o.dataset.f; $$('.paychoice .opt').forEach(x => x.classList.toggle('on', x === o)); o.querySelector('input').checked = true; rotulo(); });
   $$('.amounts button').forEach(b => b.onclick = () => { $('#v').value = b.dataset.v; $$('.amounts button').forEach(x => x.classList.toggle('on', x === b)); });
   $('#v').oninput = () => $$('.amounts button').forEach(x => x.classList.toggle('on', x.dataset.v === $('#v').value));
   { const qv = Number(((location.hash.split('?')[1] || '').match(/(?:^|&)valor=(\d{1,6})/) || [])[1]); if (qv >= min / 100) { $('#v').value = qv; $$('.amounts button').forEach(x => x.classList.toggle('on', Number(x.dataset.v) === qv)); } }
   $('#f').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => {
-    const emailDoador = $('#e').value, r = await api('POST', '/api/public/doacao', { nome: $('#n').value, email: $('#e').value, whatsapp: $('#w').value, valor: Number($('#v').value), consentimento: $('#ok').checked, amigo: code || undefined });
-    $('#f').parentElement.innerHTML = `<p class="kicker">Quase lá</p><h2>Faça o Pix de ${brl(r.valor_cent)}</h2>${r.pix ? `<div id="pgw"><p class="small muted" style="margin:8px 0">${r.pix.qr_base64 ? 'Aponte a câmera do app do seu banco para o QR Code ou use o Pix copia e cola.' : 'Abra o app do seu banco, escolha Pix copia e cola e cole o código abaixo.'} Recebedor: <b>${esc(r.pix.nome)}</b>.</p>${r.pix.qr_base64 ? `<img alt="QR Code Pix" src="data:image/png;base64,${esc(r.pix.qr_base64)}" width="220" height="220" style="margin:6px auto;background:#fff;padding:8px;border-radius:14px;border:1px solid var(--line)">` : ''}<textarea class="pix" id="px" readonly>${esc(r.pix.copia_cola)}</textarea><button class="btn btn-blue btn-block" id="cp" style="margin-top:10px">Copiar código Pix</button>${r.pix.automatico ? '<p class="small muted" id="pst" style="margin-top:10px">Aguardando o pagamento… esta tela confirma sozinha assim que o Pix for aprovado.</p>' : ''}</div>` : '<div class="warn" style="margin:10px 0">A chave Pix do Instituto ainda não foi configurada. Sua doação foi registrada e a equipe entrará em contato.</div>'}
-      <p class="small muted" style="margin-top:14px">Seu código de doação:</p><div class="code">${esc(r.codigo)}</div><p class="small muted" style="margin-top:10px">Guarde este código. A doação é confirmada pelo Instituto após conferir o pagamento; depois, você pode <a href="#/consulta">consultar o status</a> com seu e-mail.</p>${r.numeros_previstos > 0 ? `<p class="notice" style="margin-top:12px">${r.numeros_liberados ? `Esta doação gera <b>${r.numeros_previstos}</b> número(s) da Gratidão, emitidos após a confirmação do pagamento.` : 'Há uma campanha Gratidão em preparação. Os números só serão emitidos após a confirmação do pagamento e com a campanha autorizada.'}</p>` : ''}`;
-    const cp = $('#cp'); if (cp) cp.onclick = () => copy($('#px').value, 'Código Pix copiado');
-    if (r.pix && r.pix.automatico) {
-      const email = emailDoador, t0 = Date.now();
-      const tick = async () => {
-        if (!$('#pgw') || Date.now() - t0 > 20 * 60 * 1000) return;
-        try {
-          const { status } = await api('POST', '/api/public/doacao/status', { codigo: r.codigo, email });
-          if (status === 'confirmada') {
-            $('#pgw').innerHTML = `<div class="card" style="border-color:#8CBF46"><b>Pix confirmado. Obrigado pela sua doação!</b><p class="small muted" style="margin-top:6px">Seu pagamento foi recebido pelo Instituto Bem Me Care.${r.numeros_previstos > 0 && r.numeros_liberados ? ' Seus números da Gratidão já estão disponíveis na consulta.' : ''}</p><button class="btn btn-green btn-block" id="vrec2" style="margin-top:12px">Ver recibo da doação</button></div>`;
-            $('#vrec2').onclick = () => { try { sessionStorage.setItem('ibmc_rec', JSON.stringify({ codigo: r.codigo, email })); } catch (e) { /* ignora */ } location.hash = '#/recibo'; };
-            return;
-          }
-        } catch (e) { /* tenta de novo */ }
-        setTimeout(tick, 5000);
-      };
-      setTimeout(tick, 5000);
-    }
+    const email = $('#e').value.trim(), r = await api('POST', '/api/public/doacao', { nome: $('#n').value, email, whatsapp: $('#w').value, valor: Number($('#v').value), forma, consentimento: $('#ok').checked, amigo: code || undefined });
+    guardaDoacao(r.codigo, email.toLowerCase());
+    if (r.cartao && r.cartao.url) { $('#f').innerHTML = `<div class="center" style="padding:18px 0"><div class="spin" aria-hidden="true"></div><h3 style="margin-top:14px">Abrindo o pagamento seguro…</h3><p class="small muted" style="margin-top:8px">Você será levado ao Mercado Pago para informar os dados do cartão. Depois, voltará para cá.</p><a class="btn btn-blue" style="margin-top:14px" href="${esc(r.cartao.url)}">Ir agora para o pagamento</a></div>`; location.href = r.cartao.url; return; }
+    vPix(r, email.toLowerCase());
   }, $('#er')); };
+}
+function vPix(r, email) {
+  const semPix = !r.pix;
+  publicShell(`${doaHero('Quase lá', 'Faça o Pix de <em>' + brl(r.valor_cent) + '</em>', '')}
+  ${passos(0)}
+  <div class="card don-card" id="pgw">${r.pix ? `<p class="small muted">${r.pix.qr_base64 ? 'Aponte a câmera do app do seu banco para o QR Code ou use o Pix copia e cola.' : 'Abra o app do seu banco, escolha Pix copia e cola e cole o código abaixo.'} Recebedor: <b>${esc(r.pix.nome)}</b>.</p>${r.pix.qr_base64 ? `<img class="qr" alt="QR Code Pix" src="data:image/png;base64,${esc(r.pix.qr_base64)}" width="220" height="220">` : ''}<textarea class="pix" id="px" readonly>${esc(r.pix.copia_cola)}</textarea><button class="btn btn-blue btn-block" id="cp" style="margin-top:10px">Copiar código Pix</button>${r.pix.automatico ? '<p class="aguarda" id="pst"><span class="spin sm" aria-hidden="true"></span>Aguardando o pagamento… esta tela confirma sozinha assim que o Pix for aprovado.</p>' : ''}` : '<div class="warn">A chave Pix do Instituto ainda não foi configurada. Sua doação foi registrada e a equipe entrará em contato.</div>'}
+  <p class="small muted" style="margin-top:16px">Seu código de doação:</p><div class="code">${esc(r.codigo)}</div><p class="small muted" style="margin-top:10px">Guarde este código. Depois da confirmação você pode <a href="#/consulta">consultar o status</a> com seu e-mail.</p>${r.numeros_previstos > 0 ? `<p class="notice" style="margin-top:12px">${r.numeros_liberados ? `Esta doação gera <b>${r.numeros_previstos}</b> número(s) da Gratidão, emitidos após a confirmação do pagamento.` : 'Há uma campanha Gratidão em preparação. Os números só serão emitidos após a confirmação do pagamento e com a campanha autorizada.'}</p>` : ''}</div>`, true);
+  const cp = $('#cp'); if (cp) cp.onclick = () => copy($('#px').value, 'Código Pix copiado');
+  if (!semPix && r.pix.automatico) acompanhar(r.codigo, email, { aoConfirmar: () => vConfirmada(r.codigo, email), vivo: () => !!$('#pgw') });
+}
+/* consulta o status a cada poucos segundos ate confirmar (ou o limite de tempo) */
+function acompanhar(codigo, email, o) {
+  const t0 = Date.now(), limite = (o.limite || 20) * 60 * 1000;
+  const tick = async () => {
+    if (!o.vivo() || Date.now() - t0 > limite) return;
+    try {
+      const { status, pagamento } = await api('POST', '/api/public/doacao/status', { codigo, email });
+      if (status === 'confirmada') return o.aoConfirmar();
+      if (o.aoPagamento) o.aoPagamento(pagamento);
+    } catch (e) { /* tenta de novo */ }
+    setTimeout(tick, o.intervalo || 5000);
+  };
+  setTimeout(tick, o.primeira != null ? o.primeira : 5000);
+}
+/* tela de sucesso: pagamento validado, numero(s) da sorte, dados do sorteio e recibo */
+async function vConfirmada(codigo, email) {
+  publicShell('<div class="sk" style="margin-top:8px"></div>');
+  let c;
+  try { c = await api('POST', '/api/public/consulta', { codigo, email }); } catch (e) { c = null; }
+  const camp = c && c.campanha, nums = (c && c.numeros) || [], devidos = c ? c.numeros_devidos : 0;
+  const sorteio = camp ? `${camp.data_sorteio ? 'Sorteio em <b>' + esc(String(camp.data_sorteio).split('-').reverse().join('/')) + '</b>' : ''}${camp.extracao ? (camp.data_sorteio ? ', ' : '') + 'pela <b>' + esc(camp.extracao) + '</b>' : ''}.` : '';
+  let blocoNum = '';
+  if (devidos > 0) blocoNum = nums.length ? `<div class="sorte"><p class="kicker">Seu número da sorte</p><div class="balls">${nums.map(n => `<span class="ball">${esc(n)}</span>`).join('')}</div>${nums.length < devidos ? `<p class="small muted" style="margin-top:8px">${nums.length} de ${devidos} número(s) emitidos.</p>` : ''}<p class="small" style="margin-top:10px">${sorteio} ${esc(camp ? camp.nome : '')}</p></div>` : `<div class="notice">Esta doação dá direito a <b>${devidos}</b> número(s) da Gratidão. Eles serão liberados assim que a campanha estiver apta a emitir. Consulte depois em <a href="#/consulta">Consultar minha doação</a>.</div>`;
+  publicShell(`<section class="don-ok"><div class="check" aria-hidden="true">✓</div><p class="kicker" style="color:#fff;justify-content:center">Doação confirmada</p><h1>Obrigado${c ? '' : '!'}<br><em>pelo seu gesto.</em></h1><p>${c ? 'Seu pagamento de <b>' + brl(c.valor_cent) + '</b> foi recebido pelo Instituto Bem Me Care.' : 'Seu pagamento foi recebido pelo Instituto Bem Me Care.'}</p></section>
+  ${passos(3)}
+  <div class="card don-card">${blocoNum}<p class="small muted" style="margin-top:14px">Código da doação:</p><div class="code">${esc(codigo)}</div>
+  <button class="btn btn-green btn-block" id="vrec3" style="margin-top:14px">Ver meu recibo</button><a class="btn btn-ghost btn-block" style="margin-top:8px" href="#/consulta">Consultar minha doação</a><a class="btn btn-ghost btn-block" style="margin-top:8px" href="#/">Voltar ao início</a></div>`);
+  $('#vrec3').onclick = () => { try { sessionStorage.setItem('ibmc_rec', JSON.stringify({ codigo, email })); } catch (e) { /* ignora */ } location.hash = '#/recibo'; };
+}
+/* retorno do checkout do cartao: /?pago=BMC-XXXX vira #/doar/retorno/BMC-XXXX */
+async function vRetorno(codigo) {
+  codigo = String(codigo || '').toUpperCase();
+  const g = lerDoacao(codigo);
+  if (!g) {
+    publicShell(`${doaHero('Doação ' + esc(codigo), 'Vamos <em>conferir</em> seu pagamento', '')}<div class="card don-card"><form id="f" novalidate><p class="small muted">Informe o e-mail usado na doação para acompanharmos o pagamento.</p><label class="f" for="e">E-mail</label><input id="e" type="email" inputmode="email" autocomplete="email"><p class="err" id="er" role="alert"></p><button class="btn btn-green btn-block" style="margin-top:14px">Conferir</button></form></div>`);
+    $('#f').onsubmit = ev => { ev.preventDefault(); run($('#f button'), async () => { const email = $('#e').value.trim().toLowerCase(); await api('POST', '/api/public/doacao/status', { codigo, email }); guardaDoacao(codigo, email); vRetorno(codigo); }, $('#er')); };
+    return;
+  }
+  const email = g.email;
+  publicShell(`${doaHero('Doação ' + esc(codigo), 'Conferindo seu <em>pagamento</em>', '')}${passos(0)}<div class="card don-card center" id="pgw"><div class="spin" aria-hidden="true"></div><h3 style="margin-top:14px" id="rt">Aguardando a confirmação do Mercado Pago…</h3><p class="small muted" id="rs" style="margin-top:8px">Isso costuma levar poucos segundos. Esta tela atualiza sozinha.</p><div id="ra"></div></div>`);
+  acompanhar(codigo, email, { primeira: 1500, intervalo: 3500, limite: 15, vivo: () => !!$('#pgw'), aoConfirmar: () => vConfirmada(codigo, email), aoPagamento: pg => {
+    if (!$('#rt')) return;
+    if (pg === 'rejected' || pg === 'cancelled') { $('#rt').textContent = 'O pagamento não foi aprovado'; $('#rs').textContent = 'O cartão foi recusado ou o pagamento foi cancelado. Nenhum valor foi cobrado. Você pode tentar de novo com outro cartão ou pagar por Pix.'; $('#ra').innerHTML = '<a class="btn btn-green btn-block" style="margin-top:14px" href="#/doar">Tentar novamente</a>'; }
+    else if (pg === 'in_process' || pg === 'pending') { $('#rt').textContent = 'Pagamento em análise'; $('#rs').textContent = 'O Mercado Pago está analisando o pagamento. Assim que for aprovado, esta tela mostra seu número e seu recibo. Você também pode voltar depois em “Consultar minha doação”.'; }
+  } });
 }
 function vSetup() {
   publicShell(`<div class="card" style="margin-top:8px"><h2>Instalação</h2><p class="small muted">Cria o administrador do Instituto. Use o código de instalação configurado na Vercel (SETUP_TOKEN).</p><form id="f" novalidate><label class="f" for="t">Código de instalação</label><input id="t" type="password" autocomplete="off"><label class="f" for="n">Seu nome</label><input id="n"><label class="f" for="e">E-mail do administrador</label><input id="e" type="email" inputmode="email"><label class="f" for="s">Senha (mínimo 10 caracteres)</label><input id="s" type="password" autocomplete="new-password"><p class="err" id="er" role="alert"></p><button class="btn btn-dark btn-block" style="margin-top:14px">Criar administrador</button></form></div>`, true);
@@ -475,7 +539,7 @@ async function route() {
     if (p[0] === 'ranking') return vRanking();
     if (p[0] === 'consulta') return vConsulta();
     if (p[0] === 'recibo') { if (p[1] === 'adm') { if (!need('admin')) return; return vRecibo(p[2]); } return vRecibo(null); }
-    if (p[0] === 'doar') return vDoar(null);
+    if (p[0] === 'doar') return p[1] === 'retorno' && p[2] ? vRetorno(p[2]) : vDoar(null);
     if (p[0] === 'bens') return vBens();
     if (p[0] === 'setup') return vSetup();
     if (p[0] === 'painel') {
@@ -498,6 +562,7 @@ async function route() {
   }
 }
 async function boot() {
+  { const pg = (location.search.match(/[?&]pago=(BMC-[A-Z0-9]{4,10})/i) || [])[1]; if (pg) { try { history.replaceState(null, '', '/#/doar/retorno/' + pg.toUpperCase()); } catch (e) { location.hash = '#/doar/retorno/' + pg.toUpperCase(); } } }
   try { cfg = await api('GET', '/api/public/config'); } catch (e) { cfg = null; if (e.codigo === 'db' || e.codigo === 'cfg') { await route(); return; } }
   try { me = (await api('GET', '/api/me')).user; } catch (e) { me = null; if (e.trocar_senha) me = { must_change: true, role: 'amigo' }; }
   window.addEventListener('hashchange', route);

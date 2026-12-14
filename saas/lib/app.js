@@ -202,7 +202,7 @@ route('GET', '/api/public/config', null, async ({ db }) => {
   const cfg = await getConfig(db), c = await campanhaVigente(db);
   const adm = num((await db.q(`SELECT COUNT(*) AS c FROM @users WHERE role = 'admin'`))[0].c);
   return {
-    instituto: 'Instituto Bem Me Care', setup_necessario: adm === 0, pix_configurado: !!cfg.pix_chave, mp: mp.configurado(),
+    instituto: 'Instituto Bem Me Care', setup_necessario: adm === 0, pix_configurado: !!cfg.pix_chave, mp: mp.configurado(), cartao: mp.configurado(),
     minimo_cent: num(cfg.valor_minimo_cent), whatsapp_instituto: cfg.whatsapp_instituto,
     campanha: c ? { nome: c.nome, status: c.status, valor_por_numero_cent: c.valor_por_numero_cent, data_sorteio: c.data_sorteio, extracao: c.extracao,
       autorizacao: c.status === 'autorizada' ? { numero: c.numero_autorizacao, orgao: c.orgao, data: c.data_autorizacao } : null, regra: c.regra, emissao_liberada: podeEmitir(c).ok } : null
@@ -217,7 +217,7 @@ route('POST', '/api/public/doacao', null, async ({ db, body, ip }) => {
   if (await limited(db, 'doa:' + ip, 12, 3600)) throw new HttpError(429, 'Muitas tentativas. Tente mais tarde.');
   const cfg = await getConfig(db);
   const nome = str(body.nome, 120), email = str(body.email, 160).toLowerCase(), wpp = digits(body.whatsapp).slice(0, 13);
-  const valor = Math.round(Number(body.valor) * 100);
+  const valor = Math.round(Number(body.valor) * 100), forma = body.forma === 'cartao' ? 'cartao' : 'pix';
   if (nome.length < 2) throw bad('Informe seu nome.');
   if (!emailOk(email)) throw bad('Informe um e-mail válido.');
   if (wpp.length < 10 || wpp.length > 13) throw bad('Informe seu WhatsApp com DDD. Ele é usado para enviar o recibo e comunicados oficiais.');
@@ -231,9 +231,21 @@ route('POST', '/api/public/doacao', null, async ({ db, body, ip }) => {
   let codigo = '', id = uid();
   for (let i = 0; i < 5; i++) {
     codigo = 'BMC-' + rcode(6);
-    try { await db.q(`INSERT INTO @doacoes (id,codigo,campanha_id,amigo_id,nome,email,whatsapp,valor_cent,forma,status,consent_at,numeros_devidos,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pix','aguardando',$9,$10,$9)`,
-      [id, codigo, camp ? camp.id : null, amigo, nome, email, wpp || null, valor, nowIso(), devidos]); break; }
+    try { await db.q(`INSERT INTO @doacoes (id,codigo,campanha_id,amigo_id,nome,email,whatsapp,valor_cent,forma,status,consent_at,numeros_devidos,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$11,'aguardando',$9,$10,$9)`,
+      [id, codigo, camp ? camp.id : null, amigo, nome, email, wpp || null, valor, nowIso(), devidos, forma]); break; }
     catch (e) { if (!isUnique(e) || i === 4) throw e; }
+  }
+  if (forma === 'cartao') {
+    if (!mp.configurado()) throw bad('O pagamento com cartão não está disponível agora. Use o Pix.');
+    try {
+      const g = await mp.criarPreferencia({ codigo, valor_cent: valor, email, nome });
+      await db.q(`INSERT INTO @pagamentos (id, doacao_id, provider, ext_id, status, ticket_url, created_at, updated_at) VALUES ($1,$2,'mp_checkout',$3,'pending',$4,$5,$5)`, [uid(), id, 'pref:' + g.id, g.url, nowIso()]);
+      return { codigo, valor_cent: valor, forma, cartao: { url: g.url }, pix: null, numeros_previstos: devidos, numeros_liberados: camp ? podeEmitir(camp).ok : false };
+    } catch (e) {
+      console.error('mp.erro_cartao', e.code, e.status || '', String(e.detalhe || e.message || '').slice(0, 300));
+      await audit(db, null, 'mp.erro_cartao', id, { code: e.code, status: e.status || null, detalhe: String(e.detalhe || '').slice(0, 200) });
+      throw new HttpError(502, 'Não foi possível iniciar o pagamento com cartão agora. Tente o Pix ou volte em instantes.');
+    }
   }
   let pix = null;
   if (mp.configurado()) {
@@ -244,7 +256,7 @@ route('POST', '/api/public/doacao', null, async ({ db, body, ip }) => {
     } catch (e) { console.error('mp.erro_criar', e.code, e.status || '', String(e.detalhe || e.message || '').slice(0, 300)); await audit(db, null, 'mp.erro_criar', id, { code: e.code, status: e.status || null, detalhe: String(e.detalhe || '').slice(0, 200) }); }
   }
   if (!pix && cfg.pix_chave) pix = { chave: cfg.pix_chave, nome: cfg.pix_nome, copia_cola: pixPayload({ chave: cfg.pix_chave, nome: cfg.pix_nome, cidade: cfg.pix_cidade, valor_cent: valor, txid: codigo.replace('-', '') }) };
-  return { codigo, valor_cent: valor, pix, numeros_previstos: devidos, numeros_liberados: camp ? podeEmitir(camp).ok : false };
+  return { codigo, valor_cent: valor, forma, pix, numeros_previstos: devidos, numeros_liberados: camp ? podeEmitir(camp).ok : false };
 });
 route('POST', '/api/public/consulta', null, async ({ db, body, ip }) => {
   if (await limited(db, 'cons:' + ip, 20, 3600)) throw new HttpError(429, 'Muitas consultas. Tente mais tarde.');
@@ -457,7 +469,14 @@ async function aplicarPagamentoMP(db, pay) {
   const ref = str(pay.external_reference, 20).toUpperCase(), ext = String(pay.id);
   const d = ref ? (await db.q(`SELECT * FROM @doacoes WHERE codigo = $1`, [ref]))[0] : null;
   if (!d) return { ignorado: 'sem_doacao' };
-  const pg = (await db.q(`SELECT * FROM @pagamentos WHERE ext_id = $1`, [ext]))[0];
+  let pg = (await db.q(`SELECT * FROM @pagamentos WHERE ext_id = $1`, [ext]))[0];
+  if (!pg) {
+    // pagamento de cartao (Checkout Pro): o id so existe depois que o doador paga; vincula se a doacao tem preferencia criada por nós.
+    const pref = (await db.q(`SELECT id FROM @pagamentos WHERE doacao_id = $1 AND provider = 'mp_checkout'`, [d.id]))[0];
+    if (!pref) return { ignorado: 'pagamento_desconhecido' };
+    try { await db.q(`INSERT INTO @pagamentos (id, doacao_id, provider, ext_id, status, created_at, updated_at) VALUES ($1,$2,'mercadopago',$3,$4,$5,$5)`, [uid(), d.id, ext, str(pay.status, 30), nowIso()]); } catch (e) { if (!isUnique(e)) throw e; }
+    pg = (await db.q(`SELECT * FROM @pagamentos WHERE ext_id = $1`, [ext]))[0];
+  }
   if (!pg || pg.doacao_id !== d.id) return { ignorado: 'pagamento_desconhecido' };
   await db.q(`UPDATE @pagamentos SET status = $1, updated_at = $2 WHERE id = $3`, [str(pay.status, 30), nowIso(), pg.id]);
   if (pay.status === 'approved') {
@@ -489,10 +508,27 @@ route('POST', '/api/admin/doacoes/:id/mp/sincronizar', 'admin', async ({ db, use
   return r;
 });
 route('POST', '/api/public/doacao/status', null, async ({ db, body, ip }) => {
-  if (await limited(db, 'dst:' + ip, 300, 3600)) throw new HttpError(429, 'Muitas consultas.');
-  const d = (await db.q(`SELECT status FROM @doacoes WHERE codigo = $1 AND email = $2 AND anonimizado = 0`, [str(body.codigo, 20).toUpperCase(), str(body.email, 160).toLowerCase()]))[0];
+  if (await limited(db, 'dst:' + ip, 600, 3600)) throw new HttpError(429, 'Muitas consultas.');
+  const d = (await db.q(`SELECT id, codigo, status FROM @doacoes WHERE codigo = $1 AND email = $2 AND anonimizado = 0`, [str(body.codigo, 20).toUpperCase(), str(body.email, 160).toLowerCase()]))[0];
   if (!d) throw new HttpError(404, 'Doação não encontrada.');
-  return { status: d.status };
+  let status = d.status, pagamento = null;
+  if (mp.configurado()) {
+    const pgs = await db.q(`SELECT id, status, updated_at FROM @pagamentos WHERE doacao_id = $1 ORDER BY created_at DESC`, [d.id]);
+    if (pgs.length && status === 'aguardando') {
+      // reconciliacao: se o webhook ainda nao chegou, consulta o Mercado Pago (no maximo a cada ~8 s por doacao)
+      const ult = pgs.reduce((m, x) => Math.max(m, Date.parse(x.updated_at) || 0), 0);
+      if (Date.now() - ult > 8000) {
+        try {
+          await db.q(`UPDATE @pagamentos SET updated_at = $1 WHERE id = $2`, [nowIso(), pgs[0].id]);
+          for (const pay of await mp.buscarPorReferencia(d.codigo)) await aplicarPagamentoMP(db, pay);
+        } catch (e) { /* tenta de novo no proximo ciclo */ }
+        status = (await db.q(`SELECT status FROM @doacoes WHERE id = $1`, [d.id]))[0].status;
+      }
+    }
+    const ultimo = (await db.q(`SELECT status FROM @pagamentos WHERE doacao_id = $1 AND provider = 'mercadopago' ORDER BY updated_at DESC LIMIT 1`, [d.id]))[0];
+    pagamento = ultimo ? ultimo.status : null;
+  }
+  return { status, pagamento };
 });
 route('POST', '/api/webhook/pagamento', null, async ({ db, body, headers }) => {
   const tk = process.env.WEBHOOK_TOKEN || '';

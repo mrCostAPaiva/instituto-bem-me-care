@@ -304,5 +304,32 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       const r2 = await call('POST', '/api/public/doacao', { nome: 'Paula Mota', whatsapp: '11999990001', email: 'paula@x.com', valor: 40, consentimento: true }); assert.notStrictEqual((r2.j.pix || {}).provider, 'mercadopago');
     } finally { global.fetch = realFetch; delete process.env.MERCADOPAGO_ACCESS_TOKEN; delete process.env.MP_WEBHOOK_SECRET; }
   });
+  await t('mercado pago: cartao (Checkout Pro) cria preferencia, vincula o pagamento e confirma pelo webhook ou pela reconciliacao', async () => {
+    const realFetch = global.fetch; process.env.MERCADOPAGO_ACCESS_TOKEN = 'APP_USR-teste'; let chamadas = [], pay = null;
+    global.fetch = async (url, o) => {
+      chamadas.push({ url, method: o.method, body: o.body && JSON.parse(o.body) });
+      if (url.endsWith('/checkout/preferences')) return { ok: true, json: async () => ({ id: 'PREF-1', init_point: 'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=PREF-1' }) };
+      if (url.includes('/v1/payments/search')) return { ok: true, json: async () => ({ results: pay ? [pay] : [] }) };
+      return { ok: true, json: async () => pay };
+    };
+    try {
+      const r = await call('POST', '/api/public/doacao', { nome: 'Caio Lima', whatsapp: '11999990002', email: 'caio@x.com', valor: 60, forma: 'cartao', consentimento: true });
+      assert.strictEqual(r.s, 200, JSON.stringify(r.j)); assert.strictEqual(r.j.forma, 'cartao'); assert(r.j.cartao.url.includes('PREF-1')); assert.strictEqual(r.j.pix, null);
+      const pref = chamadas[0].body; assert.strictEqual(pref.items[0].unit_price, 60); assert.strictEqual(pref.external_reference, r.j.codigo); assert(pref.back_urls.success.includes('pago=' + r.j.codigo)); assert(pref.notification_url.endsWith('/api/webhook/mercadopago'));
+      assert(pref.payment_methods.excluded_payment_types.some(x => x.id === 'ticket'));
+      const st = async () => (await call('POST', '/api/public/doacao/status', { codigo: r.j.codigo, email: 'caio@x.com' })).j.status;
+      assert.strictEqual(await st(), 'aguardando');
+      pay = { id: 555, status: 'approved', transaction_amount: 60, external_reference: r.j.codigo };
+      // reconciliacao sem webhook: a consulta de status acha o pagamento aprovado
+      await new Promise(rs => setTimeout(rs, 8100));
+      assert.strictEqual(await st(), 'confirmada');
+      assert.strictEqual((await call('POST', '/api/public/recibo', { codigo: r.j.codigo, email: 'caio@x.com' })).j.recibo.forma, 'cartao');
+      // webhook posterior e idempotente
+      assert.strictEqual((await call('POST', '/api/webhook/mercadopago', { type: 'payment', data: { id: '555' } })).s, 200);
+      // sem Mercado Pago, cartao e recusado com mensagem clara
+      delete process.env.MERCADOPAGO_ACCESS_TOKEN;
+      assert.strictEqual((await call('POST', '/api/public/doacao', { nome: 'Caio Lima', whatsapp: '11999990002', email: 'caio@x.com', valor: 60, forma: 'cartao', consentimento: true })).s, 400);
+    } finally { global.fetch = realFetch; delete process.env.MERCADOPAGO_ACCESS_TOKEN; }
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();
