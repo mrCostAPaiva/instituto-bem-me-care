@@ -409,7 +409,8 @@ async function vAdmAuditoria() {
 
 
 /* ---------- recibo ---------- */
-const FORMA = { pix: 'Pix', transferencia: 'transferência bancária', dinheiro: 'dinheiro' };
+const FORMA = { pix: 'Pix', cartao: 'Cartão de crédito', transferencia: 'Transferência bancária', dinheiro: 'Dinheiro' };
+const dlong = iso => { try { return new Date(iso).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Sao_Paulo' }); } catch (e) { return ''; } };
 async function vRecibo(admId) {
   app.innerHTML = '<div class="wrap page"><div class="sk"></div></div>';
   let rec;
@@ -428,11 +429,16 @@ async function vRecibo(admId) {
   app.innerHTML = `<div class="wrap page"><div class="row between noprint" style="margin-bottom:12px"><a class="btn btn-ghost btn-sm" href="${admId ? '#/admin/doacoes' : '#/consulta'}">← Voltar</a><button class="btn btn-dark btn-sm" id="imp">Imprimir / salvar PDF</button></div>
   <article class="recibo" aria-label="Recibo de doação ${esc(rec.numero)}">
     <header class="rc-head"><img src="/logo.jpg" alt="" width="56" height="56"><div><b>${esc(I.nome)}</b><div>CNPJ ${esc(I.cnpj)}</div><div>${esc(I.endereco)}</div></div></header>
-    <h1 class="rc-t">Recibo de doação</h1><p class="rc-n">Nº ${esc(rec.numero)}</p>
-    <p class="rc-v">${brl(rec.valor_cent)}</p>
-    <p class="rc-txt">O <b>${esc(I.nome)}</b> declara ter recebido de <b>${esc(rec.doador || 'doador não identificado')}</b> a importância de <b>${brl(rec.valor_cent)}</b> (${esc(rec.valor_extenso)}), a título de doação, por meio de ${esc(FORMA[rec.forma] || rec.forma)}, com pagamento confirmado em ${dt(rec.confirmada_em)}.</p>
-    <dl class="rc-dl"><div><dt>Código da doação</dt><dd>${esc(rec.codigo)}</dd></div><div><dt>Data da doação</dt><dd>${dtt(rec.doacao_em)}</dd></div><div><dt>Confirmação</dt><dd>${dtt(rec.confirmada_em)}</dd></div>${rec.referencia ? `<div><dt>Referência do pagamento</dt><dd>${esc(rec.referencia)}</dd></div>` : ''}</dl>
-    ${g ? `<section class="rc-g"><h2>Gratidão Bem Me Care</h2><p>${esc(g.campanha)}: a cada ${brl(g.valor_por_numero_cent)} doados, 1 número da sorte (frações abaixo desse valor não geram número). Esta doação dá direito a <b>${g.numeros_devidos}</b> número(s)${g.emitidos < g.numeros_devidos ? `; <b>${g.emitidos}</b> já emitido(s). Os demais serão emitidos assim que a emissão estiver liberada para a campanha` : ''}.</p>${g.numeros.length ? `<div class="rc-nums">${g.numeros.map(n => `<span>${esc(n)}</span>`).join('')}</div>` : ''}<p class="rc-sm">O resultado é definido pela extração da Loteria Federal${g.extracao ? ' (' + esc(g.extracao) + ')' : ''}${g.data_sorteio ? ', em ' + dt(g.data_sorteio + 'T12:00:00') : ''}.${g.autorizacao ? ` Autorização nº ${esc(g.autorizacao.numero)}${g.autorizacao.orgao ? ' · ' + esc(g.autorizacao.orgao) : ''}${g.autorizacao.data ? ' · ' + dt(g.autorizacao.data + 'T12:00:00') : ''}.` : ''}</p></section>` : ''}
+    <h1 class="rc-t">Recibo de doação</h1><p class="rc-n">Recibo nº ${esc(rec.numero)}</p>
+    <p class="rc-v">${brl(rec.valor_cent)}</p><p class="rc-ext">(${esc(rec.valor_extenso)})</p>
+    <p class="rc-txt">O <b>${esc(I.nome)}</b>, associação civil sem fins lucrativos, inscrito no CNPJ sob o nº <b>${esc(I.cnpj)}</b>, com sede na ${esc(I.endereco)}, neste ato representado por seu responsável legal, declara que recebeu em doação de:</p>
+    <dl class="rc-dl"><div><dt>Doador</dt><dd>${esc(rec.doador || 'Doador não identificado')}</dd></div><div><dt>Forma de recebimento</dt><dd>${esc(FORMA[rec.forma] || rec.forma)}</dd></div>${rec.doador_documento ? `<div><dt>CPF / CNPJ</dt><dd>${esc(rec.doador_documento)}</dd></div>` : ''}${rec.doador_endereco ? `<div><dt>Endereço</dt><dd>${esc(rec.doador_endereco)}</dd></div>` : ''}<div><dt>Data do recebimento</dt><dd>${dt(rec.confirmada_em)} <small>(data efetiva de entrada do recurso)</small></dd></div><div><dt>Código da doação</dt><dd>${esc(rec.codigo)}</dd></div>${rec.referencia ? `<div><dt>Referência do pagamento</dt><dd>${esc(rec.referencia)}</dd></div>` : ''}</dl>
+    <h2 class="rc-h">Objeto da doação</h2>
+    <p class="rc-txt">A importância em dinheiro de <b>${brl(rec.valor_cent)}</b> (${esc(rec.valor_extenso)}).</p>
+    <h2 class="rc-h">Declaração de destinação</h2>
+    <p class="rc-txt">Os recursos ou bens recebidos serão aplicados integralmente nos objetivos estatutários da entidade, vedada a distribuição de lucros ou vantagens a dirigentes ou associados.</p>
+    <p class="rc-data">São Paulo/SP, ${esc(dlong(rec.emitido_em))}.</p>
+    ${g ? `<section class="rc-g"><h2>Gratidão Bem Me Care</h2><p>${esc(g.campanha)}: a cada ${brl(g.valor_por_numero_cent)} doados, 1 número da sorte (frações abaixo desse valor não geram número). Esta doação dá direito a <b>${g.numeros_devidos}</b> número(s)${g.emitidos < g.numeros_devidos ? `; <b>${g.emitidos}</b> já emitido(s). Os demais serão emitidos assim que a emissão estiver liberada para a campanha` : ''}.</p>${g.numeros.length ? `<div class="rc-nums">${g.numeros.map(n => `<span>${esc(n)}</span>`).join('')}</div>` : ''}<p class="rc-sm">O resultado é definido pela ${g.extracao && /loteria federal/i.test(g.extracao) ? 'extração da ' + esc(g.extracao) : 'extração da Loteria Federal' + (g.extracao ? ' (' + esc(g.extracao) + ')' : '')}${g.data_sorteio ? ', em ' + dt(g.data_sorteio + 'T12:00:00') : ''}.${g.autorizacao ? ` Autorização nº ${esc(g.autorizacao.numero)}${g.autorizacao.orgao ? ' · ' + esc(g.autorizacao.orgao) : ''}${g.autorizacao.data ? ' · ' + dt(g.autorizacao.data + 'T12:00:00') : ''}.` : ''}</p></section>` : ''}
     <div class="rc-sign"><div class="rc-line"></div><span>${esc(I.nome)} · responsável legal</span></div>
     <footer class="rc-foot">Documento emitido eletronicamente em ${dtt(rec.emitido_em)}. Para conferir a autenticidade, use o código e o e-mail da doação em ${esc(location.origin)}/#/consulta. Para fins tributários, consulte seu contador.</footer>
   </article></div>`;

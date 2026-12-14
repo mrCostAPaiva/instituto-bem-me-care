@@ -163,3 +163,4 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 .sorte .kicker{justify-content:center;color:#6B4A00}
 .balls{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:6px}
 .ball{font:800 26px ui-monospace,Menlo,monospace;letter-spacing:.08em;background:#fff;color:var(--ink);border:3px solid var(--gold);border-radius:999px;padding:8px 20px;box-shadow:0 10px 24px -14px rgba(107,74,0,.8)}
+.rc-ext{text-align:center;margin:-8px 0 14px;font-size:14px;color:#4a5f73;font-style:italic}.rc-h{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#34658B;margin:18px 0 6px}.rc-dl small{font-weight:400;color:var(--muted)}.rc-data{margin-top:22px;text-align:right;font-size:14px}
