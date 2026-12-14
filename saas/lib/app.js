@@ -6,6 +6,7 @@ const { pixPayload } = require('./pix');
 const chat = require('./chat');
 const mp = require('./mp');
 const { extenso } = require('./recibo');
+const docs = require('./doc');
 
 /* ---------- utilidades ---------- */
 const uid = () => crypto.randomUUID();
@@ -219,6 +220,8 @@ route('POST', '/api/public/doacao', null, async ({ db, body, ip }) => {
   const nome = str(body.nome, 120), email = str(body.email, 160).toLowerCase(), wpp = digits(body.whatsapp).slice(0, 13);
   const valor = Math.round(Number(body.valor) * 100), forma = body.forma === 'cartao' ? 'cartao' : 'pix';
   if (nome.length < 2) throw bad('Informe seu nome.');
+  const documento = docs.parse(body.documento);
+  if (!documento) throw bad('Informe um CPF ou CNPJ válido do doador. Ele é obrigatório para o recibo de doação.');
   if (!emailOk(email)) throw bad('Informe um e-mail válido.');
   if (wpp.length < 10 || wpp.length > 13) throw bad('Informe seu WhatsApp com DDD. Ele é usado para enviar o recibo e comunicados oficiais.');
   if (!Number.isFinite(valor) || valor < num(cfg.valor_minimo_cent)) throw bad(`O valor mínimo é R$ ${(num(cfg.valor_minimo_cent) / 100).toFixed(2).replace('.', ',')}.`);
@@ -231,14 +234,14 @@ route('POST', '/api/public/doacao', null, async ({ db, body, ip }) => {
   let codigo = '', id = uid();
   for (let i = 0; i < 5; i++) {
     codigo = 'BMC-' + rcode(6);
-    try { await db.q(`INSERT INTO @doacoes (id,codigo,campanha_id,amigo_id,nome,email,whatsapp,valor_cent,forma,status,consent_at,numeros_devidos,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$11,'aguardando',$9,$10,$9)`,
-      [id, codigo, camp ? camp.id : null, amigo, nome, email, wpp || null, valor, nowIso(), devidos, forma]); break; }
+    try { await db.q(`INSERT INTO @doacoes (id,codigo,campanha_id,amigo_id,nome,email,whatsapp,valor_cent,forma,status,consent_at,numeros_devidos,created_at,documento) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$11,'aguardando',$9,$10,$9,$12)`,
+      [id, codigo, camp ? camp.id : null, amigo, nome, email, wpp || null, valor, nowIso(), devidos, forma, documento.numero]); break; }
     catch (e) { if (!isUnique(e) || i === 4) throw e; }
   }
   if (forma === 'cartao') {
     if (!mp.configurado()) throw bad('O pagamento com cartão não está disponível agora. Use o Pix.');
     try {
-      const g = await mp.criarPreferencia({ codigo, valor_cent: valor, email, nome });
+      const g = await mp.criarPreferencia({ codigo, valor_cent: valor, email, nome, documento });
       await db.q(`INSERT INTO @pagamentos (id, doacao_id, provider, ext_id, status, ticket_url, created_at, updated_at) VALUES ($1,$2,'mp_checkout',$3,'pending',$4,$5,$5)`, [uid(), id, 'pref:' + g.id, g.url, nowIso()]);
       return { codigo, valor_cent: valor, forma, cartao: { url: g.url }, pix: null, numeros_previstos: devidos, numeros_liberados: camp ? podeEmitir(camp).ok : false };
     } catch (e) {
@@ -250,7 +253,7 @@ route('POST', '/api/public/doacao', null, async ({ db, body, ip }) => {
   let pix = null;
   if (mp.configurado()) {
     try {
-      const g = await mp.criarPix({ codigo, valor_cent: valor, email, nome });
+      const g = await mp.criarPix({ codigo, valor_cent: valor, email, nome, documento });
       await db.q(`INSERT INTO @pagamentos (id, doacao_id, provider, ext_id, status, qr_code, qr_base64, ticket_url, created_at, updated_at) VALUES ($1,$2,'mercadopago',$3,$4,$5,$6,$7,$8,$8)`, [uid(), id, g.id, g.status, g.qr_code, g.qr_base64, g.ticket_url, nowIso()]);
       pix = { nome: 'Instituto Bem Me Care', copia_cola: g.qr_code, qr_base64: g.qr_base64, ticket_url: g.ticket_url, provider: 'mercadopago', automatico: true };
     } catch (e) { console.error('mp.erro_criar', e.code, e.status || '', String(e.detalhe || e.message || '').slice(0, 300)); await audit(db, null, 'mp.erro_criar', id, { code: e.code, status: e.status || null, detalhe: String(e.detalhe || '').slice(0, 200) }); }
@@ -278,6 +281,7 @@ async function reciboDe(db, d) {
     numero: 'REC-' + d.codigo, codigo: d.codigo,
     instituto: { nome: 'Instituto Bem Me Care', cnpj: '01.741.695/0001-25', endereco: 'Rua Maria Luísa de Pinho, 100, Parque da Mooca, São Paulo/SP, CEP 03124-090' },
     doador: d.anonimizado ? null : (d.nome || null),
+    doador_documento: d.anonimizado || !d.documento ? null : docs.formatar(d.documento),
     valor_cent: num(d.valor_cent), valor_extenso: extenso(d.valor_cent),
     forma: d.forma || 'pix', doacao_em: d.created_at, confirmada_em: d.confirmada_em, referencia: d.referencia || null,
     gratidao: camp && num(d.numeros_devidos) > 0 ? {
@@ -684,7 +688,7 @@ route('POST', '/api/admin/doacoes/:id/estornar', adminOnly, async ({ db, user, p
 route('POST', '/api/admin/doacoes/:id/anonimizar', adminOnly, async ({ db, user, params }) => {
   const d = (await db.q(`SELECT id FROM @doacoes WHERE id = $1`, [params.id]))[0];
   if (!d) throw new HttpError(404, 'Doação não encontrada.');
-  await db.q(`UPDATE @doacoes SET nome = 'Anônimo', email = NULL, whatsapp = NULL, anonimizado = 1 WHERE id = $1`, [d.id]);
+  await db.q(`UPDATE @doacoes SET nome = 'Anônimo', email = NULL, whatsapp = NULL, documento = NULL, anonimizado = 1 WHERE id = $1`, [d.id]);
   await audit(db, user, 'doacao.anonimizar', d.id, null);
   return { ok: true };
 });

@@ -21,10 +21,10 @@ async function chamar(method, path, body, extraHeaders) {
 }
 
 /* Cria um Pix no valor da doacao. external_reference = codigo da doacao. */
-async function criarPix({ codigo, valor_cent, email, nome }) {
+async function criarPix({ codigo, valor_cent, email, nome, documento }) {
   const p = await chamar('POST', '/v1/payments', {
     transaction_amount: Math.round(valor_cent) / 100, description: 'Doação ' + codigo + ' · Instituto Bem Me Care', payment_method_id: 'pix',
-    payer: { email, first_name: String(nome || '').split(/\s+/)[0] || 'Doador' }, external_reference: codigo,
+    payer: Object.assign({ email, first_name: String(nome || '').split(/\s+/)[0] || 'Doador' }, documento ? { identification: { type: documento.tipo, number: documento.numero } } : {}), external_reference: codigo,
     notification_url: baseUrl() + '/api/webhook/mercadopago'
   }, { 'X-Idempotency-Key': 'ibmc-' + codigo });
   const td = (p.point_of_interaction && p.point_of_interaction.transaction_data) || {};
@@ -32,11 +32,11 @@ async function criarPix({ codigo, valor_cent, email, nome }) {
   return { id: String(p.id), status: p.status || 'pending', qr_code: td.qr_code, qr_base64: td.qr_code_base64 || null, ticket_url: td.ticket_url || null };
 }
 /* Checkout Pro (cartao de credito): o doador paga na pagina segura do Mercado Pago; nenhum dado de cartao passa por aqui. */
-async function criarPreferencia({ codigo, valor_cent, email, nome, parcelas }) {
+async function criarPreferencia({ codigo, valor_cent, email, nome, parcelas, documento }) {
   const base = baseUrl(), back = base + '/?pago=' + encodeURIComponent(codigo);
   const p = await chamar('POST', '/checkout/preferences', {
     items: [{ id: codigo, title: 'Doação ' + codigo + ' · Instituto Bem Me Care', quantity: 1, currency_id: 'BRL', unit_price: Math.round(valor_cent) / 100 }],
-    payer: { email, name: String(nome || '').split(/\s+/)[0] || 'Doador' }, external_reference: codigo,
+    payer: Object.assign({ email, name: String(nome || '').split(/\s+/)[0] || 'Doador' }, documento ? { identification: { type: documento.tipo, number: documento.numero } } : {}), external_reference: codigo,
     back_urls: { success: back, pending: back, failure: back }, auto_return: 'approved',
     notification_url: base + '/api/webhook/mercadopago', statement_descriptor: 'INSTBEMMECARE',
     payment_methods: { excluded_payment_types: [{ id: 'ticket' }, { id: 'atm' }, { id: 'bank_transfer' }], installments: Math.max(1, Math.min(12, parcelas || 12)) }

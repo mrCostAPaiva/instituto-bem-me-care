@@ -1,4 +1,4 @@
-const SCHEMA_V = '6';
+const SCHEMA_V = '7';
 const DDL = [
 `CREATE TABLE IF NOT EXISTS @config (chave TEXT PRIMARY KEY, valor TEXT)`,
 `CREATE TABLE IF NOT EXISTS @users (
@@ -21,7 +21,7 @@ const DDL = [
   id TEXT PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, campanha_id TEXT, amigo_id TEXT, nome TEXT, email TEXT, whatsapp TEXT,
   valor_cent INTEGER NOT NULL, forma TEXT NOT NULL, status TEXT NOT NULL, consent_at TEXT, anonimizado INTEGER NOT NULL DEFAULT 0,
   numeros_devidos INTEGER NOT NULL DEFAULT 0, numeros_emitidos INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL,
-  confirmada_em TEXT, referencia TEXT)`,
+  confirmada_em TEXT, referencia TEXT, documento TEXT)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_doa_amigo ON @doacoes (amigo_id)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_doa_status ON @doacoes (status)`,
 `CREATE TABLE IF NOT EXISTS @numeros (
@@ -59,6 +59,8 @@ async function migrate(db) {
     try { const r = await db.q(`SELECT valor FROM @config WHERE chave = $1`, ['schema_v']); ok = r[0] && r[0].valor === SCHEMA_V; } catch (e) { ok = false; }
     if (ok) return;
     for (const s of DDL) await db.exec(s);
+    // bancos criados em versoes anteriores: acrescenta a coluna do CPF/CNPJ do doador
+    try { await db.exec(`ALTER TABLE @doacoes ADD COLUMN documento TEXT`); } catch (e) { /* ja existe */ }
     await db.q(`DELETE FROM @config WHERE chave = $1`, ['schema_v']);
     await db.q(`INSERT INTO @config (chave, valor) VALUES ($1, $2)`, ['schema_v', SCHEMA_V]);
   })().catch(e => { ready = null; throw e; });
