@@ -282,6 +282,7 @@ async function reciboDe(db, d) {
     instituto: { nome: 'Instituto Bem Me Care', cnpj: '01.741.695/0001-25', endereco: 'Rua Maria Luísa de Pinho, 100, Parque da Mooca, São Paulo/SP, CEP 03124-090' },
     doador: d.anonimizado ? null : (d.nome || null),
     doador_documento: d.anonimizado || !d.documento ? null : docs.formatar(d.documento),
+    doador_documento_tipo: d.anonimizado || !d.documento ? null : (String(d.documento).replace(/\D/g, '').length === 14 ? 'CNPJ' : 'CPF'),
     valor_cent: num(d.valor_cent), valor_extenso: extenso(d.valor_cent),
     forma: d.forma || 'pix', doacao_em: d.created_at, confirmada_em: d.confirmada_em, referencia: d.referencia || null,
     gratidao: camp && num(d.numeros_devidos) > 0 ? {

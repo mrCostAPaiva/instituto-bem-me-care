@@ -297,7 +297,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       // idempotente: segundo aviso nao duplica nem falha
       const again = await wh({ type: 'payment', data: { id: '777' } }); assert.strictEqual(again.s, 200);
       const d = (await call('GET', `/api/admin/doacoes?q=${r.j.codigo}`, null, adm)).j.doacoes[0]; assert.strictEqual(d.status, 'confirmada'); assert(String(d.referencia).startsWith('mercadopago:777'));
-      assert.strictEqual((await call('POST', '/api/public/recibo', { codigo: r.j.codigo, email: 'paula@x.com' })).s, 200);
+      { const rp = await call('POST', '/api/public/recibo', { codigo: r.j.codigo, email: 'paula@x.com' }); assert.strictEqual(rp.s, 200); assert.strictEqual(rp.j.recibo.doador_documento_tipo, 'CPF'); assert.strictEqual(rp.j.recibo.doador_documento, '529.982.247-25'); }
       // sem token configurado, o webhook recusa e a doacao cai no Pix estatico
       delete process.env.MERCADOPAGO_ACCESS_TOKEN;
       assert.strictEqual((await wh({ type: 'payment', data: { id: '777' } })).s, 503);
@@ -338,6 +338,8 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual((await call('POST', '/api/public/doacao', { ...base, documento: '529.982.247-24' })).s, 400);
     assert.strictEqual((await call('POST', '/api/public/doacao', { ...base, documento: '12.345.678/0001-00' })).s, 400);
     const ok = await call('POST', '/api/public/doacao', { ...base, documento: '11.222.333/0001-81' }); assert.strictEqual(ok.s, 200, JSON.stringify(ok.j));
+    const dj = (await call('GET', `/api/admin/doacoes?q=${ok.j.codigo}`, null, adm)).j.doacoes[0]; assert.strictEqual((await call('POST', `/api/admin/doacoes/${dj.id}/confirmar`, { referencia: 'E2E-CNPJ' }, adm)).s, 200);
+    const rj = (await call('POST', '/api/public/recibo', { codigo: ok.j.codigo, email: 'ana@x.com' })).j.recibo; assert.strictEqual(rj.doador_documento_tipo, 'CNPJ'); assert.strictEqual(rj.doador_documento, '11.222.333/0001-81');
   });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();
