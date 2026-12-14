@@ -473,7 +473,7 @@ route('POST', '/api/webhook/mercadopago', null, async ({ db, body, query, header
   const b = body || {}, tipo = str(b.type || query.type || query.topic, 40), dataId = str((b.data && b.data.id) || query['data.id'] || query.id, 40);
   if (tipo && tipo !== 'payment') return { ok: true, ignorado: tipo };
   if (!dataId) return { ok: true, ignorado: 'sem_id' };
-  const secret = process.env.MP_WEBHOOK_SECRET || '';
+  const secret = String(process.env.MP_WEBHOOK_SECRET || '').trim();
   if (secret && !mp.assinaturaOk(headers, query['data.id'] || dataId, secret)) throw new HttpError(401, 'Assinatura inválida.');
   let pay;
   try { pay = await mp.buscar(dataId); } catch (e) { if (e.status === 404) return { ok: true, ignorado: 'nao_encontrado' }; throw new HttpError(502, 'Não foi possível consultar o Mercado Pago.'); }
