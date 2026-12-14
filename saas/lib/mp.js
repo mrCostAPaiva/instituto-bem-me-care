@@ -3,12 +3,13 @@
    Webhook assinado: MP_WEBHOOK_SECRET (chave secreta do painel de Webhooks do Mercado Pago). */
 const crypto = require('crypto');
 const API = 'https://api.mercadopago.com';
-const configurado = () => !!process.env.MERCADOPAGO_ACCESS_TOKEN;
+const tokenMP = () => String(process.env.MERCADOPAGO_ACCESS_TOKEN || '').trim().replace(/^Bearer\s+/i, '');
+const configurado = () => tokenMP().length > 10;
 const baseUrl = () => (process.env.PUBLIC_BASE_URL || 'https://amigosbemmecare.com.br').replace(/\/+$/, '');
 
 async function chamar(method, path, body, extraHeaders) {
-  const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
-  if (!token) { const e = new Error('Mercado Pago não configurado'); e.code = 'MP_OFF'; throw e; }
+  const token = tokenMP();
+  if (token.length <= 10) { const e = new Error('Mercado Pago não configurado'); e.code = 'MP_OFF'; throw e; }
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 15000);
   try {
     const r = await fetch(API + path, { method, signal: ctl.signal, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...(extraHeaders || {}) }, body: body ? JSON.stringify(body) : undefined });

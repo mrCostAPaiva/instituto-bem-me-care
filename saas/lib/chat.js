@@ -59,7 +59,7 @@ function limpa(messages) {
 }
 
 async function responder(messages, ctx) {
-  const key = process.env.ANTHROPIC_API_KEY;
+  const key = String(process.env.ANTHROPIC_API_KEY || '').trim();
   if (!key) { const e = new Error('chat_off'); e.code = 'CHAT_OFF'; throw e; }
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 25000);
   let r;
