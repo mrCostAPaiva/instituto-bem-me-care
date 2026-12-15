@@ -18,12 +18,13 @@ const ALFA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const rcode = n => { const b = crypto.randomBytes(n); let s = ''; for (let i = 0; i < n; i++) s += ALFA[b[i] % ALFA.length]; return s; };
 const num = v => Number(v || 0);
 const hostDe = s => { try { return new URL(s).hostname.replace(/^www\./, ''); } catch (e) { return null; } };
-const AG_DEF = { ag_fase: 'piloto', ag_limite_dia: '20', ag_faq_auto: '1', ag_retencao_dias: '365', ag_resumo_projeto: ag.RESUMO_PADRAO, ag_criterios: '' };
+const AG_DEF = { ag_fase: 'piloto', ag_limite_dia: '20', ag_faq_auto: '1', ag_retencao_dias: '365', ag_auto: '1', ag_retencao_auto: '0', ag_resumo_projeto: ag.RESUMO_PADRAO, ag_criterios: '' };
 async function cfgAg(db) {
   const c = Object.assign({}, AG_DEF);
   (await db.q(`SELECT chave, valor FROM @config`)).forEach(r => { if (r.chave in AG_DEF) c[r.chave] = r.valor; });
   return c;
 }
+const _rot = {};
 const parseResumo = e => { try { return e.resumo ? JSON.parse(e.resumo) : null; } catch (x) { return null; } };
 const comObs = e => Object.assign({}, e, { resumo_obs: (parseResumo(e) || {}).observacao || '' });
 
@@ -284,6 +285,8 @@ function register(c) {
     if (body.limite_dia !== undefined) { const n = Number(body.limite_dia); if (!Number.isInteger(n) || n < 1 || n > 500) throw bad('O limite diário deve estar entre 1 e 500.'); out.ag_limite_dia = String(n); }
     if (body.faq_auto !== undefined) out.ag_faq_auto = body.faq_auto ? '1' : '0';
     if (body.retencao_dias !== undefined) { const n = Number(body.retencao_dias); if (!Number.isInteger(n) || n < 30 || n > 3650) throw bad('A retenção deve estar entre 30 e 3650 dias.'); out.ag_retencao_dias = String(n); }
+    if (body.auto !== undefined) out.ag_auto = body.auto ? '1' : '0';
+    if (body.retencao_auto !== undefined) out.ag_retencao_auto = body.retencao_auto ? '1' : '0';
     if (body.resumo_projeto !== undefined) { const t = str(body.resumo_projeto, 240).replace(/[\r\n]+/g, ' '); if (t.length < 20) throw bad('Descreva o projeto em uma frase (mínimo 20 caracteres).'); out.ag_resumo_projeto = t; }
     if (body.criterios !== undefined) { const cr = ag.criterios(JSON.stringify(body.criterios || {})); out.ag_criterios = JSON.stringify(cr); }
     for (const [k, v] of Object.entries(out)) { await db.q(`DELETE FROM @config WHERE chave = $1`, [k]); await db.q(`INSERT INTO @config (chave, valor) VALUES ($1,$2)`, [k, v]); }
@@ -327,21 +330,25 @@ function register(c) {
   });
 
   /* ---------- pesquisa permitida, resumo factual e afinidade ---------- */
-  route('POST', '/api/admin/empresas/:id/enriquecer', adminOnly, async ({ db, user, params }) => {
-    const e = await get(db, params.id);
-    if (!e.site) throw bad('Cadastre o site oficial da empresa para o agente ler.');
-    if (await limited(db, 'enr:' + e.id, 6, 3600)) throw new HttpError(429, 'Aguarde um pouco antes de reanalisar esta empresa.');
-    let leitura; try { leitura = await ag.lerSite(e.site); } catch (err) { throw new HttpError(422, err.message || 'Não foi possível ler o site.'); }
+  async function enriquecerEmpresa(db, e, user) {
+    const leitura = await ag.lerSite(e.site);
     const res = await ag.resumir(e, leitura);
     const sc = ag.pontuar(e, leitura, ag.criterios((await cfgAg(db)).ag_criterios));
     await toca(db, e.id, 'resumo = $1, resumo_fonte = $2, resumo_em = $3, resumo_modo = $4, afinidade = $5, afinidade_detalhe = $6', [JSON.stringify({ atividade: res.atividade, observacao: res.observacao, evidencia: res.evidencia || '', redes: leitura.redes }), res.fonte, nowIso(), res.modo, sc.total, JSON.stringify(sc.itens)]);
     await evento(db, user, 'enriquecer', e.id, { fonte: res.fonte, modo: res.modo, afinidade: sc.total });
-    return { ok: true, modo: res.modo, afinidade: sc.total };
+    return { modo: res.modo, afinidade: sc.total };
+  }
+  route('POST', '/api/admin/empresas/:id/enriquecer', adminOnly, async ({ db, user, params }) => {
+    const e = await get(db, params.id);
+    if (!e.site) throw bad('Cadastre o site oficial da empresa para o agente ler.');
+    if (await limited(db, 'enr:' + e.id, 6, 3600)) throw new HttpError(429, 'Aguarde um pouco antes de reanalisar esta empresa.');
+    let r; try { r = await enriquecerEmpresa(db, e, user); } catch (err) { throw new HttpError(422, err.message || 'Não foi possível ler o site.'); }
+    return { ok: true, modo: r.modo, afinidade: r.afinidade };
   });
 
   /* ---------- fila de aprovacao e envio ---------- */
-  route('POST', '/api/admin/empresas/:id/rascunho', adminOnly, async ({ db, user, params, body }) => {
-    const e = comObs(await get(db, params.id)), canal = body.canal === 'email' ? 'email' : 'whatsapp';
+  async function criarRascunho(db, e0, canal, user) {
+    const e = comObs(e0);
     const p = await podeContatar(db, e, canal); if (!p.ok) throw new HttpError(409, p.motivo);
     await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE empresa_id = $1 AND canal = $2 AND status IN ('rascunho','aprovada') AND direcao = 'saida'`, [e.id, canal]);
     const id = uid(); let texto, assunto = null;
@@ -351,7 +358,8 @@ function register(c) {
     if (e.status === 'nova') await toca(db, e.id, `status = 'em_analise'`, []);
     await evento(db, user, 'rascunho', e.id, { canal });
     return { id };
-  });
+  }
+  route('POST', '/api/admin/empresas/:id/rascunho', adminOnly, async ({ db, user, params, body }) => criarRascunho(db, await get(db, params.id), body.canal === 'email' ? 'email' : 'whatsapp', user));
   const getMsg = async (db, id) => { const m = (await db.q(`SELECT * FROM @empresa_msgs WHERE id = $1`, [id]))[0]; if (!m) throw new HttpError(404, 'Mensagem não encontrada.'); return m; };
   route('PATCH', '/api/admin/empresa-msgs/:id', adminOnly, async ({ db, user, params, body }) => {
     const m = await getMsg(db, params.id);
@@ -412,6 +420,43 @@ function register(c) {
     await evento(db, user, 'wa_resposta', e.id, {});
     return { ok: true };
   });
+  /* ---------- rotina automatica: prepara o trabalho; a decisao de contato continua humana ---------- */
+  _rot.empresas = async function (db) {
+    const cg = await cfgAg(db), out = { ativa: cg.ag_auto !== '0', lidas: 0, rascunhos: 0, enviadas: 0, anonimizadas: 0, erros: 0 };
+    if (!out.ativa) return out;
+    const setentaDias = new Date(Date.now() - 7 * 864e5).toISOString();
+    // 1) le o site oficial das empresas ainda nao analisadas (nova tentativa so apos 7 dias se falhou)
+    const pend = await db.q(`SELECT * FROM @empresas WHERE anonimizada = 0 AND site IS NOT NULL AND status NOT IN ('suprimida','recusada') AND (resumo_em IS NULL OR (resumo_modo = 'falhou' AND resumo_em < $1)) ORDER BY created_at LIMIT 5`, [setentaDias]);
+    for (const e of pend) {
+      try { await enriquecerEmpresa(db, e, null); out.lidas++; }
+      catch (err) { out.erros++; await toca(db, e.id, `resumo_em = $1, resumo_modo = 'falhou', resumo_fonte = $2`, [nowIso(), String(err.message || 'falha').slice(0, 160)]); }
+    }
+    // 2) prepara o rascunho para quem JA autorizou contato e nunca teve mensagem do agente (rascunho descartado nao volta)
+    const cand = await db.q(`SELECT * FROM @empresas e WHERE anonimizada = 0 AND status IN ('nova','em_analise','aprovada') AND (resumo_em IS NOT NULL OR site IS NULL) AND (cons_whatsapp_at IS NOT NULL OR cons_email_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'saida' AND m.autor = 'agente') ORDER BY afinidade DESC, created_at LIMIT 10`);
+    for (const e of cand) {
+      for (const canal of ['whatsapp', 'email']) {
+        if (!(await podeContatar(db, e, canal)).ok) continue;
+        try { await criarRascunho(db, e, canal, null); out.rascunhos++; break; } catch (err) { out.erros++; }
+      }
+    }
+    // 3) envia as mensagens JA APROVADAS pela equipe que ficaram esperando limite diario ou configuracao (so em horario comercial)
+    const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
+    if (h >= 8 && h < 20 && wa.configurado()) {
+      const aprov = await db.q(`SELECT * FROM @empresa_msgs WHERE canal = 'whatsapp' AND direcao = 'saida' AND status = 'aprovada' ORDER BY created_at LIMIT 5`);
+      for (const m of aprov) {
+        const e = (await db.q(`SELECT * FROM @empresas WHERE id = $1`, [m.empresa_id]))[0]; if (!e) continue;
+        try { await enviarWhatsApp(db, e, m, null); out.enviadas++; }
+        catch (err) { if (err.status === 429) break; out.erros++; }
+      }
+    }
+    // 4) retencao: so se a equipe ligou a limpeza automatica
+    if (cg.ag_retencao_auto === '1') {
+      const corte = new Date(Date.now() - num(cg.ag_retencao_dias) * 864e5).toISOString();
+      const lista = await db.q(`SELECT * FROM @empresas WHERE anonimizada = 0 AND status IN ('suprimida','recusada') AND updated_at < $1 LIMIT 100`, [corte]);
+      for (const e of lista) { await anonimizarEmpresa(db, e, null, evento); out.anonimizadas++; }
+    }
+    return out;
+  };
 }
 
 /* ---------- WhatsApp: webhook (verificacao e eventos) ---------- */
@@ -485,4 +530,4 @@ async function webhook(raw, assinatura) {
   try { return { status: 200, corpo: Object.assign({ ok: true }, await processarEntrada(db, payload)) }; }
   catch (e) { console.error('wa.webhook', e && e.stack || e); return { status: 500, corpo: { erro: 'Erro ao processar.' } }; }
 }
-module.exports = { register, webhook, verificarDesafio, processarEntrada, podeContatar, suprimir, ligarDoacao, aoConfirmar, TXT_EMAIL, TXT_WA };
+module.exports = { rotina: db => _rot.empresas(db), register, webhook, verificarDesafio, processarEntrada, podeContatar, suprimir, ligarDoacao, aoConfirmar, TXT_EMAIL, TXT_WA };

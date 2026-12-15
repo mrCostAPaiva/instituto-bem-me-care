@@ -716,5 +716,56 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       const e = await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', cidade: 'Mooca' }, adm); assert.strictEqual(e.s, 502); assert(/Places API/.test(e.j.erro)); assert(!/AIza/.test(JSON.stringify(e.j)));
     } finally { PL._deps.fetch = real; delete process.env.GOOGLE_PLACES_KEY; }
   });
+  await t('rotina: agendador exige segredo; le sites, prepara rascunhos, nao reenvia descartados e nunca contorna travas', async () => {
+    const db = await getDb(), realFetch = global.fetch, realLookup = AG._deps.lookup; AG._deps.lookup = async () => [{ address: '93.184.216.34' }];
+    const cron = h => handle({ method: 'GET', path: '/api/cron/rotina', headers: h || {}, body: {}, ip: '9.9.9.9' });
+    try {
+      assert.strictEqual((await cron()).status, 401); process.env.CRON_SECRET = 'segredo-do-agendador-0123456789';
+      assert.strictEqual((await cron({ authorization: 'Bearer errado' })).status, 401);
+      // empresa nova, com site e autorizacao de e-mail, ainda sem leitura nem rascunho
+      const b = { nome: 'Mercado Rota', contato_nome: 'Lia Souza', email: 'lia@rota.com.br', site: 'rota.com.br', cidade: 'São Paulo', consentimento: true };
+      assert.strictEqual((await call('POST', '/api/public/empresa-amiga', b)).s, 200);
+      const id = (await db.q(`SELECT id FROM @empresas WHERE email = $1`, ['lia' + String.fromCharCode(64) + 'rota.com.br']))[0].id;
+      global.fetch = fakeSite(htmlSite);
+      const r = await cron({ authorization: 'Bearer ' + process.env.CRON_SECRET }); assert.strictEqual(r.status, 200); const j = JSON.parse(r.body);
+      assert(j.empresas.lidas >= 1 && j.empresas.rascunhos >= 1, JSON.stringify(j.empresas));
+      const e = (await db.q(`SELECT resumo_em, afinidade FROM @empresas WHERE id = $1`, [id]))[0]; assert(e.resumo_em && e.afinidade > 0);
+      const ms = await db.q(`SELECT id, canal, status FROM @empresa_msgs WHERE empresa_id = $1 AND direcao = 'saida'`, [id]); assert.strictEqual(ms.length, 1); assert.strictEqual(ms[0].status, 'rascunho'); assert.strictEqual(ms[0].canal, 'email');
+      // nada foi enviado sozinho, e rascunho descartado nao volta
+      await call('POST', `/api/admin/empresa-msgs/${ms[0].id}/descartar`, {}, adm);
+      await handle({ method: 'GET', path: '/api/cron/rotina', headers: { authorization: 'Bearer ' + process.env.CRON_SECRET }, body: {}, ip: '9.9.9.9' });
+      assert.strictEqual((await db.q(`SELECT id FROM @empresa_msgs WHERE empresa_id = $1 AND direcao = 'saida' AND status = 'rascunho'`, [id])).length, 0);
+      // site fora do ar: marca falha e nao tenta em loop
+      await db.q(`UPDATE @empresas SET resumo_em = NULL, resumo_modo = NULL WHERE id = $1`, [id]);
+      global.fetch = async () => { throw new Error('offline'); };
+      const r2 = JSON.parse((await handle({ method: 'GET', path: '/api/cron/rotina', headers: { authorization: 'Bearer ' + process.env.CRON_SECRET }, body: {}, ip: '9.9.9.9' })).body); assert(r2.empresas.erros >= 1);
+      assert.strictEqual((await db.q(`SELECT resumo_modo FROM @empresas WHERE id = $1`, [id]))[0].resumo_modo, 'falhou');
+      // painel: ultima execucao e pendencias; botao manual so para administrador
+      const st = (await call('GET', '/api/admin/rotina', null, adm)).j; assert(st.ultima.quando && st.agendador === true && typeof st.pendencias.empresas_aguardando_permissao === 'number');
+      assert.strictEqual((await call('POST', '/api/admin/rotina/executar', {}, amigo)).s, 403); assert.strictEqual((await call('POST', '/api/admin/rotina/executar', {}, adm)).s, 200);
+    } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; delete process.env.CRON_SECRET; }
+  });
+  await t('rotina: redes expira DM vencida, envia so o ja aprovado e respeita pausa e horario', async () => {
+    const db = await getDb(), realFetch = global.fetch, graph = [];
+    process.env.SOCIAL_TOKEN = 'EAAG-token-social-de-teste-123456'; process.env.IG_USER_ID = 'IGID';
+    global.fetch = async (u, o) => { graph.push(String(u)); return { ok: true, json: async () => ({ id: 'r' + graph.length }) }; };
+    const fila = async (ext, texto) => { await SOC.processarEntrada(db, { object: 'instagram', entry: [{ changes: [{ field: 'comments', value: { id: ext, text: texto, from: { id: 'u' + ext }, media: { id: 'm' } } }] }] }); return (await db.q(`SELECT id FROM @social_msgs WHERE ext_id = $1`, [ext]))[0].id; };
+    try {
+      await call('PUT', '/api/admin/social/config', { hora_ini: 0, hora_fim: 24, intervalo_seg: 20, limite_dia: 50 }, adm);
+      await db.q(`UPDATE @social_msgs SET recebido_em = $1 WHERE status = 'analisada'`, [new Date().toISOString()]); await db.q(`UPDATE @social_msgs SET status = 'descartada' WHERE status IN ('analisada','aprovada')`);
+      const a = await fila('rot1', 'Como funciona o apoio mensal?'), b = await fila('rot2', 'Onde fica a sede?');
+      await db.q(`UPDATE @social_msgs SET status = 'aprovada' WHERE id = $1`, [a]);
+      await SOC.processarEntrada(db, { object: 'instagram', entry: [{ messaging: [{ sender: { id: 'uDMR' }, message: { mid: 'dmrot', text: 'Quanto custa doar?' } }] }] });
+      await db.q(`UPDATE @social_msgs SET recebido_em = $1 WHERE ext_id = 'dmrot'`, [new Date(Date.now() - 30 * 3600e3).toISOString()]);
+      const r = await SOC.rotina(db); assert.strictEqual(r.expiradas, 1); assert.strictEqual(r.enviadas, 1); assert.strictEqual(graph.length, 1); assert(graph[0].includes('/rot1/replies'));
+      assert.strictEqual((await db.q(`SELECT status FROM @social_msgs WHERE id = $1`, [b]))[0].status, 'analisada', 'nao aprovado nao sai (auto desligado)');
+      assert.strictEqual((await db.q(`SELECT status FROM @social_msgs WHERE ext_id = 'dmrot'`))[0].status, 'falhou');
+      // pausa: a rotina nao envia
+      await db.q(`UPDATE @social_msgs SET status = 'aprovada' WHERE id = $1`, [b]); await call('POST', '/api/admin/social/pausar', {}, adm);
+      const r2 = await SOC.rotina(db); assert.strictEqual(r2.enviadas, 0); assert.strictEqual(graph.length, 1); await call('POST', '/api/admin/social/retomar', {}, adm);
+      // desligado: nao faz nada
+      await call('PUT', '/api/admin/social/config', { ativo: false }, adm); assert.strictEqual((await SOC.rotina(db)).ativa, false); await call('PUT', '/api/admin/social/config', { ativo: true }, adm);
+    } finally { global.fetch = realFetch; delete process.env.SOCIAL_TOKEN; delete process.env.IG_USER_ID; }
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();

@@ -913,6 +913,15 @@ route('GET', '/api/admin/export/doacoes', adminOnly, async ({ db }) => {
 
 require('./empresas').register({ route, HttpError, bad, str, emailOk, digits, limited, audit, campanhaVigente, adminOnly, amigoOnly });
 require('./social').register({ route, HttpError, bad, str, audit, adminOnly });
+const rotina = require('./rotina');
+// agendador da Vercel: envia "Authorization: Bearer <CRON_SECRET>"; sem a variavel configurada a rota fica fechada
+route('GET', '/api/cron/rotina', null, async ({ db, headers }) => {
+  const sec = String(process.env.CRON_SECRET || '').trim(), got = String(headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (sec.length < 16 || !safeEq(got, sec)) throw new HttpError(401, 'Não autorizado.');
+  return await rotina.executar(db, 'agendada');
+});
+route('POST', '/api/admin/rotina/executar', 'admin', async ({ db, user }) => { const r = await rotina.executar(db, 'manual'); await audit(db, user, 'rotina.manual', null, {}); return r; });
+route('GET', '/api/admin/rotina', 'admin', async ({ db }) => ({ ultima: await rotina.ultima(db), pendencias: await rotina.pendencias(db), agendador: String(process.env.CRON_SECRET || '').trim().length >= 16 }));
 require('./places').register({ route, HttpError, bad, str, audit, limited, adminOnly });
 
 /* ---------- despacho ---------- */

@@ -1,18 +1,67 @@
 {
   "rewrites": [
-    { "source": "/api/webhook/whatsapp", "destination": "/api/whatsapp" },
-    { "source": "/api/webhook/social", "destination": "/api/social" },
-    { "source": "/api/:p*", "destination": "/api/index?__p=:p*" },
-    { "source": "/a/:code", "destination": "/index.html" }
+    {
+      "source": "/api/webhook/whatsapp",
+      "destination": "/api/whatsapp"
+    },
+    {
+      "source": "/api/webhook/social",
+      "destination": "/api/social"
+    },
+    {
+      "source": "/api/:p*",
+      "destination": "/api/index?__p=:p*"
+    },
+    {
+      "source": "/a/:code",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
-    { "source": "/(.*)", "headers": [
-      { "key": "X-Content-Type-Options", "value": "nosniff" },
-      { "key": "X-Frame-Options", "value": "DENY" },
-      { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-      { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }
-    ]},
-    { "source": "/api/(.*)", "headers": [ { "key": "Cache-Control", "value": "no-store" } ] },
-    { "source": "/sw.js", "headers": [ { "key": "Cache-Control", "value": "no-cache" } ] }
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
+        }
+      ]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/rotina",
+      "schedule": "30 11 * * *"
+    }
   ]
 }

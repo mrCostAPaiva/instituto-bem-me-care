@@ -250,6 +250,26 @@ async function enviar(db, id, actor) {
   }
 }
 
+/* ---------- rotina: ajusta a fila sem nunca passar pelas travas ---------- */
+async function rotinaSocial(db) {
+  const c = await cfgSo(db), out = { ativa: c.so_ativo === '1', reanalisadas: 0, expiradas: 0, enviadas: 0, barrada: null };
+  if (!out.ativa) return out;
+  // 1) mensagens que ficaram sem analise (falha momentanea): analisa de novo
+  const novas = await db.q(`SELECT * FROM @social_msgs WHERE status = 'novo' AND created_at < $1 ORDER BY created_at LIMIT 10`, [new Date(Date.now() - 120e3).toISOString()]);
+  for (const m of novas) { try { await aplicarAnalise(db, m); out.reanalisadas++; } catch (e) { /* tenta na proxima */ } }
+  // 2) mensagem direta aguardando ha mais de 24 h: a Meta nao aceita mais a resposta; sai da fila e fica registrada
+  const venc = await db.q(`SELECT id FROM @social_msgs WHERE tipo = 'dm' AND status IN ('analisada','aprovada') AND recebido_em < $1 LIMIT 50`, [new Date(Date.now() - 864e5).toISOString()]);
+  for (const m of venc) { await db.q(`UPDATE @social_msgs SET status = 'falhou', erro = $1, updated_at = $2 WHERE id = $3 AND status IN ('analisada','aprovada')`, ['Janela de 24 h da Meta encerrada. Responda pelo aplicativo.', nowIso(), m.id]); out.expiradas++; }
+  // 3) envia o que a equipe JA APROVOU e ficou esperando horario ou intervalo; depois, se a equipe ligou, as respostas automaticas seguras
+  const fila = await db.q(`SELECT id FROM @social_msgs WHERE status = 'aprovada' AND origem = 'meta' ORDER BY created_at LIMIT 3`);
+  const auto = c.so_auto_faq === '1' ? await db.q(`SELECT id FROM @social_msgs WHERE status = 'analisada' AND origem = 'meta' AND categoria IN ('duvida','interesse_doacao') AND precisa_humano = 0 AND sentimento <> 'negativo' AND modo = 'ia' AND recebido_em > $1 ORDER BY created_at LIMIT 3`, [new Date(Date.now() - 20 * 36e5).toISOString()]) : [];
+  for (const m of fila.concat(auto)) {
+    try { await enviar(db, m.id, 'automático'); out.enviadas++; }
+    catch (e) { if (e instanceof Barrado) { out.barrada = e.message; if (e.status === 429 || e.status === 409 || e.status === 503) break; } }
+  }
+  return out;
+}
+
 /* ---------- rotas do painel ---------- */
 function register(c) {
   const { route, HttpError, bad, str, audit, adminOnly } = c;
@@ -324,4 +344,4 @@ function register(c) {
   R('POST', '/api/admin/social/pausar', async ({ db, user, body }) => { await grava(db, 'so_pausa_ate', new Date(Date.now() + 7 * 864e5).toISOString()); await grava(db, 'so_pausa_motivo', str(body.motivo, 120) || 'pausa manual da equipe'); await audit(db, user, 'social.pausar', null, {}); return { ok: true }; });
   R('POST', '/api/admin/social/retomar', async ({ db, user }) => { await grava(db, 'so_pausa_ate', ''); await grava(db, 'so_pausa_motivo', ''); await audit(db, user, 'social.retomar', null, {}); return { ok: true }; });
 }
-module.exports = { register, webhook, verificarDesafio, processarEntrada, parseEntrada, enviar, analisar, classificarRegras, configurado, urlsForaDoSite };
+module.exports = { rotina: rotinaSocial, register, webhook, verificarDesafio, processarEntrada, parseEntrada, enviar, analisar, classificarRegras, configurado, urlsForaDoSite };
