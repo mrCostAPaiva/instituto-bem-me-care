@@ -79,4 +79,19 @@ async function responder(messages, ctx) {
   if (!text) { text = 'Desculpe, não consegui responder agora. Posso encaminhar sua dúvida para a equipe?'; enc = true; }
   return { resposta: text, encaminhar: enc };
 }
-module.exports = { responder, limpa, baseConhecimento, MARCA };
+/* chamada generica ao modelo (usada pelo agente de empresas): devolve o texto ou lanca CHAT_OFF/UPSTREAM */
+async function chamar({ system, messages, max_tokens = 500, model }) {
+  const key = String(process.env.ANTHROPIC_API_KEY || '').trim();
+  if (!key) { const e = new Error('chat_off'); e.code = 'CHAT_OFF'; throw e; }
+  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 25000);
+  let r;
+  try {
+    r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ac.signal,
+      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: model || process.env.CHAT_MODEL || 'claude-haiku-5-5', max_tokens, system, messages }) });
+  } catch (e) { const er = new Error('upstream'); er.code = 'UPSTREAM'; throw er; } finally { clearTimeout(t); }
+  if (!r.ok) { let d = ''; try { d = (await r.text()).slice(0, 200); } catch (e) { /* */ } console.error('anthropic', r.status, d); const er = new Error('upstream'); er.code = 'UPSTREAM'; throw er; }
+  const j = await r.json();
+  return (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+}
+module.exports = { responder, chamar, limpa, baseConhecimento, MARCA };

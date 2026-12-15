@@ -820,6 +820,8 @@ route('GET', '/api/admin/export/doacoes', adminOnly, async ({ db }) => {
   return { __raw: csv, __type: 'text/csv; charset=utf-8', __headers: { 'Content-Disposition': 'attachment; filename="doacoes-ibmc.csv"' } };
 });
 
+require('./empresas').register({ route, HttpError, bad, str, emailOk, digits, limited, audit, campanhaVigente, adminOnly, amigoOnly });
+
 /* ---------- despacho ---------- */
 const CORS_ORIGENS = ['https://institutobemmecare.com.br', 'https://www.institutobemmecare.com.br', 'https://institutobemmecare.org.br', 'https://www.institutobemmecare.org.br', 'https://instituto-bem-me-care.vercel.app', 'https://amigosbemmecare.com.br', 'https://amigos-bem-me-care.vercel.app'];
 const CORS_ROTAS = ['/api/public/chat', '/api/public/contato'];

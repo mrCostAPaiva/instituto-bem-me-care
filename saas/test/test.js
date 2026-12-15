@@ -341,5 +341,131 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const dj = (await call('GET', `/api/admin/doacoes?q=${ok.j.codigo}`, null, adm)).j.doacoes[0]; assert.strictEqual((await call('POST', `/api/admin/doacoes/${dj.id}/confirmar`, { referencia: 'E2E-CNPJ' }, adm)).s, 200);
     const rj = (await call('POST', '/api/public/recibo', { codigo: ok.j.codigo, email: 'ana@x.com' })).j.recibo; assert.strictEqual(rj.doador_documento_tipo, 'CNPJ'); assert.strictEqual(rj.doador_documento, '11.222.333/0001-81');
   });
+
+  /* ---------- Agente de Empresas Amigas ---------- */
+  const AG = require('../lib/agente'), WA = require('../lib/wa'), EMP = require('../lib/empresas'), { getDb } = require('../lib/db');
+  let emp1, emp2, conviteCod;
+  const htmlSite = '<html><head><title>Padaria Boa Massa</title><meta name="description" content="Padaria artesanal na Mooca com projeto social de doação de pães."></head><body><h1>Padaria Boa Massa</h1><p>Nosso projeto social de voluntariado apoia a comunidade.</p><a href="https://www.instagram.com/boamassa">insta</a></body></html>';
+  const fakeSite = html => async () => ({ status: 200, ok: true, headers: { get: k => (k.toLowerCase() === 'content-type' ? 'text/html; charset=utf-8' : null) }, arrayBuffer: async () => Buffer.from(html) });
+  await t('agente: formulario publico exige autorizacao, nao presume WhatsApp e cria a empresa na fila', async () => {
+    const b = { nome: 'Padaria Boa Massa', contato_nome: 'Marcos Lima', email: 'marcos@boamassa.com.br', telefone: '(11) 98888-7766', site: 'boamassa.com.br', cidade: 'São Paulo' };
+    assert.strictEqual((await call('POST', '/api/public/empresa-amiga', b)).s, 400);
+    assert.strictEqual((await call('POST', '/api/public/empresa-amiga', { ...b, consentimento: true, consentimento_whatsapp: true, telefone: '123' })).s, 400);
+    assert.strictEqual((await call('POST', '/api/public/empresa-amiga', { ...b, consentimento: true })).s, 200);
+    const l = (await call('GET', '/api/admin/empresas', null, adm)).j.empresas; assert.strictEqual(l.length, 1);
+    emp1 = l[0].id; assert(l[0].cons_email_at && !l[0].cons_whatsapp_at);
+    assert.strictEqual((await call('GET', '/api/admin/empresas', null, amigo)).s, 403);
+    assert.strictEqual((await call('GET', '/api/admin/empresas')).s, 401);
+    // mesmo e-mail de novo atualiza, nao duplica
+    assert.strictEqual((await call('POST', '/api/public/empresa-amiga', { ...b, consentimento: true, consentimento_whatsapp: true })).s, 200);
+    const l2 = (await call('GET', '/api/admin/empresas', null, adm)).j.empresas; assert.strictEqual(l2.length, 1); assert(l2[0].cons_whatsapp_at);
+  });
+  await t('agente: sem autorizacao de WhatsApp nao ha rascunho; com a do formulario, o texto vem do modelo e tem SAIR', async () => {
+    const c = (await call('POST', '/api/admin/empresas', { nome: 'Oficina Sem Permissao', email: 'x@oficina.com.br' }, adm)); assert.strictEqual(c.s, 200); emp2 = c.j.id;
+    assert.strictEqual((await call('POST', `/api/admin/empresas/${emp2}/rascunho`, { canal: 'whatsapp' }, adm)).s, 409);
+    assert.strictEqual((await call('POST', `/api/admin/empresas/${emp2}/rascunho`, { canal: 'email' }, adm)).s, 409);
+    const r = await call('POST', `/api/admin/empresas/${emp1}/rascunho`, { canal: 'whatsapp' }, adm); assert.strictEqual(r.s, 200);
+    const d = (await call('GET', `/api/admin/empresas/${emp1}`, null, adm)).j; const m = d.msgs.find(x => x.id === r.j.id);
+    assert(/Instituto Bem Me Care/.test(m.texto) && /SAIR/.test(m.texto) && /Marcos/.test(m.texto)); assert.strictEqual(m.status, 'rascunho'); assert(!/Bem Me Quer|BMQR|afiliado/i.test(m.texto));
+    assert.strictEqual((await call('PATCH', `/api/admin/empresa-msgs/${r.j.id}`, { texto: 'x'.repeat(40) }, adm)).s, 409);
+  });
+  await t('agente: leitura do site e factual, afinidade explicada e bloqueio de enderecos internos (SSRF)', async () => {
+    const realFetch = global.fetch; const realLookup = AG._deps.lookup; AG._deps.lookup = async () => [{ address: '93.184.216.34' }];
+    try {
+      global.fetch = fakeSite(htmlSite);
+      const r = await call('POST', `/api/admin/empresas/${emp1}/enriquecer`, {}, adm); assert.strictEqual(r.s, 200); assert.strictEqual(r.j.modo, 'extrato'); assert(r.j.afinidade > 40);
+      const d = (await call('GET', `/api/admin/empresas/${emp1}`, null, adm)).j.empresa;
+      assert(/Padaria artesanal/.test(d.resumo.atividade)); assert(d.resumo.redes[0].includes('instagram.com/boamassa')); assert(d.afinidade_detalhe.some(i => /ação social|projeto social|voluntári/.test(i.motivo)));
+      assert.strictEqual(d.resumo_fonte, 'https://boamassa.com.br/');
+      // IA: so aceita observacao com evidencia que existe no texto lido
+      process.env.ANTHROPIC_API_KEY = 'sk-ant-teste-123456';
+      let n = 0; global.fetch = async (url, o) => { if (String(url).includes('anthropic')) { n++; const ev = n === 1 ? 'projeto social de doação de pães' : 'frase que nao existe no site'; return { ok: true, json: async () => ({ content: [{ type: 'text', text: JSON.stringify({ atividade: 'Padaria artesanal.', observacao: 'mantém um projeto social de doação de pães', evidencia: ev }) }] }) }; } return fakeSite(htmlSite)(); };
+      assert.strictEqual((await call('POST', `/api/admin/empresas/${emp1}/enriquecer`, {}, adm)).j.modo, 'ia');
+      assert(/projeto social/.test((await call('GET', `/api/admin/empresas/${emp1}`, null, adm)).j.empresa.resumo.observacao));
+      await call('POST', `/api/admin/empresas/${emp1}/enriquecer`, {}, adm);
+      assert.strictEqual((await call('GET', `/api/admin/empresas/${emp1}`, null, adm)).j.empresa.resumo.observacao, '');
+      // endereco interno
+      AG._deps.lookup = async () => [{ address: '10.0.0.5' }];
+      await call('PATCH', `/api/admin/empresas/${emp2}`, { site: 'interno.exemplo.com' }, adm);
+      const x = await call('POST', `/api/admin/empresas/${emp2}/enriquecer`, {}, adm); assert.strictEqual(x.s, 422); assert(/não permitido/.test(x.j.erro));
+      assert.strictEqual(AG.ipPrivado('169.254.169.254'), true); assert.strictEqual(AG.ipPrivado('192.168.1.1'), true); assert.strictEqual(AG.ipPrivado('93.184.216.34'), false); assert.strictEqual(AG.ipPrivado('::1'), true);
+    } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; delete process.env.ANTHROPIC_API_KEY; }
+  });
+  await t('agente: e-mail passa pela fila (rascunho, edicao, aprovacao, envio manual) e exige consentimento do canal', async () => {
+    const r = await call('POST', `/api/admin/empresas/${emp1}/rascunho`, { canal: 'email' }, adm); assert.strictEqual(r.s, 200);
+    assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${r.j.id}/marcar-enviada`, {}, adm)).s, 409);
+    assert.strictEqual((await call('PATCH', `/api/admin/empresa-msgs/${r.j.id}`, { texto: 'Olá, equipe! Texto revisado pela equipe do Instituto Bem Me Care. Responda SAIR para sair.' }, adm)).s, 200);
+    assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${r.j.id}/aprovar`, {}, adm)).j.enviada, false);
+    assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${r.j.id}/marcar-enviada`, {}, adm)).s, 200);
+    const d = (await call('GET', `/api/admin/empresas/${emp1}`, null, adm)).j; assert.strictEqual(d.msgs.find(x => x.id === r.j.id).status, 'enviada'); assert.strictEqual(d.empresa.status, 'contatada');
+    assert(d.historico.some(h => h.acao === 'empresa.aprovar'));
+  });
+  await t('agente: envio de WhatsApp so com credenciais, usa o modelo aprovado e confere consentimento e lista de saida na hora', async () => {
+    const realFetch = global.fetch;
+    try {
+      const r = await call('POST', `/api/admin/empresas/${emp1}/rascunho`, { canal: 'whatsapp' }, adm);
+      const sem = await call('POST', `/api/admin/empresa-msgs/${r.j.id}/aprovar`, {}, adm); assert.strictEqual(sem.s, 503);
+      process.env.WHATSAPP_TOKEN = 'EAAG-token-de-teste-1234567890'; process.env.WHATSAPP_PHONE_ID = '12345'; process.env.WHATSAPP_TEMPLATE = 'convite_empresa_amiga';
+      let env = null; global.fetch = async (url, o) => { env = { url, body: JSON.parse(o.body), auth: o.headers.authorization }; return { ok: true, json: async () => ({ messages: [{ id: 'wamid.ENVIO1' }] }) }; };
+      const ok1 = await call('POST', `/api/admin/empresa-msgs/${r.j.id}/aprovar`, {}, adm); assert.strictEqual(ok1.s, 200); assert.strictEqual(ok1.j.enviada, true);
+      assert.strictEqual(env.body.type, 'template'); assert.strictEqual(env.body.to, '5511988887766'); assert.strictEqual(env.body.template.name, 'convite_empresa_amiga');
+      assert.strictEqual(env.body.template.components[0].parameters.length, 3); assert.strictEqual(env.body.template.components[0].parameters[0].text, 'Marcos'); assert(env.auth.startsWith('Bearer '));
+      const d = (await call('GET', `/api/admin/empresas/${emp1}`, null, adm)).j; const m = d.msgs.find(x => x.id === r.j.id); assert.strictEqual(m.status, 'enviada');
+      // lista de saida bloqueia novo rascunho e envio
+      await call('POST', `/api/admin/empresas/${emp1}/suprimir`, { motivo: 'teste' }, adm);
+      assert.strictEqual((await call('POST', `/api/admin/empresas/${emp1}/rascunho`, { canal: 'whatsapp' }, adm)).s, 409);
+      assert.strictEqual((await call('POST', `/api/admin/empresas/${emp1}/rascunho`, { canal: 'email' }, adm)).s, 409);
+    } finally { global.fetch = realFetch; }
+  });
+  await t('agente: webhook confere assinatura; SAIR entra na lista de saida; perguntas sao respondidas e encaminhadas; mensagem repetida e ignorada', async () => {
+    const realFetch = global.fetch; const db = await getDb(); const sent = [];
+    process.env.WHATSAPP_APP_SECRET = 'segredo-app-meta'; process.env.WHATSAPP_VERIFY_TOKEN = 'verifica-123';
+    try {
+      assert.strictEqual(EMP.verificarDesafio({ 'hub.mode': 'subscribe', 'hub.verify_token': 'verifica-123', 'hub.challenge': '4242' }), '4242'); assert.strictEqual(EMP.verificarDesafio({ 'hub.mode': 'subscribe', 'hub.verify_token': 'errado', 'hub.challenge': '1' }), null);
+      const msg = (id, de, texto, nome) => ({ object: 'whatsapp_business_account', entry: [{ changes: [{ value: { contacts: nome ? [{ wa_id: de, profile: { name: nome } }] : [], messages: [{ from: de, id, type: 'text', text: { body: texto } }] } }] }] });
+      const raw = Buffer.from(JSON.stringify(msg('wamid.IN0', '5511977776666', 'oi', 'Teste')));
+      assert.strictEqual((await EMP.webhook(raw, 'sha256=00')).status, 401);
+      const assin = 'sha256=' + require('crypto').createHmac('sha256', 'segredo-app-meta').update(raw).digest('hex');
+      assert.strictEqual(WA.assinaturaOk(raw, assin, 'segredo-app-meta'), true); assert.strictEqual(WA.assinaturaOk(Buffer.from('{}'), assin, 'segredo-app-meta'), false);
+      global.fetch = async (url, o) => { const b = JSON.parse(o.body); sent.push(b); return { ok: true, json: async () => ({ messages: [{ id: 'wamid.OUT' + sent.length }] }) }; };
+      // empresa nova escreve primeiro: FAQ responde; "recorrente" e encaminhado; interesse recebe o link
+      const faq = async (h, ctx) => ({ texto: 'Posso ajudar com a doação pontual.', encaminhar: /recorrente/i.test(h[h.length - 1].content), interesse: /quero doar/i.test(h[h.length - 1].content), ia: true });
+      await EMP.processarEntrada(db, msg('wamid.IN1', '5511977776666', 'Vocês aceitam apoio recorrente?', 'Loja Alfa'), { faq });
+      let e = (await db.q(`SELECT * FROM @empresas WHERE telefone = '5511977776666'`))[0]; assert.strictEqual(e.origem, 'whatsapp_entrada'); assert.strictEqual(e.precisa_humano, 1); assert.strictEqual(e.cons_whatsapp_at, null);
+      assert.strictEqual(sent.length, 1); assert.strictEqual(sent[0].type, 'text'); assert.strictEqual(sent[0].to, '5511977776666');
+      await EMP.processarEntrada(db, msg('wamid.IN1', '5511977776666', 'Vocês aceitam apoio recorrente?'), { faq }); assert.strictEqual(sent.length, 1); // idempotente
+      await EMP.processarEntrada(db, msg('wamid.IN2', '5511977776666', 'Quero doar hoje'), { faq });
+      assert(/#\/doar/.test(sent[1].text.body)); assert.strictEqual((await db.q(`SELECT status FROM @empresas WHERE id = $1`, [e.id]))[0].status, 'interessada');
+      // SAIR
+      await EMP.processarEntrada(db, msg('wamid.IN3', '5511977776666', 'SAIR'), { faq });
+      assert(/não receberá mais/.test(sent[2].text.body)); assert.strictEqual(await (async () => !!(await db.q(`SELECT id FROM @supressao WHERE canal = 'whatsapp' AND chave = '5511977776666'`))[0])(), true);
+      // depois de SAIR, nao ha resposta automatica
+      await EMP.processarEntrada(db, msg('wamid.IN4', '5511977776666', 'Quero doar'), { faq }); assert.strictEqual(sent.length, 3);
+      // status de entrega
+      const st = { entry: [{ changes: [{ value: { statuses: [{ id: 'wamid.OUT1', status: 'read' }] } }] }] };
+      await EMP.processarEntrada(db, st); assert.strictEqual((await db.q(`SELECT status FROM @empresa_msgs WHERE wa_id = 'wamid.OUT1'`))[0].status, 'lida');
+      await EMP.processarEntrada(db, { entry: [{ changes: [{ value: { statuses: [{ id: 'wamid.OUT1', status: 'delivered' }] } }] }] }); assert.strictEqual((await db.q(`SELECT status FROM @empresa_msgs WHERE wa_id = 'wamid.OUT1'`))[0].status, 'lida');
+      // sem IA valida: resposta padrao e encaminha para a equipe
+      const f = await AG.responderFaq([{ role: 'user', content: 'Olá' }], { campanha: null, base: 'https://x' }); assert.strictEqual(f.ia, false); assert.strictEqual(f.encaminhar, true);
+      assert(AG.ehSair('Sair') && AG.ehSair('não tenho interesse') && !AG.ehSair('Quero sair em uma foto'));
+    } finally { global.fetch = realFetch; delete process.env.WHATSAPP_APP_SECRET; delete process.env.WHATSAPP_VERIFY_TOKEN; delete process.env.WHATSAPP_TOKEN; delete process.env.WHATSAPP_PHONE_ID; }
+  });
+  await t('agente: Amigo indica empresa e compartilha convite; a empresa autoriza pelo convite; consentimento da equipe exige evidencia; anonimizar apaga', async () => {
+    assert.strictEqual((await call('POST', '/api/amigo/empresas', { nome: 'Mercado Beta', contato_nome: 'Rita', cidade: 'Mogi das Cruzes' }, amigo)).s, 200);
+    const r = await call('POST', '/api/amigo/empresas', { nome: 'Mercado Gama', site: 'gama.com.br' }, amigo); assert.strictEqual(r.s, 200); conviteCod = r.j.codigo; assert(r.j.convite.endsWith('/#/empresa-amiga?c=' + conviteCod));
+    assert.strictEqual((await call('GET', '/api/amigo/empresas', null, amigo)).j.empresas.length, 2); assert.strictEqual((await call('GET', '/api/amigo/empresas', null, amigo2.ck)).j.empresas.length, 0);
+    assert.strictEqual((await call('POST', '/api/amigo/empresas', { nome: 'X' }, adm)).s, 403);
+    assert.strictEqual((await call('GET', `/api/public/empresa-amiga/${conviteCod}`)).j.empresa.nome, 'Mercado Gama'); assert.strictEqual((await call('GET', '/api/public/empresa-amiga/ZZZZZZZZ')).s, 404);
+    const id = (await call('GET', '/api/admin/empresas?q=gama', null, adm)).j.empresas[0].id;
+    assert.strictEqual((await call('POST', `/api/admin/empresas/${id}/rascunho`, { canal: 'email' }, adm)).s, 409); // indicada nao autorizou
+    assert.strictEqual((await call('POST', '/api/public/empresa-amiga', { codigo: conviteCod, nome: 'Mercado Gama', contato_nome: 'Paulo Dias', email: 'paulo@gama.com.br', consentimento: true })).s, 200);
+    const d = (await call('GET', `/api/admin/empresas/${id}`, null, adm)).j; assert.strictEqual(d.empresa.origem, 'indicacao'); assert(d.empresa.cons_email_at); assert.strictEqual(d.empresa.cons_whatsapp_at, null); assert.strictEqual(d.pode.email.ok, true); assert.strictEqual(d.pode.whatsapp.ok, false);
+    assert.strictEqual((await call('POST', `/api/admin/empresas/${id}/consentimento`, { canal: 'whatsapp', telefone: '11955554444', evidencia: 'ok' }, adm)).s, 400);
+    assert.strictEqual((await call('POST', `/api/admin/empresas/${id}/consentimento`, { canal: 'whatsapp', telefone: '11955554444', evidencia: 'Autorizou por escrito no evento Rede Solidária, 10/12' }, adm)).s, 200);
+    assert.strictEqual((await call('GET', `/api/admin/empresas/${id}`, null, adm)).j.pode.whatsapp.ok, true);
+    assert.strictEqual((await call('POST', `/api/admin/empresas/${id}/anonimizar`, {}, adm)).s, 200);
+    const a = (await call('GET', `/api/admin/empresas/${id}`, null, adm)).j; assert.strictEqual(a.empresa.nome, 'Empresa removida'); assert.strictEqual(a.empresa.email, null); assert.strictEqual(a.msgs.length, 0);
+    const ag2 = (await call('GET', '/api/admin/agente', null, adm)).j; assert.strictEqual(ag2.whatsapp.configurado, false); assert(ag2.template_modelo.includes('{{1}}') && ag2.template_modelo.includes('{{3}}'));
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();

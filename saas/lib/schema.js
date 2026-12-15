@@ -1,4 +1,4 @@
-const SCHEMA_V = '7';
+const SCHEMA_V = '8';
 const DDL = [
 `CREATE TABLE IF NOT EXISTS @config (chave TEXT PRIMARY KEY, valor TEXT)`,
 `CREATE TABLE IF NOT EXISTS @users (
@@ -48,6 +48,21 @@ const DDL = [
   id TEXT PRIMARY KEY, doacao_id TEXT NOT NULL, provider TEXT NOT NULL, ext_id TEXT NOT NULL UNIQUE, status TEXT, qr_code TEXT, qr_base64 TEXT,
   ticket_url TEXT, created_at TEXT NOT NULL, updated_at TEXT)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_pg_doa ON @pagamentos (doacao_id)`,
+`CREATE TABLE IF NOT EXISTS @empresas (
+  id TEXT PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, nome TEXT NOT NULL, site TEXT, cidade TEXT, categoria TEXT,
+  contato_nome TEXT, contato_cargo TEXT, email TEXT, telefone TEXT, origem TEXT NOT NULL, amigo_id TEXT, place_id TEXT, nota TEXT,
+  status TEXT NOT NULL, afinidade INTEGER, afinidade_detalhe TEXT, resumo TEXT, resumo_fonte TEXT, resumo_em TEXT, resumo_modo TEXT,
+  cons_email_at TEXT, cons_email_texto TEXT, cons_whatsapp_at TEXT, cons_whatsapp_texto TEXT, cons_whatsapp_numero TEXT,
+  precisa_humano INTEGER NOT NULL DEFAULT 0, anonimizada INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+`CREATE INDEX IF NOT EXISTS idx_ibmc_emp_status ON @empresas (status)`,
+`CREATE INDEX IF NOT EXISTS idx_ibmc_emp_amigo ON @empresas (amigo_id)`,
+`CREATE TABLE IF NOT EXISTS @empresa_msgs (
+  id TEXT PRIMARY KEY, empresa_id TEXT NOT NULL, canal TEXT NOT NULL, direcao TEXT NOT NULL, texto TEXT NOT NULL, assunto TEXT,
+  status TEXT NOT NULL, autor TEXT, aprovado_por TEXT, wa_id TEXT, erro TEXT, created_at TEXT NOT NULL, enviada_em TEXT)`,
+`CREATE INDEX IF NOT EXISTS idx_ibmc_emsg_emp ON @empresa_msgs (empresa_id, created_at)`,
+`CREATE INDEX IF NOT EXISTS idx_ibmc_emsg_wa ON @empresa_msgs (wa_id)`,
+`CREATE TABLE IF NOT EXISTS @supressao (
+  id TEXT PRIMARY KEY, canal TEXT NOT NULL, chave TEXT NOT NULL, motivo TEXT, created_at TEXT NOT NULL, UNIQUE (canal, chave))`,
 `CREATE TABLE IF NOT EXISTS @rate (id TEXT PRIMARY KEY, chave TEXT NOT NULL, ts TEXT NOT NULL)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_rate ON @rate (chave, ts)`
 ];
