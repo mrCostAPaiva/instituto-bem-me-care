@@ -556,5 +556,49 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const a = (await call('GET', `/api/admin/empresas/${empC}`, null, adm)).j.empresa; assert.strictEqual(a.nome, 'Empresa removida'); assert.strictEqual(a.email, null);
     const sup = await db.q(`SELECT id FROM @supressao WHERE canal = 'email' AND chave = $1`, ['velha@antiga.com.br']); assert.strictEqual(sup.length, 1);
   });
+
+  /* ---------- Apoio recorrente (assinatura Mercado Pago) ---------- */
+  await t('assinatura: validacoes, criacao sem dados de cartao, cobranca aprovada vira doacao com recibo, idempotente e valor conferido', async () => {
+    const realFetch = global.fetch; process.env.MERCADOPAGO_ACCESS_TOKEN = 'APP_USR-teste'; const chamadas = []; let pre = null, ap = null;
+    global.fetch = async (url, o) => {
+      const u = String(url), m = (o && o.method) || 'GET'; chamadas.push({ url: u, m, body: o && o.body ? JSON.parse(o.body) : null });
+      if (u.endsWith('/preapproval') && m === 'POST') { const pid = chamadas.filter(x => x.m === 'POST').length === 1 ? 'PRE123' : 'PRE' + chamadas.length; return { ok: true, json: async () => ({ id: pid, init_point: 'https://www.mercadopago.com.br/subscriptions/checkout?preapproval_id=' + pid, status: 'pending' }) }; }
+      if (u.includes('/preapproval/PRE123') && m === 'GET') return { ok: true, json: async () => pre };
+      if (u.includes('/preapproval/PRE123') && m === 'PUT') return { ok: true, json: async () => ({ id: 'PRE123', status: 'cancelled' }) };
+      if (u.includes('/authorized_payments/')) return { ok: true, json: async () => ap };
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+    try {
+      const base = { nome: 'Carla Menezes', documento: '529.982.247-25', email: 'carla@exemplo.com', whatsapp: '11988887777', valor: 30, meses: 1, consentimento: true };
+      assert.strictEqual((await call('POST', '/api/public/assinatura', { ...base, meses: 2 })).s, 400);
+      assert.strictEqual((await call('POST', '/api/public/assinatura', { ...base, documento: '123' })).s, 400);
+      assert.strictEqual((await call('POST', '/api/public/assinatura', { ...base, valor: 1 })).s, 400);
+      assert.strictEqual((await call('POST', '/api/public/assinatura', { ...base, consentimento: false })).s, 400);
+      const r = await call('POST', '/api/public/assinatura', base); assert.strictEqual(r.s, 200); assert(/^ASS-/.test(r.j.codigo)); assert(r.j.url.includes('PRE123'));
+      const c = chamadas.find(x => x.m === 'POST').body; assert.strictEqual(c.status, 'pending'); assert.strictEqual(c.auto_recurring.frequency, 1); assert.strictEqual(c.auto_recurring.frequency_type, 'months'); assert.strictEqual(c.auto_recurring.transaction_amount, 30); assert.strictEqual(c.external_reference, r.j.codigo); assert(!JSON.stringify(c).includes('card_token'));
+      const wh = (body) => call('POST', '/api/webhook/mercadopago', body, null, { headers: {} });
+      pre = { id: 'PRE123', status: 'authorized', external_reference: r.j.codigo };
+      assert.strictEqual((await wh({ type: 'subscription_preapproval', data: { id: 'PRE123' } })).j.assinatura, 'ativa');
+      ap = { id: 777, preapproval_id: 'PRE123', status: 'processed', transaction_amount: 30, payment: { id: 5551, status: 'approved' } };
+      const w1 = await wh({ type: 'subscription_authorized_payment', data: { id: '777' } }); assert.strictEqual(w1.s, 200); assert.strictEqual(w1.j.status, 'approved'); assert(/^BMC-/.test(w1.j.doacao));
+      assert.strictEqual((await wh({ type: 'subscription_authorized_payment', data: { id: '777' } })).j.ignorado, 'cobranca_ja_registrada');
+      const d = (await call('GET', `/api/admin/doacoes?q=${w1.j.doacao}`, null, adm)).j.doacoes[0]; assert.strictEqual(d.status, 'confirmada'); assert.strictEqual(d.forma, 'recorrente'); assert.strictEqual(d.valor_cent, 3000);
+      const rec = await call('POST', '/api/public/recibo', { codigo: w1.j.doacao, email: 'carla@exemplo.com' }); assert.strictEqual(rec.s, 200); assert.strictEqual(rec.j.recibo.forma, 'recorrente');
+      // nao confirmada / valor divergente / assinatura desconhecida
+      ap = { id: 778, preapproval_id: 'PRE123', status: 'recycling', transaction_amount: 30, payment: { id: 5552, status: 'rejected' } }; assert.strictEqual((await wh({ type: 'subscription_authorized_payment', data: { id: '778' } })).j.status, 'recycling');
+      ap = { id: 779, preapproval_id: 'PRE123', status: 'processed', transaction_amount: 99, payment: { id: 5553, status: 'approved' } }; assert.strictEqual((await wh({ type: 'subscription_authorized_payment', data: { id: '779' } })).j.ignorado, 'valor_divergente');
+      ap = { id: 780, preapproval_id: 'OUTRA', status: 'processed', transaction_amount: 30, payment: { id: 5554, status: 'approved' } }; assert.strictEqual((await wh({ type: 'subscription_authorized_payment', data: { id: '780' } })).j.ignorado, 'sem_assinatura');
+      // segunda cobranca (proximo ciclo) gera nova doacao
+      ap = { id: 781, preapproval_id: 'PRE123', status: 'processed', transaction_amount: 30, payment: { id: 5560, status: 'approved' } }; assert.notStrictEqual((await wh({ type: 'subscription_authorized_payment', data: { id: '781' } })).j.doacao, w1.j.doacao);
+      const l = (await call('GET', '/api/admin/assinaturas', null, adm)).j.assinaturas.find(x => x.codigo === r.j.codigo); assert.strictEqual(l.cobrancas, 2); assert.strictEqual(l.total_cent, 6000); assert.strictEqual(l.status, 'ativa');
+      assert.strictEqual((await call('POST', `/api/admin/assinaturas/${l.id}/cancelar`, {}, amigo)).s, 403);
+      assert.strictEqual((await call('POST', `/api/admin/assinaturas/${l.id}/cancelar`, {}, adm)).s, 200); assert(chamadas.some(x => x.m === 'PUT' && x.body.status === 'cancelled'));
+      assert.strictEqual((await call('POST', `/api/admin/assinaturas/${l.id}/cancelar`, {}, adm)).s, 409);
+      // trimestral e anual
+      for (const [m, f] of [[3, 3], [12, 12]]) { const x = await call('POST', '/api/public/assinatura', { ...base, meses: m, email: `x${m}@exemplo.com` }); assert.strictEqual(x.s, 200); assert.strictEqual(chamadas.filter(y => y.m === 'POST').pop().body.auto_recurring.frequency, f); }
+      // sem Mercado Pago configurado
+      delete process.env.MERCADOPAGO_ACCESS_TOKEN; assert.strictEqual((await call('POST', '/api/public/assinatura', base)).s, 400);
+    } finally { global.fetch = realFetch; delete process.env.MERCADOPAGO_ACCESS_TOKEN; }
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();

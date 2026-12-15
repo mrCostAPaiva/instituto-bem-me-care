@@ -1,4 +1,4 @@
-const SCHEMA_V = '9';
+const SCHEMA_V = '10';
 const DDL = [
 `CREATE TABLE IF NOT EXISTS @config (chave TEXT PRIMARY KEY, valor TEXT)`,
 `CREATE TABLE IF NOT EXISTS @users (
@@ -48,6 +48,10 @@ const DDL = [
   id TEXT PRIMARY KEY, doacao_id TEXT NOT NULL, provider TEXT NOT NULL, ext_id TEXT NOT NULL UNIQUE, status TEXT, qr_code TEXT, qr_base64 TEXT,
   ticket_url TEXT, created_at TEXT NOT NULL, updated_at TEXT)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_pg_doa ON @pagamentos (doacao_id)`,
+`CREATE TABLE IF NOT EXISTS @assinaturas (
+  id TEXT PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, mp_id TEXT UNIQUE, meses INTEGER NOT NULL, valor_cent INTEGER NOT NULL, status TEXT NOT NULL,
+  nome TEXT, email TEXT, whatsapp TEXT, documento TEXT, amigo_id TEXT, empresa_id TEXT, campanha_id TEXT, init_url TEXT, consent_at TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT, cancelada_em TEXT)`,
 `CREATE TABLE IF NOT EXISTS @empresas (
   id TEXT PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, nome TEXT NOT NULL, site TEXT, cidade TEXT, categoria TEXT,
   contato_nome TEXT, contato_cargo TEXT, email TEXT, telefone TEXT, origem TEXT NOT NULL, amigo_id TEXT, place_id TEXT, nota TEXT,
@@ -78,7 +82,7 @@ async function migrate(db) {
     try { await db.exec(`ALTER TABLE @doacoes ADD COLUMN documento TEXT`); } catch (e) { /* ja existe */ }
     // colunas acrescentadas depois da v8 (agente de empresas); ignora quando ja existem
     for (const alt of [`ALTER TABLE @empresas ADD COLUMN campanha TEXT`, `ALTER TABLE @empresas ADD COLUMN site_host TEXT`, `ALTER TABLE @empresas ADD COLUMN cnpj TEXT`,
-      `ALTER TABLE @empresas ADD COLUMN permissao_via TEXT`, `ALTER TABLE @empresas ADD COLUMN permissao_em TEXT`, `ALTER TABLE @doacoes ADD COLUMN empresa_id TEXT`]) { try { await db.exec(alt); } catch (e) { /* ja existe */ } }
+      `ALTER TABLE @empresas ADD COLUMN permissao_via TEXT`, `ALTER TABLE @empresas ADD COLUMN permissao_em TEXT`, `ALTER TABLE @doacoes ADD COLUMN empresa_id TEXT`, `ALTER TABLE @doacoes ADD COLUMN assinatura_id TEXT`]) { try { await db.exec(alt); } catch (e) { /* ja existe */ } }
     await db.q(`DELETE FROM @config WHERE chave = $1`, ['schema_v']);
     await db.q(`INSERT INTO @config (chave, valor) VALUES ($1, $2)`, ['schema_v', SCHEMA_V]);
   })().catch(e => { ready = null; throw e; });

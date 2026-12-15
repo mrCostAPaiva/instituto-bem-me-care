@@ -205,7 +205,7 @@ route('GET', '/api/public/config', null, async ({ db }) => {
   const cfg = await getConfig(db), c = await campanhaVigente(db);
   const adm = num((await db.q(`SELECT COUNT(*) AS c FROM @users WHERE role = 'admin'`))[0].c);
   return {
-    instituto: 'Instituto Bem Me Care', setup_necessario: adm === 0, pix_configurado: !!cfg.pix_chave, mp: mp.configurado(), cartao: mp.configurado(),
+    instituto: 'Instituto Bem Me Care', setup_necessario: adm === 0, pix_configurado: !!cfg.pix_chave, mp: mp.configurado(), cartao: mp.configurado(), assinatura: mp.configurado(),
     minimo_cent: num(cfg.valor_minimo_cent), whatsapp_instituto: cfg.whatsapp_instituto,
     campanha: c ? { nome: c.nome, status: c.status, valor_por_numero_cent: c.valor_por_numero_cent, data_sorteio: c.data_sorteio, extracao: c.extracao,
       autorizacao: c.status === 'autorizada' ? { numero: c.numero_autorizacao, orgao: c.orgao, data: c.data_autorizacao } : null, regra: c.regra, emissao_liberada: podeEmitir(c).ok } : null
@@ -495,13 +495,101 @@ async function aplicarPagamentoMP(db, pay) {
   if ((pay.status === 'refunded' || pay.status === 'charged_back') && d.status === 'confirmada') await audit(db, null, 'mp.reembolso_detectado', d.id, { status: pay.status });
   return { status: pay.status };
 }
+/* ---------- apoio recorrente (assinatura Mercado Pago) ---------- */
+const ST_ASS = { authorized: 'ativa', paused: 'pausada', cancelled: 'cancelada', pending: 'aguardando' };
+route('POST', '/api/public/assinatura', null, async ({ db, body, ip }) => {
+  if (await limited(db, 'ass:' + ip, 8, 3600)) throw new HttpError(429, 'Muitas tentativas. Tente mais tarde.');
+  if (!mp.configurado()) throw bad('O apoio mensal não está disponível agora. Use a doação única.');
+  const cfg = await getConfig(db);
+  const nome = str(body.nome, 120), email = str(body.email, 160).toLowerCase(), wpp = digits(body.whatsapp).slice(0, 13), valor = Math.round(Number(body.valor) * 100), meses = Number(body.meses);
+  if (![1, 3, 12].includes(meses)) throw bad('Escolha a periodicidade: mensal, trimestral ou anual.');
+  if (nome.length < 2) throw bad('Informe seu nome.');
+  const documento = docs.parse(body.documento);
+  if (!documento) throw bad('Informe um CPF ou CNPJ válido. Ele é obrigatório para o recibo.');
+  if (!emailOk(email)) throw bad('Informe um e-mail válido.');
+  if (wpp.length < 10 || wpp.length > 13) throw bad('Informe seu WhatsApp com DDD. Ele é usado para enviar o recibo e comunicados oficiais.');
+  if (!Number.isFinite(valor) || valor < num(cfg.valor_minimo_cent)) throw bad(`O valor mínimo é R$ ${(num(cfg.valor_minimo_cent) / 100).toFixed(2).replace('.', ',')}.`);
+  if (valor > 5000000) throw bad('Para valores acima de R$ 50.000, fale com o Instituto.');
+  if (body.consentimento !== true) throw bad('É necessário autorizar o uso dos dados.');
+  let amigo = null;
+  if (body.amigo) { const u = (await db.q(`SELECT id, status FROM @users WHERE codigo = $1 AND role = 'amigo'`, [str(body.amigo, 12).toUpperCase()]))[0]; if (u && u.status === 'ativo') amigo = u.id; }
+  let empresa = null;
+  if (body.empresa) { const e = (await db.q(`SELECT id FROM @empresas WHERE codigo = $1 AND anonimizada = 0`, [str(body.empresa, 12).toUpperCase()]))[0]; if (e) empresa = e.id; }
+  const camp = await campanhaVigente(db); let id = uid(), codigo = '';
+  for (let i = 0; i < 5; i++) {
+    codigo = 'ASS-' + rcode(6);
+    try { await db.q(`INSERT INTO @assinaturas (id, codigo, meses, valor_cent, status, nome, email, whatsapp, documento, amigo_id, empresa_id, campanha_id, consent_at, created_at, updated_at) VALUES ($1,$2,$3,$4,'aguardando',$5,$6,$7,$8,$9,$10,$11,$12,$12,$12)`,
+      [id, codigo, meses, valor, nome, email, wpp, documento.numero, amigo, empresa, camp ? camp.id : null, nowIso()]); break; }
+    catch (e) { if (!isUnique(e) || i === 4) throw e; }
+  }
+  try {
+    const g = await mp.criarAssinatura({ codigo, valor_cent: valor, meses, email });
+    await db.q(`UPDATE @assinaturas SET mp_id = $1, init_url = $2, updated_at = $3 WHERE id = $4`, [g.id, g.url, nowIso(), id]);
+    return { codigo, meses, valor_cent: valor, url: g.url };
+  } catch (e) {
+    console.error('mp.erro_assinatura', e.code, e.status || '', String(e.detalhe || e.message || '').slice(0, 300));
+    await audit(db, null, 'mp.erro_assinatura', id, { code: e.code, status: e.status || null, detalhe: String(e.detalhe || '').slice(0, 200) });
+    await db.q(`UPDATE @assinaturas SET status = 'falhou', updated_at = $1 WHERE id = $2`, [nowIso(), id]);
+    throw new HttpError(502, 'Não foi possível iniciar o apoio recorrente agora. Tente a doação única ou volte em instantes.');
+  }
+});
+async function aplicarAssinaturaMP(db, pre) {
+  let a = (await db.q(`SELECT * FROM @assinaturas WHERE mp_id = $1`, [String(pre.id)]))[0];
+  if (!a && pre.external_reference) a = (await db.q(`SELECT * FROM @assinaturas WHERE codigo = $1`, [str(pre.external_reference, 20).toUpperCase()]))[0];
+  if (!a) return { ignorado: 'sem_assinatura' };
+  const st = ST_ASS[pre.status]; if (!st) return { ignorado: 'status_desconhecido' };
+  await db.q(`UPDATE @assinaturas SET status = $1, mp_id = COALESCE(mp_id, $2), updated_at = $3 WHERE id = $4`, [st, String(pre.id), nowIso(), a.id]);
+  if (st === 'cancelada') await db.q(`UPDATE @assinaturas SET cancelada_em = $1 WHERE id = $2 AND cancelada_em IS NULL`, [nowIso(), a.id]);
+  await audit(db, null, 'assinatura.status', a.id, { status: st });
+  return { assinatura: st };
+}
+async function aplicarCobrancaMP(db, ap) {
+  const a = ap.preapproval_id ? (await db.q(`SELECT * FROM @assinaturas WHERE mp_id = $1`, [String(ap.preapproval_id)]))[0] : null;
+  if (!a) return { ignorado: 'sem_assinatura' };
+  const pay = ap.payment || {};
+  if (!(ap.status === 'processed' && pay.status === 'approved' && pay.id)) return { status: str(ap.status, 30) };
+  const ext = 'sub:' + pay.id;
+  if ((await db.q(`SELECT id FROM @pagamentos WHERE ext_id = $1`, [ext]))[0]) return { ignorado: 'cobranca_ja_registrada' };
+  if (Math.round(Number(ap.transaction_amount) * 100) !== num(a.valor_cent)) { await audit(db, null, 'mp.valor_divergente', a.id, { pago: ap.transaction_amount, esperado_cent: a.valor_cent }); return { ignorado: 'valor_divergente' }; }
+  const camp = await campanhaVigente(db), devidos = camp ? Math.floor(num(a.valor_cent) / camp.valor_por_numero_cent) : 0;
+  const id = uid(); let codigo = '';
+  for (let i = 0; i < 5; i++) {
+    codigo = 'BMC-' + rcode(6);
+    try { await db.q(`INSERT INTO @doacoes (id,codigo,campanha_id,amigo_id,nome,email,whatsapp,valor_cent,forma,status,consent_at,numeros_devidos,created_at,documento,empresa_id,assinatura_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'recorrente','aguardando',$9,$10,$9,$11,$12,$13)`,
+      [id, codigo, camp ? camp.id : null, a.amigo_id, a.nome, a.email, a.whatsapp, a.valor_cent, a.consent_at || nowIso(), devidos, a.documento, a.empresa_id, a.id]); break; }
+    catch (e) { if (!isUnique(e) || i === 4) throw e; }
+  }
+  try { await db.q(`INSERT INTO @pagamentos (id, doacao_id, provider, ext_id, status, created_at, updated_at) VALUES ($1,$2,'mp_assinatura',$3,'approved',$4,$4)`, [uid(), id, ext, nowIso()]); }
+  catch (e) { await db.q(`DELETE FROM @doacoes WHERE id = $1`, [id]); if (isUnique(e)) return { ignorado: 'cobranca_ja_registrada' }; throw e; }
+  await db.q(`UPDATE @assinaturas SET status = 'ativa', updated_at = $1 WHERE id = $2 AND status IN ('aguardando','ativa')`, [nowIso(), a.id]);
+  await confirmarDoacao(db, id, 'mercadopago:assinatura:' + pay.id, null);
+  return { status: 'approved', doacao: codigo };
+}
+route('GET', '/api/admin/assinaturas', 'admin', async ({ db }) => {
+  const rows = await db.q(`SELECT a.id, a.codigo, a.meses, a.valor_cent, a.status, a.nome, a.email, a.created_at, a.cancelada_em, (SELECT COUNT(*) FROM @doacoes d WHERE d.assinatura_id = a.id AND d.status = 'confirmada') AS cobrancas, (SELECT COALESCE(SUM(valor_cent),0) FROM @doacoes d WHERE d.assinatura_id = a.id AND d.status = 'confirmada') AS total_cent FROM @assinaturas a ORDER BY a.created_at DESC LIMIT 300`);
+  return { assinaturas: rows.map(r => ({ ...r, cobrancas: num(r.cobrancas), total_cent: num(r.total_cent) })) };
+});
+route('POST', '/api/admin/assinaturas/:id/cancelar', 'admin', async ({ db, user, params }) => {
+  const a = (await db.q(`SELECT * FROM @assinaturas WHERE id = $1`, [params.id]))[0];
+  if (!a) throw new HttpError(404, 'Assinatura não encontrada.');
+  if (a.status === 'cancelada') throw new HttpError(409, 'Esta assinatura já está cancelada.');
+  if (a.mp_id) { try { await mp.cancelarAssinatura(a.mp_id); } catch (e) { throw new HttpError(502, 'Não foi possível cancelar no Mercado Pago agora. Nada foi alterado.'); } }
+  await db.q(`UPDATE @assinaturas SET status = 'cancelada', cancelada_em = $1, updated_at = $1 WHERE id = $2`, [nowIso(), a.id]);
+  await audit(db, user, 'assinatura.cancelar', a.id, {});
+  return { ok: true };
+});
 route('POST', '/api/webhook/mercadopago', null, async ({ db, body, query, headers }) => {
   if (!mp.configurado()) throw new HttpError(503, 'Mercado Pago não configurado.');
   const b = body || {}, tipo = str(b.type || query.type || query.topic, 40), dataId = str((b.data && b.data.id) || query['data.id'] || query.id, 40);
-  if (tipo && tipo !== 'payment') return { ok: true, ignorado: tipo };
+  const SUB = ['subscription_preapproval', 'subscription_authorized_payment'];
+  if (tipo && tipo !== 'payment' && !SUB.includes(tipo)) return { ok: true, ignorado: tipo };
   if (!dataId) return { ok: true, ignorado: 'sem_id' };
   const secret = String(process.env.MP_WEBHOOK_SECRET || '').trim();
   if (secret && !mp.assinaturaOk(headers, query['data.id'] || dataId, secret)) throw new HttpError(401, 'Assinatura inválida.');
+  if (SUB.includes(tipo)) {
+    let r; try { r = tipo === 'subscription_preapproval' ? await mp.buscarAssinatura(dataId) : await mp.buscarCobranca(dataId); } catch (e) { if (e.status === 404) return { ok: true, ignorado: 'nao_encontrado' }; throw new HttpError(502, 'Não foi possível consultar o Mercado Pago.'); }
+    return { ok: true, ...(tipo === 'subscription_preapproval' ? await aplicarAssinaturaMP(db, r) : await aplicarCobrancaMP(db, r)) };
+  }
   let pay;
   try { pay = await mp.buscar(dataId); } catch (e) { if (e.status === 404) return { ok: true, ignorado: 'nao_encontrado' }; throw new HttpError(502, 'Não foi possível consultar o Mercado Pago.'); }
   return { ok: true, ...(await aplicarPagamentoMP(db, pay)) };

@@ -61,4 +61,17 @@ function assinaturaOk(headers, dataId, secret) {
   const a = Buffer.from(esperado), b = Buffer.from(v1.trim());
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
-module.exports = { configurado, criarPix, criarPreferencia, buscarPorReferencia, buscar, assinaturaOk, baseUrl };
+/* Assinatura (preapproval) sem plano: o apoiador autoriza a cobranca recorrente na pagina segura do Mercado Pago; nenhum dado de cartao passa por aqui. */
+async function criarAssinatura({ codigo, valor_cent, meses, email }) {
+  const p = await chamar('POST', '/preapproval', {
+    reason: 'Apoio recorrente · Instituto Bem Me Care', external_reference: codigo, payer_email: email, status: 'pending',
+    auto_recurring: { frequency: meses, frequency_type: 'months', transaction_amount: Math.round(valor_cent) / 100, currency_id: 'BRL' },
+    back_url: baseUrl() + '/?assinatura=' + encodeURIComponent(codigo), notification_url: baseUrl() + '/api/webhook/mercadopago'
+  });
+  if (!p.id || !p.init_point) { const e = new Error('Resposta do Mercado Pago sem link da assinatura'); e.code = 'MP_BAD'; throw e; }
+  return { id: String(p.id), url: p.init_point, status: p.status || 'pending' };
+}
+const buscarAssinatura = id => chamar('GET', '/preapproval/' + encodeURIComponent(String(id)));
+const buscarCobranca = id => chamar('GET', '/authorized_payments/' + encodeURIComponent(String(id)));
+const cancelarAssinatura = id => chamar('PUT', '/preapproval/' + encodeURIComponent(String(id)), { status: 'cancelled' });
+module.exports = { criarAssinatura, buscarAssinatura, buscarCobranca, cancelarAssinatura, configurado, criarPix, criarPreferencia, buscarPorReferencia, buscar, assinaturaOk, baseUrl };
