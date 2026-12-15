@@ -921,6 +921,33 @@ route('GET', '/api/cron/rotina', null, async ({ db, headers }) => {
   return await rotina.executar(db, 'agendada');
 });
 route('POST', '/api/admin/rotina/executar', 'admin', async ({ db, user }) => { const r = await rotina.executar(db, 'manual'); await audit(db, user, 'rotina.manual', null, {}); return r; });
+/* ---------- equipe administradora: so administradores; a senha provisoria aparece uma unica vez, na tela de quem convida ---------- */
+route('GET', '/api/admin/equipe', 'admin', async ({ db }) => ({ equipe: await db.q(`SELECT id, nome, email, status, must_change, created_at FROM @users WHERE role = 'admin' ORDER BY created_at`) }));
+route('POST', '/api/admin/equipe', 'admin', async ({ db, user, body, ip }) => {
+  if (await limited(db, 'eqp:' + user.id, 10, 3600)) throw new HttpError(429, 'Muitas tentativas. Tente mais tarde.');
+  const email = str(body.email, 160).toLowerCase(), nome = str(body.nome, 120);
+  if (!emailOk(email)) throw bad('Informe um e-mail válido.');
+  const ex = (await db.q(`SELECT * FROM @users WHERE email = $1`, [email]))[0];
+  if (ex) {
+    if (ex.role === 'admin') throw new HttpError(409, ex.status === 'suspenso' ? 'Este administrador está suspenso. Reative-o na lista.' : 'Este e-mail já é administrador.');
+    // quem ja tem conta passa a administrador com a mesma senha; o painel de Amigo deixa de ser usado por essa conta
+    await db.q(`UPDATE @users SET role = 'admin', status = 'ativo', approved_at = COALESCE(approved_at, $1) WHERE id = $2`, [nowIso(), ex.id]);
+    await audit(db, user, 'equipe.promover', ex.id, { email, de: ex.role });
+    return { ok: true, id: ex.id, existente: true };
+  }
+  if (nome.length < 3) throw bad('Informe o nome completo.');
+  const ALF = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', rb = crypto.randomBytes(14); let provisoria = ''; for (let i = 0; i < 14; i++) provisoria += ALF[rb[i] % ALF.length];
+  const id = uid(); await db.q(`INSERT INTO @users (id,email,nome,senha_hash,role,status,must_change,created_at,approved_at) VALUES ($1,$2,$3,$4,'admin','ativo',1,$5,$5)`, [id, email, nome, hashPw(provisoria), nowIso()]);
+  await audit(db, user, 'equipe.criar', id, { email });
+  return { ok: true, id, senha_provisoria: provisoria };
+});
+route('POST', '/api/admin/equipe/:id/status', 'admin', async ({ db, user, params, body }) => {
+  const u = (await db.q(`SELECT * FROM @users WHERE id = $1 AND role = 'admin'`, [params.id]))[0]; if (!u) throw new HttpError(404, 'Administrador não encontrado.');
+  const novo = body.suspenso ? 'suspenso' : 'ativo';
+  if (novo === 'suspenso' && u.id === user.id) throw bad('Você não pode suspender o próprio acesso.');
+  await db.q(`UPDATE @users SET status = $1 WHERE id = $2`, [novo, u.id]); await audit(db, user, 'equipe.' + (novo === 'suspenso' ? 'suspender' : 'reativar'), u.id, { email: u.email });
+  return { ok: true };
+});
 route('GET', '/api/admin/rotina', 'admin', async ({ db }) => ({ ultima: await rotina.ultima(db), pendencias: await rotina.pendencias(db), agendador: String(process.env.CRON_SECRET || '').trim().length >= 16 }));
 require('./places').register({ route, HttpError, bad, str, audit, limited, adminOnly });
 

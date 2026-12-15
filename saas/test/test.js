@@ -767,5 +767,23 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       await call('PUT', '/api/admin/social/config', { ativo: false }, adm); assert.strictEqual((await SOC.rotina(db)).ativa, false); await call('PUT', '/api/admin/social/config', { ativo: true }, adm);
     } finally { global.fetch = realFetch; delete process.env.SOCIAL_TOKEN; delete process.env.IG_USER_ID; }
   });
+  await t('equipe: so administrador adiciona administrador; senha provisoria unica e troca obrigatoria; suspensao bloqueia o acesso', async () => {
+    const em = 'nova.pessoa' + String.fromCharCode(64) + 'exemplo.com.br';
+    assert.strictEqual((await call('POST', '/api/admin/equipe', { nome: 'Nova Pessoa', email: em }, amigo)).s, 403);
+    assert.strictEqual((await call('POST', '/api/admin/equipe', { nome: 'Nova Pessoa', email: em })).s, 401);
+    assert.strictEqual((await call('POST', '/api/admin/equipe', { nome: 'Nova Pessoa', email: 'invalido' }, adm)).s, 400);
+    const r = await call('POST', '/api/admin/equipe', { nome: 'Nova Pessoa', email: em.toUpperCase() }, adm); assert.strictEqual(r.s, 200); assert(r.j.senha_provisoria && r.j.senha_provisoria.length === 14);
+    assert.strictEqual((await call('POST', '/api/admin/equipe', { nome: 'Nova Pessoa', email: em }, adm)).s, 409);
+    const lg = await call('POST', '/api/auth/login', { email: em, senha: r.j.senha_provisoria }); assert.strictEqual(lg.s, 200); assert.strictEqual(lg.j.user.role, 'admin'); assert.strictEqual(lg.j.user.must_change, true);
+    assert.strictEqual((await call('GET', '/api/admin/equipe', null, lg.ck)).s, 403, 'antes de trocar a senha nao acessa o painel');
+    assert.strictEqual((await call('POST', '/api/auth/senha', { atual: r.j.senha_provisoria, nova: 'uma-senha-nova-forte-1' }, lg.ck)).s, 200);
+    const lista = (await call('GET', '/api/admin/equipe', null, lg.ck)); assert.strictEqual(lista.s, 200); assert(lista.j.equipe.some(x => x.email === em));
+    assert(!JSON.stringify(lista.j).includes('senha'), 'a lista nao expoe senha nem hash');
+    const eu = lista.j.equipe.find(x => x.email === em).id; assert.strictEqual((await call('POST', `/api/admin/equipe/${eu}/status`, { suspenso: true }, lg.ck)).s, 400, 'nao suspende a si mesmo');
+    assert.strictEqual((await call('POST', `/api/admin/equipe/${eu}/status`, { suspenso: true }, adm)).s, 200);
+    assert.strictEqual((await call('GET', '/api/admin/equipe', null, lg.ck)).s, 401, 'suspenso perde o acesso');
+    assert.strictEqual((await call('POST', `/api/admin/equipe/${eu}/status`, { suspenso: false }, adm)).s, 200); assert.strictEqual((await call('GET', '/api/admin/equipe', null, lg.ck)).s, 200);
+    const aud = (await call('GET', '/api/admin/auditoria', null, adm)).j; assert(JSON.stringify(aud).includes('equipe.criar'));
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();
