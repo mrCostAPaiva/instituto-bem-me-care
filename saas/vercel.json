@@ -1,6 +1,7 @@
 {
   "rewrites": [
     { "source": "/api/webhook/whatsapp", "destination": "/api/whatsapp" },
+    { "source": "/api/webhook/social", "destination": "/api/social" },
     { "source": "/api/:p*", "destination": "/api/index?__p=:p*" },
     { "source": "/a/:code", "destination": "/index.html" }
   ],

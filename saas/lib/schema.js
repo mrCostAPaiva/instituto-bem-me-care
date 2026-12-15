@@ -1,4 +1,4 @@
-const SCHEMA_V = '10';
+const SCHEMA_V = '11';
 const DDL = [
 `CREATE TABLE IF NOT EXISTS @config (chave TEXT PRIMARY KEY, valor TEXT)`,
 `CREATE TABLE IF NOT EXISTS @users (
@@ -48,6 +48,12 @@ const DDL = [
   id TEXT PRIMARY KEY, doacao_id TEXT NOT NULL, provider TEXT NOT NULL, ext_id TEXT NOT NULL UNIQUE, status TEXT, qr_code TEXT, qr_base64 TEXT,
   ticket_url TEXT, created_at TEXT NOT NULL, updated_at TEXT)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_pg_doa ON @pagamentos (doacao_id)`,
+`CREATE TABLE IF NOT EXISTS @social_msgs (
+  id TEXT PRIMARY KEY, plataforma TEXT NOT NULL, tipo TEXT NOT NULL, origem TEXT NOT NULL, ext_id TEXT NOT NULL UNIQUE, post_ext TEXT, parent_ext TEXT,
+  autor_id TEXT, autor_nome TEXT, texto TEXT NOT NULL, recebido_em TEXT NOT NULL, status TEXT NOT NULL, motivo TEXT, categoria TEXT, prioridade TEXT, sentimento TEXT,
+  sugestao TEXT, resposta TEXT, modo TEXT, precisa_humano INTEGER NOT NULL DEFAULT 0, aprovada_por TEXT, enviada_por TEXT, respondida_em TEXT, resposta_ext TEXT, erro TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT)`,
+`CREATE INDEX IF NOT EXISTS idx_ibmc_social_status ON @social_msgs (status, created_at)`,
 `CREATE TABLE IF NOT EXISTS @assinaturas (
   id TEXT PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, mp_id TEXT UNIQUE, meses INTEGER NOT NULL, valor_cent INTEGER NOT NULL, status TEXT NOT NULL,
   nome TEXT, email TEXT, whatsapp TEXT, documento TEXT, amigo_id TEXT, empresa_id TEXT, campanha_id TEXT, init_url TEXT, consent_at TEXT,

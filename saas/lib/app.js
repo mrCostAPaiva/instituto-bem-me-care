@@ -912,6 +912,7 @@ route('GET', '/api/admin/export/doacoes', adminOnly, async ({ db }) => {
 });
 
 require('./empresas').register({ route, HttpError, bad, str, emailOk, digits, limited, audit, campanhaVigente, adminOnly, amigoOnly });
+require('./social').register({ route, HttpError, bad, str, audit, adminOnly });
 
 /* ---------- despacho ---------- */
 const CORS_ORIGENS = ['https://institutobemmecare.com.br', 'https://www.institutobemmecare.com.br', 'https://institutobemmecare.org.br', 'https://www.institutobemmecare.org.br', 'https://instituto-bem-me-care.vercel.app', 'https://amigosbemmecare.com.br', 'https://amigos-bem-me-care.vercel.app'];
