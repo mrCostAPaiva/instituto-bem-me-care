@@ -1,4 +1,4 @@
-const SCHEMA_V = '8';
+const SCHEMA_V = '9';
 const DDL = [
 `CREATE TABLE IF NOT EXISTS @config (chave TEXT PRIMARY KEY, valor TEXT)`,
 `CREATE TABLE IF NOT EXISTS @users (
@@ -76,6 +76,9 @@ async function migrate(db) {
     for (const s of DDL) await db.exec(s);
     // bancos criados em versoes anteriores: acrescenta a coluna do CPF/CNPJ do doador
     try { await db.exec(`ALTER TABLE @doacoes ADD COLUMN documento TEXT`); } catch (e) { /* ja existe */ }
+    // colunas acrescentadas depois da v8 (agente de empresas); ignora quando ja existem
+    for (const alt of [`ALTER TABLE @empresas ADD COLUMN campanha TEXT`, `ALTER TABLE @empresas ADD COLUMN site_host TEXT`, `ALTER TABLE @empresas ADD COLUMN cnpj TEXT`,
+      `ALTER TABLE @empresas ADD COLUMN permissao_via TEXT`, `ALTER TABLE @empresas ADD COLUMN permissao_em TEXT`, `ALTER TABLE @doacoes ADD COLUMN empresa_id TEXT`]) { try { await db.exec(alt); } catch (e) { /* ja existe */ } }
     await db.q(`DELETE FROM @config WHERE chave = $1`, ['schema_v']);
     await db.q(`INSERT INTO @config (chave, valor) VALUES ($1, $2)`, ['schema_v', SCHEMA_V]);
   })().catch(e => { ready = null; throw e; });

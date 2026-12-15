@@ -3,7 +3,7 @@ process.env.SETUP_TOKEN = 'token-instalacao-0123456789'; process.env.WEBHOOK_TOK
 const assert = require('assert');
 const { handle } = require('../lib/app');
 const { pixPayload, crc16 } = require('../lib/pix');
-let ok = 0; const t = (n, f) => f().then(() => { ok++; console.log('  ok  ' + n); }).catch(e => { console.log('FAIL  ' + n + '\n      ' + (e.stack || e).split('\n').slice(0, 3).join('\n      ')); process.exitCode = 1; });
+let ok = 0; const t = (n, f) => f().then(() => { ok++; console.log('  ok  ' + n); }).catch(e => { console.log('FAIL  ' + n + '\n      ' + (e.stack || e).split('\n').slice(0, 7).join('\n      ')); process.exitCode = 1; });
 let ipn = 0;
 async function call(method, path, body, cookie, opts = {}) {
   const [p, qs] = path.split('?'); const query = Object.fromEntries(new URLSearchParams(qs || ''));
@@ -409,7 +409,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       let env = null; global.fetch = async (url, o) => { env = { url, body: JSON.parse(o.body), auth: o.headers.authorization }; return { ok: true, json: async () => ({ messages: [{ id: 'wamid.ENVIO1' }] }) }; };
       const ok1 = await call('POST', `/api/admin/empresa-msgs/${r.j.id}/aprovar`, {}, adm); assert.strictEqual(ok1.s, 200); assert.strictEqual(ok1.j.enviada, true);
       assert.strictEqual(env.body.type, 'template'); assert.strictEqual(env.body.to, '5511988887766'); assert.strictEqual(env.body.template.name, 'convite_empresa_amiga');
-      assert.strictEqual(env.body.template.components[0].parameters.length, 3); assert.strictEqual(env.body.template.components[0].parameters[0].text, 'Marcos'); assert(env.auth.startsWith('Bearer '));
+      assert.strictEqual(env.body.template.components[0].parameters.length, 4); assert(/associação civil/.test(env.body.template.components[0].parameters[3].text) === false); assert(WA.templateNome() === 'convite_empresa_amiga'); assert.strictEqual(env.body.template.components[0].parameters[0].text, 'Marcos'); assert(env.auth.startsWith('Bearer '));
       const d = (await call('GET', `/api/admin/empresas/${emp1}`, null, adm)).j; const m = d.msgs.find(x => x.id === r.j.id); assert.strictEqual(m.status, 'enviada');
       // lista de saida bloqueia novo rascunho e envio
       await call('POST', `/api/admin/empresas/${emp1}/suprimir`, { motivo: 'teste' }, adm);
@@ -466,6 +466,95 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual((await call('POST', `/api/admin/empresas/${id}/anonimizar`, {}, adm)).s, 200);
     const a = (await call('GET', `/api/admin/empresas/${id}`, null, adm)).j; assert.strictEqual(a.empresa.nome, 'Empresa removida'); assert.strictEqual(a.empresa.email, null); assert.strictEqual(a.msgs.length, 0);
     const ag2 = (await call('GET', '/api/admin/agente', null, adm)).j; assert.strictEqual(ag2.whatsapp.configurado, false); assert(ag2.template_modelo.includes('{{1}}') && ag2.template_modelo.includes('{{3}}'));
+  });
+
+  /* ---------- Agente: lacunas do documento ---------- */
+  let empA, empB, empC;
+  await t('agente: deduplicacao por e-mail, telefone, site e CNPJ; campanha e CNPJ validos', async () => {
+    const a = await call('POST', '/api/admin/empresas', { nome: 'Gráfica Alfa', contato_nome: 'Lia', email: 'lia@alfa.com.br', telefone: '11 91111-2222', site: 'https://www.alfa.com.br', cnpj: '11.222.333/0001-81', campanha: 'Natal 2026' }, adm); assert.strictEqual(a.s, 200); empA = a.j.id;
+    for (const dup of [{ email: 'LIA@alfa.com.br' }, { telefone: '(11) 91111-2222' }, { site: 'alfa.com.br/contato' }, { cnpj: '11222333000181' }]) {
+      const r = await call('POST', '/api/admin/empresas', { nome: 'Outra', ...dup }, adm); assert.strictEqual(r.s, 409, JSON.stringify(dup)); assert.strictEqual(r.j.id, empA);
+    }
+    assert.strictEqual((await call('POST', '/api/admin/empresas', { nome: 'X Y', cnpj: '12.345.678/0001-00' }, adm)).s, 400);
+    const b = await call('POST', '/api/admin/empresas', { nome: 'Mercado Beta 2', email: 'b@beta.com.br', campanha: 'Natal 2026' }, adm); empB = b.j.id;
+    assert.strictEqual((await call('PATCH', `/api/admin/empresas/${empB}`, { email: 'lia@alfa.com.br' }, adm)).s, 409);
+    assert.strictEqual((await call('POST', '/api/amigo/empresas', { nome: 'Gráfica Alfa Filial', site: 'alfa.com.br' }, amigo)).s, 409);
+    const l = (await call('GET', '/api/admin/empresas?campanha=Natal%202026', null, adm)).j; assert.strictEqual(l.empresas.length, 2); assert(l.campanhas.includes('Natal 2026'));
+    // formulario publico com o mesmo e-mail atualiza o cadastro existente, sem duplicar
+    assert.strictEqual((await call('POST', '/api/public/empresa-amiga', { nome: 'Gráfica Alfa', contato_nome: 'Lia Souza', email: 'lia@alfa.com.br', consentimento: true })).s, 200);
+    assert.strictEqual((await call('GET', '/api/admin/empresas?q=alfa.com', null, adm)).j.empresas.length, 1);
+  });
+  await t('agente: fila de permissao, convite por qualquer origem e registro de como foi entregue', async () => {
+    const f = (await call('GET', '/api/admin/empresas?permissao=1', null, adm)).j.empresas; assert(f.some(x => x.id === empB) && !f.some(x => x.id === empA));
+    const d = (await call('GET', `/api/admin/empresas/${empB}`, null, adm)).j; assert(d.convite && d.convite.includes('/#/empresa-amiga?c='));
+    assert.strictEqual((await call('POST', `/api/admin/empresas/${empB}/permissao`, { via: 'telepatia' }, adm)).s, 400);
+    assert.strictEqual((await call('POST', `/api/admin/empresas/${empB}/permissao`, { via: 'evento' }, adm)).s, 200);
+    assert.strictEqual((await call('GET', `/api/admin/empresas/${empB}`, null, adm)).j.empresa.permissao_via, 'evento');
+    const cod = d.empresa.codigo; assert.strictEqual((await call('GET', `/api/public/empresa-amiga/${cod}`)).s, 200);
+  });
+  await t('agente: criterios de afinidade e ajustes sao configuraveis e validados; mensagem usa o resumo do projeto', async () => {
+    assert.strictEqual((await call('PUT', '/api/admin/agente/config', { fase: 'x' }, adm)).s, 400); assert.strictEqual((await call('PUT', '/api/admin/agente/config', { limite_dia: 0 }, adm)).s, 400);
+    assert.strictEqual((await call('PUT', '/api/admin/agente/config', { retencao_dias: 5 }, adm)).s, 400); assert.strictEqual((await call('PUT', '/api/admin/agente/config', { resumo_projeto: 'curto' }, adm)).s, 400);
+    assert.strictEqual((await call('PUT', '/api/admin/agente/config', { resumo_projeto: 'acolhe pessoas idosas e apoia familias da Mooca', criterios: { origem_manual: 0, palavras: 'padaria' } }, amigo)).s, 403);
+    assert.strictEqual((await call('PUT', '/api/admin/agente/config', { resumo_projeto: 'acolhe pessoas idosas e apoia famílias da Mooca', criterios: { origem_manual: 40, site: 0, palavras: 'padaria', social_por_palavra: 20 } }, adm)).s, 200);
+    const realFetch = global.fetch, realLookup = AG._deps.lookup; AG._deps.lookup = async () => [{ address: '93.184.216.34' }];
+    try {
+      global.fetch = fakeSite(htmlSite);
+      await call('PATCH', `/api/admin/empresas/${empB}`, { site: 'boamassa2.com.br' }, adm);
+      const r = await call('POST', `/api/admin/empresas/${empB}/enriquecer`, {}, adm); assert.strictEqual(r.s, 200);
+      const d = (await call('GET', `/api/admin/empresas/${empB}`, null, adm)).j.empresa; assert(d.afinidade_detalhe.some(i => i.pontos === 40 && /Cadastrada/.test(i.motivo))); assert(d.afinidade_detalhe.some(i => /padaria/.test(i.motivo))); assert(!d.afinidade_detalhe.some(i => /site oficial/.test(i.motivo)));
+    } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; }
+    assert((await call('GET', '/api/admin/agente/config', null, adm)).j.config.ag_resumo_projeto.includes('Mooca'));
+    assert(AG.textoWhatsApp({ contato_nome: 'Lia', nome: 'Alfa' }, 'acolhe pessoas idosas').includes('que acolhe pessoas idosas.'));
+  });
+  await t('agente: doacao da empresa (pelo link ou pelo CNPJ) a torna apoiadora, soma o apoio e prepara a confirmacao', async () => {
+    await call('POST', `/api/admin/empresas/${empA}/consentimento`, { canal: 'email', evidencia: 'Formulário Empresa Amiga, 15/12' }, adm);
+    const cod = (await call('GET', `/api/admin/empresas/${empA}`, null, adm)).j.empresa.codigo;
+    const base = { nome: 'Gráfica Alfa', documento: '11.222.333/0001-81', whatsapp: '11911112222', email: 'financeiro@alfa.com.br', valor: 200, consentimento: true };
+    const d1 = await call('POST', '/api/public/doacao', { ...base, empresa: cod }); assert.strictEqual(d1.s, 200);
+    const l1 = (await call('GET', `/api/admin/doacoes?q=${d1.j.codigo}`, null, adm)).j.doacoes[0]; assert.strictEqual((await call('POST', `/api/admin/doacoes/${l1.id}/confirmar`, { referencia: 'E2E-EMP' }, adm)).s, 200);
+    let d = (await call('GET', `/api/admin/empresas/${empA}`, null, adm)).j; assert.strictEqual(d.empresa.status, 'apoiadora'); assert.strictEqual(d.apoio.total_cent, 20000); assert.strictEqual(d.apoio.doacoes, 1);
+    const rasc = d.msgs.find(m => m.canal === 'email' && m.status === 'rascunho' && /Recebemos a doação/.test(m.texto)); assert(rasc); assert(rasc.texto.includes(d1.j.codigo));
+    // sem o link: casa pelo CNPJ do doador
+    await call('PATCH', `/api/admin/empresas/${empA}`, { status: 'contatada' }, adm);
+    const d2 = await call('POST', '/api/public/doacao', { ...base, valor: 50 }); const l2 = (await call('GET', `/api/admin/doacoes?q=${d2.j.codigo}`, null, adm)).j.doacoes[0];
+    await call('POST', `/api/admin/doacoes/${l2.id}/confirmar`, { referencia: 'E2E-EMP2' }, adm);
+    d = (await call('GET', `/api/admin/empresas/${empA}`, null, adm)).j; assert.strictEqual(d.empresa.status, 'apoiadora'); assert.strictEqual(d.apoio.total_cent, 25000);
+    const m = (await call('GET', '/api/admin/agente/metricas', null, adm)).j.metricas; assert.strictEqual(m.apoiadoras, 1); assert.strictEqual(m.apoio_total_cent, 25000); assert(m.cadastradas >= 3); assert.strictEqual(typeof m.primeiras_24h, 'number');
+  });
+  await t('agente: modo piloto limita as primeiras mensagens do dia e a resposta automatica pode ser desligada', async () => {
+    const realFetch = global.fetch, db = await getDb();
+    process.env.WHATSAPP_TOKEN = 'EAAG-token-de-teste-1234567890'; process.env.WHATSAPP_PHONE_ID = '12345'; let n = 0;
+    global.fetch = async () => ({ ok: true, json: async () => ({ messages: [{ id: 'wamid.PIL' + (++n) }] }) });
+    try {
+      const mk = async (nome, tel, mail) => { const r = await call('POST', '/api/admin/empresas', { nome, email: mail, telefone: tel, contato_nome: 'Contato Teste' }, adm); await call('POST', `/api/admin/empresas/${r.j.id}/consentimento`, { canal: 'whatsapp', telefone: tel, evidencia: 'Autorizou no evento de teste, 15/12' }, adm); return r.j.id; };
+      const e1 = await mk('Loja Um', '11933330001', 'um@loja.com.br'), e2 = await mk('Loja Dois', '11933330002', 'dois@loja.com.br');
+      await call('PUT', '/api/admin/agente/config', { limite_dia: 1, fase: 'piloto' }, adm);
+      const r1 = await call('POST', `/api/admin/empresas/${e1}/rascunho`, { canal: 'whatsapp' }, adm), r2 = await call('POST', `/api/admin/empresas/${e2}/rascunho`, { canal: 'whatsapp' }, adm);
+      // conta apenas o que este teste enviou: zera o historico do dia anterior
+      await db.q(`UPDATE @empresa_msgs SET enviada_em = '2000-01-01T00:00:00.000Z' WHERE canal = 'whatsapp' AND direcao = 'saida' AND autor = 'agente'`);
+      assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${r1.j.id}/aprovar`, {}, adm)).s, 200);
+      const x = await call('POST', `/api/admin/empresa-msgs/${r2.j.id}/aprovar`, {}, adm); assert.strictEqual(x.s, 429); assert(/Limite diário/.test(x.j.erro));
+      assert.strictEqual((await call('GET', `/api/admin/empresas/${e2}`, null, adm)).j.msgs.find(m => m.id === r2.j.id).status, 'aprovada');
+      // resposta automatica desligada: nao responde e chama a equipe
+      await call('PUT', '/api/admin/agente/config', { faq_auto: false }, adm); const antes = n;
+      await EMP.processarEntrada(db, { entry: [{ changes: [{ value: { messages: [{ from: '5511933330002', id: 'wamid.QX1', type: 'text', text: { body: 'Olá, tudo bem?' } }] } }] }] }, { faq: async () => ({ texto: 'oi', ia: true }) });
+      assert.strictEqual(n, antes); assert.strictEqual((await call('GET', `/api/admin/empresas/${e2}`, null, adm)).j.empresa.precisa_humano, 1);
+      await call('PUT', '/api/admin/agente/config', { faq_auto: true, limite_dia: 20 }, adm);
+    } finally { global.fetch = realFetch; delete process.env.WHATSAPP_TOKEN; delete process.env.WHATSAPP_PHONE_ID; }
+  });
+  await t('agente: falhas de envio aparecem em fila propria e a retencao anonimiza cadastros antigos que sairam', async () => {
+    const db = await getDb();
+    const f = await call('POST', '/api/admin/empresas', { nome: 'Empresa Antiga', email: 'velha@antiga.com.br' }, adm); empC = f.j.id;
+    await call('POST', `/api/admin/empresas/${empC}/suprimir`, { motivo: 'teste' }, adm);
+    await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, status, autor, erro, created_at) VALUES ('f1', $1, 'whatsapp', 'saida', 'x', 'falhou', 'agente', 'numero invalido', $2)`, [empA, new Date().toISOString()]);
+    assert((await call('GET', '/api/admin/empresas?falhas=1', null, adm)).j.empresas.some(x => x.id === empA));
+    assert.strictEqual((await call('GET', '/api/admin/agente/retencao', null, adm)).j.elegiveis, 0);
+    await db.q(`UPDATE @empresas SET updated_at = '2020-01-01T00:00:00.000Z' WHERE id = $1`, [empC]);
+    assert.strictEqual((await call('GET', '/api/admin/agente/retencao', null, adm)).j.elegiveis, 1);
+    assert.strictEqual((await call('POST', '/api/admin/agente/retencao', {}, adm)).j.anonimizadas, 1);
+    const a = (await call('GET', `/api/admin/empresas/${empC}`, null, adm)).j.empresa; assert.strictEqual(a.nome, 'Empresa removida'); assert.strictEqual(a.email, null);
+    const sup = await db.q(`SELECT id FROM @supressao WHERE canal = 'email' AND chave = $1`, ['velha@antiga.com.br']); assert.strictEqual(sup.length, 1);
   });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();

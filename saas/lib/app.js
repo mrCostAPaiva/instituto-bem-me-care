@@ -7,6 +7,7 @@ const chat = require('./chat');
 const mp = require('./mp');
 const { extenso } = require('./recibo');
 const docs = require('./doc');
+const EMP = require('./empresas');
 
 /* ---------- utilidades ---------- */
 const uid = () => crypto.randomUUID();
@@ -153,6 +154,7 @@ async function confirmarDoacao(db, id, referencia, actor) {
     if (podeEmitir(camp).ok) emitidos = await emitirNumeros(db, d, camp);
   }
   await audit(db, actor, 'doacao.confirmar', d.id, { valor_cent: d.valor_cent, emitidos, comissao });
+  let empresa = null; try { empresa = await EMP.aoConfirmar(db, d); } catch (e) { console.error('empresa.confirmar', e && e.message); }
   return { doacao_id: d.id, numeros_emitidos: emitidos, comissao_cent: comissao };
 }
 function maskNome(n) { const p = String(n || '').trim().split(/\s+/); return p.length > 1 ? p[0] + ' ' + p[p.length - 1][0] + '.' : p[0] || ''; }
@@ -238,6 +240,7 @@ route('POST', '/api/public/doacao', null, async ({ db, body, ip }) => {
       [id, codigo, camp ? camp.id : null, amigo, nome, email, wpp || null, valor, nowIso(), devidos, forma, documento.numero]); break; }
     catch (e) { if (!isUnique(e) || i === 4) throw e; }
   }
+  try { await EMP.ligarDoacao(db, id, body.empresa); } catch (e) { console.error('empresa.ligar', e && e.message); }
   if (forma === 'cartao') {
     if (!mp.configurado()) throw bad('O pagamento com cartão não está disponível agora. Use o Pix.');
     try {

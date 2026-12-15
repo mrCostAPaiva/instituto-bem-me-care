@@ -65,21 +65,25 @@ async function lerSite(site) {
   return extrair(html, url);
 }
 
-/* ---- afinidade: regras simples e transparentes; ordena a fila, nao decide quem recebe mensagem ---- */
-const SOCIAL = /(responsabilidade social|\besg\b|volunt[aá]ri|doa[cç][aã]o|doa[cç][oõ]es|projeto social|a[cç][oõ]es? social|sustentabilidade|impacto social|terceiro setor|ong\b|solidari|comunidade|apoio social|filantrop)/gi;
-function pontuar(e, leitura) {
-  const itens = []; let total = 0;
+/* ---- afinidade: regras simples e transparentes, com pesos aprovados pela equipe; ordena a fila, nao decide quem recebe mensagem ---- */
+const CRITERIOS_PADRAO = { origem_formulario: 25, origem_indicacao: 10, origem_manual: 8, origem_whatsapp: 20, cons_whatsapp: 15, cons_email: 5, site: 8, contato: 7, social_por_palavra: 10, social_max: 30, redes: 5,
+  palavras: 'responsabilidade social, esg, voluntário, doação, projeto social, ação social, sustentabilidade, impacto social, terceiro setor, ong, solidariedade, comunidade, filantropia' };
+function criterios(json) { let o = {}; try { o = json ? JSON.parse(json) : {}; } catch (e) { o = {}; } const c = Object.assign({}, CRITERIOS_PADRAO); for (const k of Object.keys(c)) if (o[k] !== undefined && (k === 'palavras' ? typeof o[k] === 'string' : Number.isFinite(Number(o[k])))) c[k] = k === 'palavras' ? String(o[k]).slice(0, 600) : Math.max(0, Math.min(50, Number(o[k]))); return c; }
+const semAcento = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function pontuar(e, leitura, crit) {
+  const c = crit || CRITERIOS_PADRAO, itens = []; let total = 0;
   const add = (pts, motivo) => { if (pts > 0) { itens.push({ pontos: pts, motivo }); total += pts; } };
-  add({ formulario: 25, indicacao: 10, manual: 8, whatsapp_entrada: 20 }[e.origem] || 5, e.origem === 'formulario' ? 'A própria empresa pediu contato' : e.origem === 'indicacao' ? 'Indicada por um Amigo Mobilizador' : e.origem === 'whatsapp_entrada' ? 'A empresa nos escreveu primeiro' : 'Cadastrada pela equipe');
-  if (e.cons_whatsapp_at) add(15, 'Autorizou contato por WhatsApp');
-  if (e.cons_email_at) add(5, 'Autorizou contato por e-mail');
-  if (e.site) add(8, 'Tem site oficial');
-  if (e.contato_nome && (e.email || e.telefone)) add(7, 'Contato nominal completo');
+  const o = { formulario: [c.origem_formulario, 'A própria empresa pediu contato'], indicacao: [c.origem_indicacao, 'Indicada por um Amigo Mobilizador'], whatsapp_entrada: [c.origem_whatsapp, 'A empresa nos escreveu primeiro'], manual: [c.origem_manual, 'Cadastrada pela equipe'] }[e.origem] || [c.origem_manual, 'Cadastrada pela equipe'];
+  add(o[0], o[1]);
+  if (e.cons_whatsapp_at) add(c.cons_whatsapp, 'Autorizou contato por WhatsApp');
+  if (e.cons_email_at) add(c.cons_email, 'Autorizou contato por e-mail');
+  if (e.site) add(c.site, 'Tem site oficial');
+  if (e.contato_nome && (e.email || e.telefone)) add(c.contato, 'Contato nominal completo');
   if (leitura) {
-    const alvo = [leitura.titulo, leitura.descricao, leitura.titulos.join(' '), leitura.texto].join(' ');
-    const achou = [...new Set((alvo.match(SOCIAL) || []).map(x => x.toLowerCase()))];
-    if (achou.length) add(Math.min(30, 10 * achou.length), 'O site menciona ação social: ' + achou.slice(0, 4).join(', '));
-    if (leitura.redes.length) add(5, 'Divulga redes sociais no próprio site');
+    const alvo = semAcento([leitura.titulo, leitura.descricao, leitura.titulos.join(' '), leitura.texto].join(' '));
+    const achou = String(c.palavras).split(',').map(x => x.trim()).filter(Boolean).filter(w => alvo.includes(semAcento(w)));
+    if (achou.length) add(Math.min(c.social_max, c.social_por_palavra * achou.length), 'O site menciona ação social: ' + achou.slice(0, 4).join(', '));
+    if (leitura.redes.length) add(c.redes, 'Divulga redes sociais no próprio site');
   } else if (e.resumo) add(5, 'Já tem resumo da atividade');
   return { total: Math.min(100, total), itens };
 }
@@ -99,27 +103,28 @@ async function resumir(e, leitura) {
     // so aceita observacao cuja evidencia realmente aparece no texto lido
     const baixo = (leitura.texto + ' ' + leitura.descricao + ' ' + leitura.titulo + ' ' + leitura.titulos.join(' ')).toLowerCase();
     const ok = observacao && ev && baixo.includes(ev.toLowerCase().slice(0, 60));
-    return { fonte: leitura.url, modo: 'ia', atividade: atividade || base.atividade, observacao: ok ? observacao : '' };
+    return { fonte: leitura.url, modo: 'ia', atividade: atividade || base.atividade, observacao: ok ? observacao : '', evidencia: ok ? ev : '' };
   } catch (err) { return base; }
 }
 
 /* ---- textos ---- */
 const primeiro = n => String(n || '').trim().split(/\s+/)[0] || '';
 const OBS_NEUTRA = 'Ficamos felizes com o seu interesse em apoiar o Instituto.';
+const RESUMO_PADRAO = 'reúne empresas e pessoas em uma rede de solidariedade para apoiar ações sociais';
 // o mesmo texto do modelo aprovado na Meta: o revisor ve exatamente o que sera enviado
-function parametrosWhatsApp(e) {
+function parametrosWhatsApp(e, resumo) {
   const obs = e.resumo_obs ? 'Vimos no site da ' + e.nome + ' que ' + e.resumo_obs.replace(/\.$/, '') + '.' : OBS_NEUTRA;
-  return [primeiro(e.contato_nome) || 'equipe', obs, e.nome];
+  return [primeiro(e.contato_nome) || 'equipe', obs, e.nome, String(resumo || RESUMO_PADRAO).replace(/[\r\n]+/g, ' ').replace(/\.$/, '')];
 }
-function textoWhatsApp(e) {
-  const [a, b, c] = parametrosWhatsApp(e);
-  return `Olá, ${a}! Aqui é a equipe do Instituto Bem Me Care. Você autorizou receber informações pelo WhatsApp sobre as nossas ações sociais e a rede de Empresas Amigas. ${b} Posso enviar os detalhes de como a ${c} pode apoiar o Instituto? Se preferir não receber novas mensagens, responda SAIR.`;
+function textoWhatsApp(e, resumo) {
+  const [a, b, c, d] = parametrosWhatsApp(e, resumo);
+  return `Olá, ${a}! Aqui é a equipe do Instituto Bem Me Care. Você autorizou receber informações pelo WhatsApp sobre as nossas ações sociais. ${b} O Instituto é uma associação civil sem fins lucrativos que ${d}. Posso enviar os detalhes das opções de apoio, pontual ou mensal, para a ${c}? Se preferir não receber novas mensagens, responda SAIR.`;
 }
-function textoEmail(e, base) {
+function textoEmail(e, base, resumo) {
   const obs = e.resumo_obs ? `Vimos no site da ${e.nome} que ${e.resumo_obs.replace(/\.$/, '')}.` : OBS_NEUTRA;
   return {
     assunto: `Instituto Bem Me Care: convite para a ${e.nome} ser Empresa Amiga`,
-    texto: `Olá, ${primeiro(e.contato_nome) || 'tudo bem'}!\n\nAqui é a equipe do Instituto Bem Me Care. Você autorizou receber informações por e-mail sobre as nossas ações sociais e a rede de Empresas Amigas.\n\n${obs}\n\nO Instituto Bem Me Care é uma associação civil sem fins lucrativos, sediada na Rua Maria Luísa de Pinho, 100, Parque da Mooca, São Paulo/SP. Podemos conversar sobre como a ${e.nome} pode apoiar as ações sociais do Instituto? A doação é feita por Pix ou cartão em ${base}/#/doar, e o doador recebe o recibo na hora.\n\nSe preferir não receber novas mensagens, é só responder SAIR.\n\nO bem começa com você.\nEquipe Instituto Bem Me Care`
+    texto: `Olá, ${primeiro(e.contato_nome) || 'tudo bem'}!\n\nAqui é a equipe do Instituto Bem Me Care. Você autorizou receber informações por e-mail sobre as nossas ações sociais e a rede de Empresas Amigas.\n\n${obs}\n\nO Instituto Bem Me Care é uma associação civil sem fins lucrativos, sediada na Rua Maria Luísa de Pinho, 100, Parque da Mooca, São Paulo/SP, que ${String(resumo || RESUMO_PADRAO).replace(/\.$/, '')}. A ${e.nome} pode apoiar com uma doação pontual ou mensal. A doação é feita por Pix ou cartão em ${base}/#/doar${e.codigo ? '?empresa=' + e.codigo : ''}, e o doador recebe o recibo na hora.\n\nSe preferir não receber novas mensagens, é só responder SAIR.\n\nO bem começa com você.\nEquipe Instituto Bem Me Care`
   };
 }
 
@@ -159,4 +164,4 @@ async function responderFaq(historico, ctx) {
   if (!t) return { texto: RESPOSTA_FALHA, encaminhar: true, interesse: false, ia: false };
   return { texto: t.slice(0, 900), encaminhar: enc, interesse: int, ia: true };
 }
-module.exports = { _deps, normSite, ipPrivado, lerSite, pontuar, resumir, textoWhatsApp, parametrosWhatsApp, textoEmail, ehSair, responderFaq, RESPOSTA_FALHA, OBS_NEUTRA, primeiro };
+module.exports = { _deps, CRITERIOS_PADRAO, RESUMO_PADRAO, criterios, normSite, ipPrivado, lerSite, pontuar, resumir, textoWhatsApp, parametrosWhatsApp, textoEmail, ehSair, responderFaq, RESPOSTA_FALHA, OBS_NEUTRA, primeiro };
