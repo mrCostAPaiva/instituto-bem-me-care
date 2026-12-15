@@ -690,5 +690,31 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual((await call('PUT', '/api/admin/social/config', { limite_dia: 15 }, amigo)).s, 403);
     const st = (await call('GET', '/api/admin/social', null, adm)).j; assert.strictEqual(st.configurado, false); assert(st.webhook.endsWith('/api/webhook/social')); assert(st.metricas.recebidas_30d >= 5);
   });
+
+  /* ---------- Busca assistida (Google Places API New) ---------- */
+  await t('places: busca oficial com campos minimos, limites, duplicidade por place_id e entrada sem consentimento', async () => {
+    const PL = require('../lib/places'); const real = PL._deps.fetch; const chamadas = [];
+    assert.strictEqual((await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', cidade: 'Mooca' }, adm)).s, 400);
+    process.env.GOOGLE_PLACES_KEY = 'AIza-chave-de-teste-1234567890-abcdef';
+    PL._deps.fetch = async (u, o) => { chamadas.push({ u: String(u), h: o.headers, b: JSON.parse(o.body) }); return { ok: true, json: async () => ({ places: [{ id: 'PID1', displayName: { text: 'Padaria Estrela' }, formattedAddress: 'Rua A, 10 - Mooca, São Paulo', googleMapsUri: 'https://maps.google.com/?cid=1', businessStatus: 'OPERATIONAL', primaryTypeDisplayName: { text: 'Padaria' }, websiteUri: 'https://estrela.com.br' }, { id: 'PID2', displayName: { text: 'Pão Dourado' }, formattedAddress: 'Rua B, 20' }, { displayName: { text: 'sem id' } }] }) }; };
+    try {
+      assert.strictEqual((await call('POST', '/api/admin/places/buscar', { consulta: 'pa', cidade: 'Mooca' }, adm)).s, 400);
+      assert.strictEqual((await call('POST', '/api/admin/places/buscar', { consulta: 'padaria' }, adm)).s, 400);
+      assert.strictEqual((await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', cidade: 'Mooca' }, amigo)).s, 403);
+      const r = await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', cidade: 'Mooca, São Paulo' }, adm); assert.strictEqual(r.s, 200); assert.strictEqual(r.j.resultados.length, 2);
+      const c = chamadas[0]; assert(c.u.endsWith('/v1/places:searchText')); assert(!c.h['x-goog-fieldmask'].includes('websiteUri')); assert.strictEqual(c.b.regionCode, 'BR'); assert(c.b.textQuery.includes('padaria'));
+      assert.strictEqual(r.j.resultados[0].nome, 'Padaria Estrela');
+      await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', cidade: 'Mooca', contato: true }, adm); assert(chamadas[1].h['x-goog-fieldmask'].includes('websiteUri'));
+      // cadastrar a partir do resultado: entra sem consentimento, na fila de permissao
+      const add = await call('POST', '/api/admin/empresas', { nome: 'Padaria Estrela', cidade: 'São Paulo', place_id: 'PID1', origem: 'google_places' }, adm); assert.strictEqual(add.s, 200);
+      const d = (await call('GET', `/api/admin/empresas/${add.j.id}`, null, adm)).j; assert.strictEqual(d.empresa.origem, 'google_places'); assert(!d.empresa.cons_email_at && !d.empresa.cons_whatsapp_at); assert(d.convite && d.convite.includes('/#/empresa-amiga?c=')); assert(d.maps.includes('PID1'));
+      assert.strictEqual((await call('GET', '/api/admin/empresas?permissao=1', null, adm)).j.empresas.some(x => x.id === add.j.id), true);
+      assert.strictEqual((await call('POST', '/api/admin/empresas', { nome: 'Outro nome', place_id: 'PID1', origem: 'google_places' }, adm)).s, 409);
+      const r2 = await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', cidade: 'Mooca' }, adm); assert.strictEqual(r2.j.resultados.find(x => x.place_id === 'PID1').ja_cadastrada, add.j.id); assert.strictEqual(r2.j.resultados.find(x => x.place_id === 'PID2').ja_cadastrada, null);
+      // erro do Google nao vaza detalhe e orienta
+      PL._deps.fetch = async () => ({ ok: false, status: 403, json: async () => ({ error: { message: 'API key not valid', status: 'PERMISSION_DENIED' } }) });
+      const e = await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', cidade: 'Mooca' }, adm); assert.strictEqual(e.s, 502); assert(/Places API/.test(e.j.erro)); assert(!/AIza/.test(JSON.stringify(e.j)));
+    } finally { PL._deps.fetch = real; delete process.env.GOOGLE_PLACES_KEY; }
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();

@@ -139,7 +139,7 @@ function register(c) {
   route('GET', '/api/public/empresa-amiga/textos', null, async () => ({ email: TXT_EMAIL, whatsapp: TXT_WA }));
   route('GET', '/api/public/empresa-amiga/:codigo', null, async ({ db, params, ip }) => {
     if (await limited(db, 'empc:' + ip, 30, 3600)) throw new HttpError(429, 'Muitas tentativas.');
-    const e = (await db.q(`SELECT nome, contato_nome, cidade, categoria, site FROM @empresas WHERE codigo = $1 AND anonimizada = 0 AND origem IN ('indicacao','manual')`, [str(params.codigo, 12).toUpperCase()]))[0];
+    const e = (await db.q(`SELECT nome, contato_nome, cidade, categoria, site FROM @empresas WHERE codigo = $1 AND anonimizada = 0 AND origem IN ('indicacao','manual','google_places')`, [str(params.codigo, 12).toUpperCase()]))[0];
     if (!e) throw new HttpError(404, 'Convite não encontrado.');
     return { empresa: e };
   });
@@ -151,7 +151,7 @@ function register(c) {
     if (quer_wa && !v.telefone) throw bad('Para receber mensagens pelo WhatsApp, informe o telefone com DDD.');
     const t = nowIso();
     let alvo = null;
-    if (body.codigo) alvo = (await db.q(`SELECT * FROM @empresas WHERE codigo = $1 AND anonimizada = 0 AND origem IN ('indicacao','manual')`, [str(body.codigo, 12).toUpperCase()]))[0] || null;
+    if (body.codigo) alvo = (await db.q(`SELECT * FROM @empresas WHERE codigo = $1 AND anonimizada = 0 AND origem IN ('indicacao','manual','google_places')`, [str(body.codigo, 12).toUpperCase()]))[0] || null;
     if (!alvo) alvo = await achaDuplicada(db, v, null);
     if (alvo) {
       const sets = ['nome = $1', 'contato_nome = $2', 'contato_cargo = $3', 'email = $4', 'telefone = $5', 'site = $6', 'site_host = $7', 'cidade = $8', 'categoria = $9', 'cnpj = $10', 'cons_email_at = $11', 'cons_email_texto = $12'];
@@ -208,8 +208,9 @@ function register(c) {
   });
   route('POST', '/api/admin/empresas', adminOnly, async ({ db, user, body }) => {
     const v = validaCampos(body, { exigeContato: false });
-    const dup = await achaDuplicada(db, v, null); if (dup) throw new HttpError(409, 'Já existe cadastro desta empresa: ' + dup.nome, { id: dup.id });
-    const r = await criar(db, Object.assign({ origem: 'manual', place_id: str(body.place_id, 200) || null, nota: str(body.nota, 600) || null }, v));
+    const pid = str(body.place_id, 200); const dupP = pid ? (await db.q(`SELECT id, nome FROM @empresas WHERE anonimizada = 0 AND place_id = $1`, [pid]))[0] : null;
+    const dup = dupP || await achaDuplicada(db, v, null); if (dup) throw new HttpError(409, 'Já existe cadastro desta empresa: ' + dup.nome, { id: dup.id });
+    const r = await criar(db, Object.assign({ origem: body.origem === 'google_places' && body.place_id ? 'google_places' : 'manual', place_id: str(body.place_id, 200) || null, nota: str(body.nota, 600) || null }, v));
     await evento(db, user, 'cadastro_manual', r.id, {});
     return r;
   });
@@ -219,7 +220,7 @@ function register(c) {
     const hist = await db.q(`SELECT a.quando, a.acao, a.detalhe, u.nome AS quem FROM @auditoria a LEFT JOIN @users u ON u.id = a.user_id WHERE a.alvo = $1 ORDER BY a.quando DESC LIMIT 60`, [e.id]);
     const amigo = e.amigo_id ? (await db.q(`SELECT nome FROM @users WHERE id = $1`, [e.amigo_id]))[0] : null;
     return { empresa: Object.assign({}, e, { resumo: parseResumo(e), afinidade_detalhe: e.afinidade_detalhe ? JSON.parse(e.afinidade_detalhe) : null, amigo: amigo ? amigo.nome : null }), msgs, historico: hist, janela_whatsapp: await janelaAberta(db, e.id),
-      pode: { whatsapp: await podeContatar(db, e, 'whatsapp'), email: await podeContatar(db, e, 'email') }, convite: e.origem === 'indicacao' || e.origem === 'manual' ? `${base()}/#/empresa-amiga?c=${e.codigo}` : null,
+      pode: { whatsapp: await podeContatar(db, e, 'whatsapp'), email: await podeContatar(db, e, 'email') }, convite: ['indicacao', 'manual', 'google_places'].includes(e.origem) ? `${base()}/#/empresa-amiga?c=${e.codigo}` : null,
       apoio: await (async () => { const r = (await db.q(`SELECT COUNT(*) AS n, COALESCE(SUM(valor_cent),0) AS total FROM @doacoes WHERE empresa_id = $1 AND status = 'confirmada'`, [e.id]))[0]; return { doacoes: num(r.n), total_cent: num(r.total) }; })(),
       maps: e.place_id ? 'https://www.google.com/maps/place/?q=place_id:' + encodeURIComponent(e.place_id) : null };
   });
