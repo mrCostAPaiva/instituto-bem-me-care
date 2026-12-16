@@ -571,7 +571,7 @@ function vBens() {
   $('#f').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => {
     const r = await api('POST', '/api/public/bem', { descricao: $('#b_d').value, categoria: $('#b_c').value, quantidade: Number($('#b_q').value), estado: $('#b_e').value, valor_estimado: $('#b_v').value, local_retirada: $('#b_l').value, entrega: $('#b_t').value, nome: $('#b_n').value, email: $('#b_m').value, telefone: $('#b_w').value, consentimento: $('#b_k').checked, amigo: code });
     $('#f').hidden = true; const ok = $('#ok'); ok.hidden = false;
-    ok.innerHTML = `<div class="card" style="margin-top:12px;border-color:#8CBF46"><b>Obrigado, ${esc(first($('#b_n').value))}! Recebemos sua oferta.</b><p class="small muted" style="margin-top:6px">Seu código:</p><div class="code">${esc(r.codigo)}</div><p class="small muted" style="margin-top:8px">A equipe vai analisar e entrar em contato. Guarde o código para consultar o andamento com o seu e-mail.${r.indicado_por ? ' Indicação de ' + esc(r.indicado_por) + '.' : ''}</p></div>`;
+    ok.innerHTML = `<div class="card" style="margin-top:12px;border-color:#84A844"><b>Obrigado, ${esc(first($('#b_n').value))}! Recebemos sua oferta.</b><p class="small muted" style="margin-top:6px">Seu código:</p><div class="code">${esc(r.codigo)}</div><p class="small muted" style="margin-top:8px">A equipe vai analisar e entrar em contato. Guarde o código para consultar o andamento com o seu e-mail.${r.indicado_por ? ' Indicação de ' + esc(r.indicado_por) + '.' : ''}</p></div>`;
   }, $('#er')); };
   $('#fc').onsubmit = ev => { ev.preventDefault(); run($('#fc button'), async () => {
     const { bem } = await api('POST', '/api/public/bem/consulta', { codigo: $('#c_c').value, email: $('#c_e').value });
@@ -659,7 +659,7 @@ async function vEmpresaAmiga() {
   $('#f').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => {
     await api('POST', '/api/public/empresa-amiga', { codigo: code, nome: $('#e_n').value, contato_nome: $('#e_c').value, contato_cargo: $('#e_g').value, email: $('#e_m').value, telefone: $('#e_t').value, site: $('#e_s').value, cidade: $('#e_ci').value, mensagem: $('#e_x').value, consentimento: $('#e_k1').checked, consentimento_whatsapp: $('#e_k2').checked });
     $('#f').hidden = true; const ok = $('#ok'); ok.hidden = false;
-    ok.innerHTML = `<div class="card" style="margin-top:12px;border-color:#8CBF46"><b>Obrigado, ${esc(first($('#e_c').value))}! Recebemos o cadastro da ${esc($('#e_n').value)}.</b><p class="small muted" style="margin-top:6px">Nossa equipe vai entrar em contato pelos canais que você autorizou. O bem começa com você.</p><a class="btn btn-ghost btn-block" style="margin-top:12px" href="#/">Voltar ao início</a></div>`; scrollTo(0, 0);
+    ok.innerHTML = `<div class="card" style="margin-top:12px;border-color:#84A844"><b>Obrigado, ${esc(first($('#e_c').value))}! Recebemos o cadastro da ${esc($('#e_n').value)}.</b><p class="small muted" style="margin-top:6px">Nossa equipe vai entrar em contato pelos canais que você autorizou. O bem começa com você.</p><a class="btn btn-ghost btn-block" style="margin-top:12px" href="#/">Voltar ao início</a></div>`; scrollTo(0, 0);
   }, $('#er')); };
 }
 async function vEmpresasAmigo() {
