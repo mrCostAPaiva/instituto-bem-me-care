@@ -3,7 +3,9 @@
 const crypto = require('crypto');
 const env = k => String(process.env[k] || '').trim();
 const configurado = () => !!(env('WHATSAPP_TOKEN').length > 20 && env('WHATSAPP_PHONE_ID'));
-const templateNome = () => env('WHATSAPP_TEMPLATE') || 'convite_empresa_amiga_v2';
+const PREFIXO = () => env('WHATSAPP_TEMPLATE_PREFIXO') || 'convite_empresa_amiga_v3';
+const VARIANTES = ['recente', 'anterior', 'sem'];
+const templateNome = v => PREFIXO() + '_' + (VARIANTES.includes(v) ? v : 'sem');
 const limpaParam = s => String(s || '').replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 300);
 
 // telefone brasileiro em digitos com DDI 55; null se nao parece valido
@@ -27,7 +29,7 @@ async function graph(corpo) {
   return { id: j.messages && j.messages[0] && j.messages[0].id };
 }
 // primeira mensagem (fora da janela de 24h): so com modelo aprovado pela Meta
-const enviarTemplate = (to, params) => graph({ to, type: 'template', template: { name: templateNome(), language: { code: 'pt_BR' }, components: [{ type: 'body', parameters: params.map(p => ({ type: 'text', text: limpaParam(p) || '-' })) }] } });
+const enviarTemplate = (to, params, variante) => graph({ to, type: 'template', template: { name: templateNome(variante), language: { code: 'pt_BR' }, components: [{ type: 'body', parameters: params.map(p => ({ type: 'text', text: limpaParam(p) || '-' })) }] } });
 // resposta dentro da janela de 24h aberta pela empresa
 const enviarTexto = (to, texto) => graph({ to, type: 'text', text: { body: String(texto).slice(0, 1500), preview_url: false } });
 
@@ -48,4 +50,4 @@ function parseEntrada(body) {
   }
   return out;
 }
-module.exports = { configurado, templateNome, normTel, enviarTemplate, enviarTexto, assinaturaOk, parseEntrada };
+module.exports = { configurado, templateNome, VARIANTES, normTel, enviarTemplate, enviarTexto, assinaturaOk, parseEntrada };

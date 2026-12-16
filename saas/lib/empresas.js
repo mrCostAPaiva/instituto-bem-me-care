@@ -18,7 +18,7 @@ const ALFA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const rcode = n => { const b = crypto.randomBytes(n); let s = ''; for (let i = 0; i < n; i++) s += ALFA[b[i] % ALFA.length]; return s; };
 const num = v => Number(v || 0);
 const hostDe = s => { try { return new URL(s).hostname.replace(/^www\./, ''); } catch (e) { return null; } };
-const AG_DEF = { ag_fase: 'piloto', ag_limite_dia: '20', ag_faq_auto: '1', ag_retencao_dias: '365', ag_auto: '1', ag_retencao_auto: '0', ag_exige_permissao: '0', ag_espera_h: '24', ag_interacoes_dia: '8', ag_resumo_projeto: ag.RESUMO_PADRAO, ag_criterios: '' };
+const AG_DEF = { ag_fase: 'piloto', ag_limite_dia: '20', ag_faq_auto: '1', ag_retencao_dias: '365', ag_auto: '1', ag_retencao_auto: '0', ag_exige_permissao: '0', ag_espera_h: '2', ag_recente_h: '12', ag_insta_instituto: '', ag_interacoes_dia: '8', ag_resumo_projeto: ag.RESUMO_PADRAO, ag_criterios: '' };
 async function cfgAg(db) {
   const c = Object.assign({}, AG_DEF);
   (await db.q(`SELECT chave, valor FROM @config`)).forEach(r => { if (r.chave in AG_DEF) c[r.chave] = r.valor; });
@@ -27,6 +27,14 @@ async function cfgAg(db) {
 const _rot = {};
 const parseResumo = e => { try { return e.resumo ? JSON.parse(e.resumo) : null; } catch (x) { return null; } };
 const comObs = e => Object.assign({}, e, { resumo_obs: (parseResumo(e) || {}).observacao || '' });
+// o que de fato foi feito no Instagram da empresa (atestado pela equipe ao tocar em "Ja fiz") e dados do Instituto
+async function ctxWa(db, e) {
+  const cg = await cfgAg(db);
+  const f = await db.q(`SELECT tipo, publicacao, feita_em FROM @empresa_interacoes WHERE empresa_id = $1 AND rede = 'instagram' AND status = 'feita' ORDER BY feita_em DESC`, [e.id]);
+  const curtir = f.find(x => x.tipo === 'curtir'), comentar = f.find(x => x.tipo === 'comentar');
+  const interacao = curtir && comentar ? { curtiu: true, comentou: true, publicacao: comentar.publicacao || curtir.publicacao || '', feita_em: new Date(Math.min(Date.parse(curtir.feita_em), Date.parse(comentar.feita_em))).toISOString() } : null;
+  return { instaInstituto: cg.ag_insta_instituto || '', recenteH: Number(cg.ag_recente_h) || 12, interacao };
+}
 
 async function suprimido(db, canal, chave) {
   if (!chave) return false;
@@ -216,8 +224,8 @@ function register(c) {
     return {
       fase: cgA.ag_fase, limite_dia: num(cgA.ag_limite_dia), exige_permissao: cgA.ag_exige_permissao === '1', interacoes_pendentes: await q(`SELECT COUNT(*) AS c FROM @empresa_interacoes WHERE status = 'pendente'`),
       ia: String(process.env.ANTHROPIC_API_KEY || '').trim().length > 10,
-      whatsapp: { configurado: wa.configurado(), template: wa.templateNome(), webhook: base() + '/api/webhook/whatsapp', verify_token: !!String(process.env.WHATSAPP_VERIFY_TOKEN || '').trim(), app_secret: !!String(process.env.WHATSAPP_APP_SECRET || '').trim() },
-      template_modelo: ag.textoWhatsApp({ contato_nome: '{{1}}', nome: '{{3}}' }, '{{4}}').replace(ag.OBS_NEUTRA, '{{2}}'),
+      whatsapp: { configurado: wa.configurado(), template: wa.templateNome('sem'), webhook: base() + '/api/webhook/whatsapp', verify_token: !!String(process.env.WHATSAPP_VERIFY_TOKEN || '').trim(), app_secret: !!String(process.env.WHATSAPP_APP_SECRET || '').trim() },
+      templates: wa.VARIANTES.map(v => ({ variante: v, nome: wa.templateNome(v), texto: ag.TEXTO_WA[v] })),
       contagem: cont, precisa_humano: await q(`SELECT COUNT(*) AS c FROM @empresas WHERE precisa_humano = 1 AND anonimizada = 0`),
       rascunhos: await q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE status = 'rascunho'`), suprimidos: await q(`SELECT COUNT(*) AS c FROM @supressao`)
     };
@@ -248,7 +256,7 @@ function register(c) {
   });
   route('GET', '/api/admin/empresas/:id', adminOnly, async ({ db, params }) => {
     const e = await get(db, params.id);
-    const msgs = await db.q(`SELECT id, canal, direcao, texto, assunto, status, autor, aprovado_por, erro, created_at, enviada_em FROM @empresa_msgs WHERE empresa_id = $1 ORDER BY created_at ASC LIMIT 200`, [e.id]);
+    const msgs = await db.q(`SELECT id, canal, direcao, texto, assunto, status, autor, aprovado_por, erro, created_at, enviada_em, variante FROM @empresa_msgs WHERE empresa_id = $1 ORDER BY created_at ASC LIMIT 200`, [e.id]);
     const hist = await db.q(`SELECT a.quando, a.acao, a.detalhe, u.nome AS quem FROM @auditoria a LEFT JOIN @users u ON u.id = a.user_id WHERE a.alvo = $1 ORDER BY a.quando DESC LIMIT 60`, [e.id]);
     const amigo = e.amigo_id ? (await db.q(`SELECT nome FROM @users WHERE id = $1`, [e.amigo_id]))[0] : null;
     const etapa = await etapaDe(db, e), interacoes = await db.q(`SELECT id, rede, tipo, alvo_url, texto, status, feita_em FROM @empresa_interacoes WHERE empresa_id = $1 ORDER BY created_at`, [e.id]);
@@ -322,6 +330,8 @@ function register(c) {
     if (body.auto !== undefined) out.ag_auto = body.auto ? '1' : '0';
     if (body.exige_permissao !== undefined) out.ag_exige_permissao = body.exige_permissao ? '1' : '0';
     if (body.espera_h !== undefined) { const n = Number(body.espera_h); if (!Number.isInteger(n) || n < 0 || n > 720) throw bad('A espera deve estar entre 0 e 720 horas.'); out.ag_espera_h = String(n); }
+    if (body.recente_h !== undefined) { const n = Number(body.recente_h); if (!Number.isInteger(n) || n < 1 || n > 168) throw bad('"Recente" deve estar entre 1 e 168 horas.'); out.ag_recente_h = String(n); }
+    if (body.insta_instituto !== undefined) { const h = ag.handleInsta(body.insta_instituto); if (body.insta_instituto && !h) throw bad('Informe o @ do Instagram oficial do Instituto (letras, números, ponto e sublinhado).'); out.ag_insta_instituto = h || ''; }
     if (body.interacoes_dia !== undefined) { const n = Number(body.interacoes_dia); if (!Number.isInteger(n) || n < 1 || n > 100) throw bad('O limite de empresas novas por dia deve estar entre 1 e 100.'); out.ag_interacoes_dia = String(n); }
     if (body.retencao_auto !== undefined) out.ag_retencao_auto = body.retencao_auto ? '1' : '0';
     if (body.resumo_projeto !== undefined) { const t = str(body.resumo_projeto, 240).replace(/[\r\n]+/g, ' '); if (t.length < 20) throw bad('Descreva o projeto em uma frase (mínimo 20 caracteres).'); out.ag_resumo_projeto = t; }
@@ -392,8 +402,13 @@ function register(c) {
     await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE empresa_id = $1 AND canal = $2 AND status IN ('rascunho','aprovada') AND direcao = 'saida'`, [e.id, canal]);
     const id = uid(); let texto, assunto = null;
     const resumoProj = (await cfgAg(db)).ag_resumo_projeto;
-    if (canal === 'whatsapp') texto = ag.textoWhatsApp(e, resumoProj); else { const m = ag.textoEmail(e, base(), resumoProj); texto = m.texto; assunto = m.assunto; }
-    await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, assunto, status, autor, created_at) VALUES ($1,$2,$3,'saida',$4,$5,'rascunho','agente',$6)`, [id, e.id, canal, texto, assunto, nowIso()]);
+    let variante = null, params = null;
+    if (canal === 'whatsapp') {
+      const ctx = await ctxWa(db, e);
+      if (!ctx.instaInstituto) throw new HttpError(409, 'Cadastre o @ oficial do Instagram do Instituto em Ajustes do agente: a mensagem de abordagem o cita.', { codigo: 'sem_insta' });
+      const w = ag.parametrosWhatsApp(e, ctx); variante = w.variante; params = JSON.stringify(w.params); texto = ag.preencher(variante, w.params);
+    } else { const m = ag.textoEmail(e, base(), resumoProj); texto = m.texto; assunto = m.assunto; }
+    await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, assunto, status, autor, created_at, variante, params) VALUES ($1,$2,$3,'saida',$4,$5,'rascunho','agente',$6,$7,$8)`, [id, e.id, canal, texto, assunto, nowIso(), variante, params]);
     if (e.status === 'nova') await toca(db, e.id, `status = 'em_analise'`, []);
     await evento(db, user, 'rascunho', e.id, { canal });
     return { id };
@@ -422,7 +437,11 @@ function register(c) {
     const cg = await cfgAg(db), hoje = num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE canal = 'whatsapp' AND direcao = 'saida' AND autor = 'agente' AND status IN ('enviada','entregue','lida') AND enviada_em > $1`, [new Date(Date.now() - 864e5).toISOString()]))[0].c);
     if (hoje >= num(cg.ag_limite_dia)) throw new HttpError(429, `Limite diário de ${cg.ag_limite_dia} primeiras mensagens atingido (fase ${cg.ag_fase}). A mensagem ficou aprovada. Ajuste o limite em "Ajustes do agente" quando a qualidade das conversas permitir.`);
     let r;
-    try { r = await wa.enviarTemplate(numeroWa(e), ag.parametrosWhatsApp(e, cg.ag_resumo_projeto)); }
+    if (!m.variante || !m.params) throw new HttpError(409, 'Este rascunho é de um modelo antigo. Gere um novo rascunho.');
+    let variante = m.variante, params; try { params = JSON.parse(m.params); } catch (er) { params = []; }
+    if (variante === 'recente' && ag.variante(await ctxWa(db, e)) !== 'recente') { variante = 'anterior'; await db.q(`UPDATE @empresa_msgs SET variante = 'anterior', texto = $1 WHERE id = $2`, [ag.preencher('anterior', params), m.id]); }
+    if (!params.every(x => String(x || '').trim())) throw new HttpError(409, 'Faltam dados da mensagem (perfil, publicação ou @ do Instituto). Gere um novo rascunho.');
+    try { r = await wa.enviarTemplate(numeroWa(e), params, variante); }
     catch (err) { await db.q(`UPDATE @empresa_msgs SET status = 'falhou', erro = $1 WHERE id = $2`, [String(err.message).slice(0, 300), m.id]); await evento(db, user, 'wa_falha', e.id, { msg: m.id, erro: err.message }); throw new HttpError(502, 'A WhatsApp Business Platform recusou o envio: ' + err.message); }
     await db.q(`UPDATE @empresa_msgs SET status = 'enviada', wa_id = $1, enviada_em = $2 WHERE id = $3`, [r.id || null, nowIso(), m.id]);
     if (['nova', 'em_analise', 'aprovada'].includes(e.status)) await toca(db, e.id, `status = 'contatada'`, []);
@@ -503,16 +522,30 @@ function register(c) {
   /* ---------- interacao assistida nas redes da empresa: a equipe faz no proprio aplicativo; o sistema escolhe, sugere e registra ---------- */
   route('GET', '/api/admin/interacoes', adminOnly, async ({ db, query }) => {
     const st = ['pendente', 'feita', 'pulada'].includes(query.status) ? query.status : 'pendente';
-    return { interacoes: await db.q(`SELECT i.id, i.empresa_id, i.rede, i.tipo, i.alvo_url, i.texto, i.status, i.feita_em, i.created_at, e.nome AS empresa, e.cidade FROM @empresa_interacoes i JOIN @empresas e ON e.id = i.empresa_id WHERE i.status = $1 AND e.anonimizada = 0 ORDER BY i.created_at LIMIT 100`, [st]) };
+    return { interacoes: await db.q(`SELECT i.id, i.empresa_id, i.rede, i.tipo, i.alvo_url, i.texto, i.publicacao, i.post_url, i.status, i.feita_em, i.created_at, e.nome AS empresa, e.cidade FROM @empresa_interacoes i JOIN @empresas e ON e.id = i.empresa_id WHERE i.status = $1 AND e.anonimizada = 0 ORDER BY i.created_at LIMIT 100`, [st]) };
   });
   const fechaInteracao = (status) => async ({ db, user, params, body }) => {
     const i = (await db.q(`SELECT * FROM @empresa_interacoes WHERE id = $1`, [params.id]))[0]; if (!i) throw new HttpError(404, 'Tarefa não encontrada.');
     if (i.status !== 'pendente') throw new HttpError(409, 'Esta tarefa já foi encerrada.');
     const texto = status === 'feita' && i.tipo === 'comentar' ? (str(body.texto, 400) || i.texto) : i.texto;
-    await db.q(`UPDATE @empresa_interacoes SET status = $1, feita_por = $2, feita_em = $3, texto = $4 WHERE id = $5 AND status = 'pendente'`, [status, user.id, nowIso(), texto, i.id]);
+    const pub = status === 'feita' ? (ag.limpaTrecho(body.publicacao) || i.publicacao || '') : i.publicacao;
+    if (status === 'feita' && i.rede === 'instagram' && i.tipo === 'comentar' && pub.length < 8) throw new HttpError(400, 'Diga em poucas palavras sobre o que era a publicação (um detalhe real). A mensagem de WhatsApp cita isso.');
+    await db.q(`UPDATE @empresa_interacoes SET status = $1, feita_por = $2, feita_em = $3, texto = $4, publicacao = $5 WHERE id = $6 AND status = 'pendente'`, [status, user.id, nowIso(), texto, pub, i.id]);
     await evento(db, user, 'interacao_' + status, i.empresa_id, { rede: i.rede, tipo: i.tipo });
     return { ok: true };
   };
+  route('POST', '/api/admin/interacoes/:id/publicacao', adminOnly, async ({ db, user, params }) => {
+    const i = (await db.q(`SELECT * FROM @empresa_interacoes WHERE id = $1`, [params.id]))[0]; if (!i) throw new HttpError(404, 'Tarefa não encontrada.');
+    if (i.status !== 'pendente' || i.rede !== 'instagram') throw new HttpError(409, 'Só vale para tarefas pendentes do Instagram.');
+    const h = ag.handleInsta(i.alvo_url); if (!h) throw new HttpError(409, 'Não consegui identificar o @ da empresa.');
+    const r = await require('./social').ultimaPublicacao(h);
+    if (!r.ok) throw new HttpError(409, r.msg);
+    const e = await get(db, i.empresa_id), detalhe = ag.limpaTrecho(r.legenda.replace(/#\S+|@\S+|https?:\/\/\S+/g, ' '));
+    await db.q(`UPDATE @empresa_interacoes SET post_url = $1, publicacao = $2 WHERE empresa_id = $3 AND rede = 'instagram' AND status = 'pendente'`, [r.permalink, detalhe, i.empresa_id]);
+    await db.q(`UPDATE @empresa_interacoes SET texto = $1 WHERE empresa_id = $2 AND rede = 'instagram' AND tipo = 'comentar' AND status = 'pendente'`, [ag.comentarioSugerido(e, detalhe), i.empresa_id]);
+    await evento(db, user, 'publicacao_lida', i.empresa_id, {});
+    return { post_url: r.permalink, publicacao: detalhe };
+  });
   route('POST', '/api/admin/interacoes/:id/feita', adminOnly, fechaInteracao('feita'));
   route('POST', '/api/admin/interacoes/:id/pular', adminOnly, fechaInteracao('pulada'));
 
@@ -538,6 +571,10 @@ function register(c) {
           if (!url) continue;
           for (const tipo of ['curtir', 'comentar']) { await db.q(`INSERT INTO @empresa_interacoes (id, empresa_id, rede, tipo, alvo_url, texto, status, created_at) VALUES ($1,$2,$3,$4,$5,$6,'pendente',$7)`, [uid(), e.id, rede, tipo, url, tipo === 'comentar' ? ag.comentarioSugerido(e) : null, nowIso()]); out.tarefas++; }
         }
+        if (e.instagram) {
+          const h = ag.handleInsta(e.instagram), r = h ? await require('./social').ultimaPublicacao(h) : { ok: false };
+          if (r.ok) { const d = ag.limpaTrecho(r.legenda.replace(/#\S+|@\S+|https?:\/\/\S+/g, ' ')); await db.q(`UPDATE @empresa_interacoes SET post_url = $1, publicacao = $2 WHERE empresa_id = $3 AND rede = 'instagram'`, [r.permalink, d, e.id]); if (d.length >= 8) await db.q(`UPDATE @empresa_interacoes SET texto = $1 WHERE empresa_id = $2 AND rede = 'instagram' AND tipo = 'comentar'`, [ag.comentarioSugerido(e, d), e.id]); out.publicacoes_lidas = (out.publicacoes_lidas || 0) + 1; }
+        }
         await evento(db, null, 'interacao_planejada', e.id, {});
       }
     }
@@ -548,7 +585,7 @@ function register(c) {
     for (const e of cand) {
       for (const canal of ['whatsapp', 'email']) {
         if (!(await podeContatar(db, e, canal)).ok) continue;
-        try { await criarRascunho(db, e, canal, null); out.rascunhos++; break; } catch (err) { out.erros++; }
+        try { await criarRascunho(db, e, canal, null); out.rascunhos++; break; } catch (err) { if (err.extra && err.extra.codigo === 'sem_insta') { out.sem_insta_instituto = (out.sem_insta_instituto || 0) + 1; break; } out.erros++; }
       }
     }
     // 4) envia as mensagens JA APROVADAS pela equipe que ficaram esperando limite diario ou configuracao (so em horario comercial)

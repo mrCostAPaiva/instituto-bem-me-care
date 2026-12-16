@@ -40,6 +40,20 @@ function verificarDesafio(q) {
   if (tk && q['hub.mode'] === 'subscribe' && v.length === tk.length && crypto.timingSafeEqual(Buffer.from(v), Buffer.from(tk))) return String(q['hub.challenge'] || '');
   return null;
 }
+// ultima publicacao publica de um perfil profissional (Business Discovery, API oficial, so leitura)
+async function ultimaPublicacao(handle) {
+  const ig = env('IG_USER_ID'); if (!configurado() || !ig) return { ok: false, msg: 'O Instagram do Instituto ainda não está conectado (faltam variáveis na Vercel). Abra o perfil e descreva a publicação.' };
+  const u = String(handle || '').replace(/^@/, ''); if (!/^[A-Za-z0-9._]{1,30}$/.test(u)) return { ok: false, msg: 'Perfil inválido.' };
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 12000);
+  try {
+    const campos = encodeURIComponent(`business_discovery.username(${u}){media.limit(3){caption,permalink,timestamp}}`);
+    const r = await fetch('https://graph.facebook.com/v21.0/' + encodeURIComponent(ig) + '?fields=' + campos, { signal: ac.signal, headers: { authorization: 'Bearer ' + token() } });
+    const j = await r.json().catch(() => ({}));
+    const m = r.ok && j.business_discovery && j.business_discovery.media && j.business_discovery.media.data && j.business_discovery.media.data[0];
+    if (!m) return { ok: false, msg: 'Não consegui ler as publicações (o perfil precisa ser comercial ou de criador e público). Abra o perfil e descreva a publicação.' };
+    return { ok: true, permalink: String(m.permalink || ''), legenda: String(m.caption || ''), quando: m.timestamp || null };
+  } catch (e) { return { ok: false, msg: 'Sem resposta da Meta agora. Tente de novo ou descreva a publicação.' }; } finally { clearTimeout(t); }
+}
 async function graph(caminho, corpo) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), 15000); let r;
   try { r = await fetch('https://graph.facebook.com/v21.0/' + caminho, { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token() }, body: JSON.stringify(corpo) }); }
@@ -348,4 +362,4 @@ function register(c) {
   R('POST', '/api/admin/social/pausar', async ({ db, user, body }) => { await grava(db, 'so_pausa_ate', new Date(Date.now() + 7 * 864e5).toISOString()); await grava(db, 'so_pausa_motivo', str(body.motivo, 120) || 'pausa manual da equipe'); await audit(db, user, 'social.pausar', null, {}); return { ok: true }; });
   R('POST', '/api/admin/social/retomar', async ({ db, user }) => { await grava(db, 'so_pausa_ate', ''); await grava(db, 'so_pausa_motivo', ''); await audit(db, user, 'social.retomar', null, {}); return { ok: true }; });
 }
-module.exports = { rotina: rotinaSocial, register, webhook, verificarDesafio, processarEntrada, parseEntrada, enviar, analisar, classificarRegras, configurado, urlsForaDoSite };
+module.exports = { ultimaPublicacao, rotina: rotinaSocial, register, webhook, verificarDesafio, processarEntrada, parseEntrada, enviar, analisar, classificarRegras, configurado, urlsForaDoSite };

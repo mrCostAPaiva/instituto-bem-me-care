@@ -113,16 +113,43 @@ const primeiro = n => String(n || '').trim().split(/\s+/)[0] || '';
 const OBS_NEUTRA = 'Entramos em contato porque acreditamos que a sua empresa pode se identificar com a nossa causa.';
 const RESUMO_PADRAO = 'reúne empresas e pessoas em uma rede de solidariedade para apoiar ações sociais';
 // o mesmo texto do modelo aprovado na Meta: o revisor ve exatamente o que sera enviado
-function parametrosWhatsApp(e, resumo) {
-  const obs = e.resumo_obs ? 'Vimos no site da ' + e.nome + ' que ' + e.resumo_obs.replace(/\.$/, '') + '.' : OBS_NEUTRA;
-  return [primeiro(e.contato_nome) || 'equipe', obs, e.nome, String(resumo || RESUMO_PADRAO).replace(/[\r\n]+/g, ' ').replace(/\.$/, '')];
+/* Abordagem aprovada (Reconhecimento, Aproximacao, Relacionamento): sem pedido de doacao no primeiro contato.
+   Tres modelos, para nunca afirmar o que nao aconteceu:
+   - recente: curtida e comentario feitos ha pouco (usa "Acabamos de passar")
+   - anterior: curtida e comentario feitos, mas ja faz um tempo
+   - sem: sem interacao verificada (nao alega nenhuma) */
+const TEXTO_WA = {
+  recente: 'Olá, pessoal do {{1}}! Tudo bem?\nAqui é da equipe do Instituto Bem Me Care. Acabamos de passar pelo perfil de vocês no Instagram, vimos a publicação sobre {{2}} e, inclusive, deixamos nossa curtida e um comentário por lá. Aproveitamos para conhecer um pouco mais do trabalho de vocês.\nEstamos nos aproximando de empresas e empreendedores para compartilhar algumas iniciativas sociais que desenvolvemos através do Instituto. Gostaríamos de conhecer melhor vocês e também apresentar um pouco do nosso trabalho. Nosso Instagram é {{3}}. Podemos conversar? Se preferir não receber novas mensagens, responda SAIR.',
+  anterior: 'Olá, pessoal do {{1}}! Tudo bem?\nAqui é da equipe do Instituto Bem Me Care. Passamos pelo perfil de vocês no Instagram, vimos a publicação sobre {{2}} e, inclusive, deixamos nossa curtida e um comentário por lá. Aproveitamos para conhecer um pouco mais do trabalho de vocês.\nEstamos nos aproximando de empresas e empreendedores para compartilhar algumas iniciativas sociais que desenvolvemos através do Instituto. Gostaríamos de conhecer melhor vocês e também apresentar um pouco do nosso trabalho. Nosso Instagram é {{3}}. Podemos conversar? Se preferir não receber novas mensagens, responda SAIR.',
+  sem: 'Olá, pessoal do {{1}}! Tudo bem?\nAqui é da equipe do Instituto Bem Me Care. Estamos nos aproximando de empresas e empreendedores para compartilhar algumas iniciativas sociais que desenvolvemos através do Instituto.\nGostaríamos de conhecer melhor vocês e também apresentar um pouco do nosso trabalho. Nosso Instagram é {{2}}. Podemos conversar? Se preferir não receber novas mensagens, responda SAIR.'
+};
+// @usuario a partir de um link ou @ salvo; null se nao houver
+function handleInsta(v) {
+  const t = String(v || '').trim(); if (!t) return null;
+  const m = t.match(/instagram\.com\/([A-Za-z0-9._]{1,30})/i) || t.match(/^@?([A-Za-z0-9._]{1,30})$/);
+  return m ? '@' + m[1].replace(/\/+$/, '') : null;
 }
-function textoWhatsApp(e, resumo) {
-  const [a, b, c, d] = parametrosWhatsApp(e, resumo);
-  return `Olá, ${a}! Aqui é a equipe do Instituto Bem Me Care. ${b} O Instituto é uma associação civil sem fins lucrativos que ${d}. Posso enviar os detalhes das opções de apoio, pontual ou mensal, para a ${c}? Se preferir não receber novas mensagens, responda SAIR.`;
+const limpaTrecho = t => String(t || '').replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').replace(/[.!?\s]+$/, '').trim().slice(0, 120);
+// ctx: { instaInstituto, interacao: { curtiu, comentou, publicacao, feita_em }|null, recenteH }
+function variante(ctx, agora) {
+  const i = ctx && ctx.interacao;
+  if (!i || !i.curtiu || !i.comentou || limpaTrecho(i.publicacao).length < 8 || !i.feita_em) return 'sem';
+  const h = ((agora || Date.now()) - new Date(i.feita_em).getTime()) / 36e5;
+  return h <= (Number(ctx.recenteH) || 12) ? 'recente' : 'anterior';
 }
+function parametrosWhatsApp(e, ctx, agora) {
+  const v = variante(ctx, agora), perfil = handleInsta(e.instagram) || e.nome, inst = ctx && ctx.instaInstituto || '';
+  return { variante: v, params: v === 'sem' ? [perfil, inst] : [perfil, limpaTrecho(ctx.interacao.publicacao), inst] };
+}
+function textoWhatsApp(e, ctx, agora) {
+  const { variante: v, params } = parametrosWhatsApp(e, ctx, agora);
+  return preencher(v, params);
+}
+function preencher(v, params) { return TEXTO_WA[v].replace(/\{\{(\d)\}\}/g, (_, n) => params[Number(n) - 1] || ''); }
 // comentario publico sugerido para a equipe postar manualmente no perfil da empresa (sem link, sem pedido, sem promessa)
-function comentarioSugerido(e) {
+function comentarioSugerido(e, publicacao) {
+  const d = limpaTrecho(publicacao);
+  if (d.length >= 8) return `Adoramos a publicação sobre ${d}! Parabéns pelo trabalho de vocês. Um abraço do Instituto Bem Me Care.`;
   const nome = String(e.nome || '').trim();
   return `Parabéns pelo trabalho${nome ? ', ' + nome : ''}! Admiramos o cuidado de vocês com a comunidade. Um abraço do Instituto Bem Me Care.`;
 }
@@ -172,4 +199,4 @@ async function responderFaq(historico, ctx) {
   if (!t) return { texto: RESPOSTA_FALHA, encaminhar: true, interesse: false, ia: false };
   return { texto: t.slice(0, 900), encaminhar: enc, interesse: int, ia: true };
 }
-module.exports = { _deps, CRITERIOS_PADRAO, RESUMO_PADRAO, criterios, normSite, ipPrivado, lerSite, pontuar, resumir, textoWhatsApp, parametrosWhatsApp, comentarioSugerido, textoEmail, ehSair, responderFaq, RESPOSTA_FALHA, OBS_NEUTRA, primeiro };
+module.exports = { _deps, CRITERIOS_PADRAO, RESUMO_PADRAO, criterios, normSite, ipPrivado, lerSite, pontuar, resumir, textoWhatsApp, parametrosWhatsApp, preencher, variante, handleInsta, limpaTrecho, TEXTO_WA, comentarioSugerido, textoEmail, ehSair, responderFaq, RESPOSTA_FALHA, OBS_NEUTRA, primeiro };
