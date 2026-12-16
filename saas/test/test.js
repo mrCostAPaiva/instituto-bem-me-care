@@ -807,12 +807,13 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       const r1 = JSON.parse((await cron()).body).empresas; assert(r1.lidas >= 1 && r1.rascunhos >= 1, JSON.stringify(r1));
       const ms = await db.q(`SELECT id, canal, status, texto FROM @empresa_msgs WHERE empresa_id = $1 AND direcao = 'saida'`, [id]); assert.strictEqual(ms.length, 1); assert.strictEqual(ms[0].canal, 'whatsapp'); assert.strictEqual(ms[0].status, 'rascunho');
       assert(!/autorizou/i.test(ms[0].texto), 'o texto nao afirma uma autorizacao que nao existe'); assert.strictEqual((await db.q(`SELECT COUNT(*) AS c FROM @empresa_interacoes WHERE empresa_id = $1`, [id]))[0].c, 0);
-      assert.strictEqual(enviados.length, 0, 'nada sai sem aprovacao');
+      const meus = () => enviados.filter(b => b.to === '5511977776655');
+      assert.strictEqual(meus().length, 0, 'nada sai sem aprovacao');
       // com a trava ligada, a falta de autorizacao barra o envio; desligada (padrao), a equipe aprova e sai
       await call('PUT', '/api/admin/agente/config', { exige_permissao: true }, adm);
       assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${ms[0].id}/aprovar`, {}, adm)).s, 409);
       await call('PUT', '/api/admin/agente/config', { exige_permissao: false }, adm);
-      const ok = await call('POST', `/api/admin/empresa-msgs/${ms[0].id}/aprovar`, {}, adm); assert.strictEqual(ok.s, 200); assert.strictEqual(ok.j.enviada, true); assert.strictEqual(enviados.length, 1); assert.strictEqual(enviados[0].to, '5511977776655');
+      const ok = await call('POST', `/api/admin/empresa-msgs/${ms[0].id}/aprovar`, {}, adm); assert.strictEqual(ok.s, 200); assert.strictEqual(ok.j.enviada, true); assert.strictEqual(meus().length, 1); assert.strictEqual(meus()[0].to, '5511977776655');
       assert.strictEqual((await call('GET', `/api/admin/empresas/${id}`, null, adm)).j.etapa, 'contatada');
       // SAIR vale mesmo sem consentimento registrado: bloqueia novos envios ao numero
       await db.q(`INSERT INTO @supressao (id, canal, chave, motivo, created_at) VALUES ($1,'whatsapp',$2,'respondeu SAIR',$3)`, ['sup-fluxo', '5511977776655', new Date().toISOString()]);

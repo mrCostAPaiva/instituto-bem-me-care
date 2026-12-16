@@ -28,7 +28,7 @@ async function api(method, path, body) {
   }
   return j;
 }
-function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); }
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 5000); }
 function sheet(title, body, foot) {
   const d = $('#sheet');
   d.innerHTML = `<div class="sh"><div class="sh-h"><h3>${esc(title)}</h3><button class="x" type="button" data-close aria-label="Fechar">×</button></div><div class="sh-b">${body}</div>${foot ? `<div class="sh-f">${foot}</div>` : ''}</div>`;
@@ -315,7 +315,7 @@ function passoHtml(p, fase) {
   const rodape = fase === 3 ? '' : `<div class="small muted" style="margin-top:4px">${p.onde ? 'Onde: ' + esc(p.onde) : ''}</div>`;
   const acao = p.testar ? `<button class="btn btn-ghost btn-sm" data-jt="${p.testar}">Testar agora</button>` : '';
   const man = p.manual ? `<button class="btn btn-ghost btn-sm" data-jm="${p.id}" data-f="${feito ? '0' : '1'}">${feito ? 'Desmarcar' : 'Marcar como feito'}</button>` : '';
-  const ir = p.link && !feito ? `<a class="btn btn-ghost btn-sm" href="${esc(p.link)}">Abrir</a>` : '';
+  const ir = p.link ? `<a class="btn btn-ghost btn-sm" href="${esc(p.link)}">${feito ? 'Abrir mesmo assim' : 'Abrir'}</a>` : '';
   const q = fase === 3 ? (p.id === 'rotina' ? '<span class="pill green">automático</span>' : `<span class="pill ${p.qtd ? 'gold' : 'green'}">${p.qtd ? p.qtd + ' a fazer' : 'em dia'}</span>`) : `<span class="pill ${feito ? 'green' : 'gold'}">${feito ? 'feito' : 'falta'}</span>`;
   return `<div class="passo ${feito ? 'ok' : ''}"><div class="pn">${fase === 3 ? esc(p.hora) : ICO[p.status] || '•'}</div><div class="pc"><div class="row between" style="gap:8px;align-items:flex-start"><b>${esc(p.titulo)}</b>${q}</div><div class="small muted" style="margin-top:2px">${esc(p.detalhe || '')}</div>${p.ultimo ? `<div class="small" style="margin-top:2px">${esc(p.ultimo)}</div>` : ''}${rodape}<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${ir}${acao}${man}</div></div></div>`;
 }
@@ -329,8 +329,8 @@ function jornadaHtml(j) {
   ${j.fases.map(f => { const aberto = f.n === 3 || f.passos.some(p => p.status !== 'ok'); const pend = f.passos.filter(p => p.status !== 'ok').length; return `<details class="fase" ${aberto ? 'open' : ''}><summary><span class="fn">${f.n}</span><span><b>${esc(f.titulo)}</b><br><small class="muted">${esc(f.quando)}${f.n === 3 ? '' : ' · ' + (pend ? pend + ' pendente' + (pend > 1 ? 's' : '') : 'completa')}</small></span></summary>${f.passos.map(p => passoHtml(p, f.n)).join('')}</details>`; }).join('')}`;
 }
 function ligaJornada(recarrega) {
-  $$('[data-jt]').forEach(b => b.onclick = () => run(b, async () => { b.textContent = 'Testando…'; const r = await api('POST', '/api/admin/jornada/testar', { alvo: b.dataset.jt }); toast(r.ok ? 'Conexão confirmada' : (r.msg || 'Falhou')); recarrega(); }));
-  $$('[data-jm]').forEach(b => b.onclick = () => run(b, async () => { await api('POST', '/api/admin/jornada/marcar', { id: b.dataset.jm, feito: b.dataset.f === '1' }); recarrega(); }));
+  $$('[data-jt]').forEach(b => b.onclick = () => run(b, async () => { b.textContent = 'Testando…'; const r = await api('POST', '/api/admin/jornada/testar', { alvo: b.dataset.jt }); toast(r.ok ? 'Conexão confirmada' : (r.msg || 'Falhou')); const y = window.scrollY; await recarrega(); window.scrollTo(0, y); }));
+  $$('[data-jm]').forEach(b => b.onclick = () => run(b, async () => { await api('POST', '/api/admin/jornada/marcar', { id: b.dataset.jm, feito: b.dataset.f === '1' }); const y = window.scrollY; await recarrega(); window.scrollTo(0, y); }));
   const lb = $('#lote'); if (lb) lb.onclick = () => run(lb, async () => {
     const { itens } = await api('GET', '/api/admin/lote');
     if (!itens.length) { toast('Nada seguro para aprovar agora. O que tem dado pessoal, crítica ou prioridade alta fica para você ler.'); return; }
