@@ -405,7 +405,7 @@ function register(c) {
     let variante = null, params = null;
     if (canal === 'whatsapp') {
       const ctx = await ctxWa(db, e);
-      if (!ctx.instaInstituto) throw new HttpError(409, 'Cadastre o @ oficial do Instagram do Instituto em Ajustes do agente: a mensagem de abordagem o cita.', { codigo: 'sem_insta' });
+      if (!ctx.instaInstituto) throw new HttpError(409, 'Cadastre o @ oficial do Instagram do Instituto em Ajustes (menu 11): a mensagem de abordagem o cita.', { codigo: 'sem_insta' });
       const w = ag.parametrosWhatsApp(e, ctx); variante = w.variante; params = JSON.stringify(w.params); texto = ag.preencher(variante, w.params);
     } else { const m = ag.textoEmail(e, base(), resumoProj); texto = m.texto; assunto = m.assunto; }
     await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, assunto, status, autor, created_at, variante, params) VALUES ($1,$2,$3,'saida',$4,$5,'rascunho','agente',$6,$7,$8)`, [id, e.id, canal, texto, assunto, nowIso(), variante, params]);
