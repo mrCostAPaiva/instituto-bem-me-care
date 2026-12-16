@@ -37,7 +37,7 @@ function assinaturaOk(raw, header, secret) {
 }
 function verificarDesafio(q) {
   const tk = verifyToken(), v = String(q['hub.verify_token'] || '');
-  if (tk && q['hub.mode'] === 'subscribe' && v.length === tk.length && crypto.timingSafeEqual(Buffer.from(v), Buffer.from(tk))) return String(q['hub.challenge'] || '');
+  if (tk && q['hub.mode'] === 'subscribe' && Buffer.byteLength(v) === Buffer.byteLength(tk) && crypto.timingSafeEqual(Buffer.from(v), Buffer.from(tk))) return String(q['hub.challenge'] || '');
   return null;
 }
 // ultima publicacao publica de um perfil profissional (Business Discovery, API oficial, so leitura)

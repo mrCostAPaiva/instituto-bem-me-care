@@ -418,6 +418,14 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual((await call('POST', `/api/admin/empresas/${emp1}/rascunho`, { canal: 'email' }, adm)).s, 409);
     } finally { global.fetch = realFetch; }
   });
+  await t('whatsapp: verificacao do webhook aceita so o token exato e nunca quebra com acentos', async () => {
+    const E = require('../lib/empresas'); process.env.WHATSAPP_VERIFY_TOKEN = 'token-verifica-ação-123';
+    assert.strictEqual(E.verificarDesafio({ 'hub.mode': 'subscribe', 'hub.verify_token': 'token-verifica-ação-123', 'hub.challenge': '42' }), '42');
+    assert.strictEqual(E.verificarDesafio({ 'hub.mode': 'subscribe', 'hub.verify_token': 'token-verifica-acao-123', 'hub.challenge': '42' }), null);
+    assert.strictEqual(E.verificarDesafio({ 'hub.mode': 'subscribe', 'hub.verify_token': 'outro', 'hub.challenge': '42' }), null);
+    assert.strictEqual(E.verificarDesafio({ 'hub.verify_token': 'token-verifica-ação-123' }), null);
+    delete process.env.WHATSAPP_VERIFY_TOKEN; assert.strictEqual(E.verificarDesafio({ 'hub.mode': 'subscribe', 'hub.verify_token': 'x', 'hub.challenge': '1' }), null);
+  });
   await t('agente: webhook confere assinatura; SAIR entra na lista de saida; perguntas sao respondidas e encaminhadas; mensagem repetida e ignorada', async () => {
     const realFetch = global.fetch; const db = await getDb(); const sent = [];
     process.env.WHATSAPP_APP_SECRET = 'segredo-app-meta'; process.env.WHATSAPP_VERIFY_TOKEN = 'verifica-123';

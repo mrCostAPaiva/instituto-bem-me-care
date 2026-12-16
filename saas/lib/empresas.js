@@ -611,7 +611,7 @@ function register(c) {
 /* ---------- WhatsApp: webhook (verificacao e eventos) ---------- */
 function verificarDesafio(q) {
   const tk = String(process.env.WHATSAPP_VERIFY_TOKEN || '').trim();
-  if (tk && q['hub.mode'] === 'subscribe' && q['hub.verify_token'] && q['hub.verify_token'].length === tk.length && crypto.timingSafeEqual(Buffer.from(q['hub.verify_token']), Buffer.from(tk))) return String(q['hub.challenge'] || '');
+  if (tk && q['hub.mode'] === 'subscribe' && q['hub.verify_token'] && Buffer.byteLength(q['hub.verify_token']) === Buffer.byteLength(tk) && crypto.timingSafeEqual(Buffer.from(q['hub.verify_token']), Buffer.from(tk))) return String(q['hub.challenge'] || '');
   return null;
 }
 async function porTelefone(db, tel) {
