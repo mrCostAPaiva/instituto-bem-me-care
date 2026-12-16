@@ -839,6 +839,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       const c = await call('POST', '/api/admin/empresas', { nome: 'Padaria do Lote', telefone: '11 96666-5544', cidade: 'São Paulo', origem: 'manual' }, adm); assert.strictEqual(c.s, 200, JSON.stringify(c.j));
       const id = c.j.empresa ? c.j.empresa.id : c.j.id;
       const rd = await call('POST', `/api/admin/empresas/${id}/rascunho`, { canal: 'whatsapp' }, adm); assert.strictEqual(rd.s, 200, JSON.stringify(rd.j));
+      assert((await call('GET', '/api/admin/empresas?rascunho=1', null, adm)).j.empresas.some(e => e.id === id), 'filtro de mensagens para aprovar lista a empresa');
       const ag = new Date().toISOString();
       await db.q(`INSERT INTO @social_msgs (id, plataforma, tipo, origem, ext_id, autor_nome, texto, recebido_em, status, categoria, prioridade, resposta, precisa_humano, created_at) VALUES ($1,'instagram','comentario','meta','ext-lote-1','Joana','Lindo trabalho!',$2,'analisada','elogio','baixa','Muito obrigado pelas palavras!',0,$2)`, ['sm-lote-1', ag]);
       await db.q(`INSERT INTO @social_msgs (id, plataforma, tipo, origem, ext_id, autor_nome, texto, recebido_em, status, categoria, prioridade, resposta, precisa_humano, created_at) VALUES ($1,'instagram','comentario','meta','ext-lote-2','Rui','Meu pai tem alzheimer, ligue 11999998888',$2,'analisada','duvida','media','Vamos ajudar.',0,$2)`, ['sm-lote-2', ag]);

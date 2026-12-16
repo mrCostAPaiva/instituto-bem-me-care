@@ -227,6 +227,8 @@ function register(c) {
     if (STATUS.includes(query.status)) { p.push(query.status); w.push(`status = $${p.length}`); }
     if (query.humano === '1') w.push('precisa_humano = 1');
     if (query.permissao === '1') w.push(`cons_email_at IS NULL AND cons_whatsapp_at IS NULL AND status <> 'suprimida' AND origem <> 'whatsapp_entrada'`);
+    if (query.rascunho === '1') w.push(`id IN (SELECT empresa_id FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'rascunho')`);
+    if (query.fila === '1') w.push(`id IN (SELECT empresa_id FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'aprovada')`);
     if (query.falhas === '1') { p.push(new Date(Date.now() - 14 * 864e5).toISOString()); w.push(`id IN (SELECT empresa_id FROM @empresa_msgs WHERE status = 'falhou' AND created_at > $${p.length})`); }
     if (query.campanha) { p.push(str(query.campanha, 80)); w.push(`campanha = $${p.length}`); }
     if (query.q) { p.push('%' + str(query.q, 60).toLowerCase() + '%'); w.push(`(LOWER(nome) LIKE $${p.length} OR LOWER(COALESCE(email,'')) LIKE $${p.length} OR LOWER(COALESCE(contato_nome,'')) LIKE $${p.length})`); }
