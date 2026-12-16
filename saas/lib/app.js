@@ -912,6 +912,7 @@ route('GET', '/api/admin/export/doacoes', adminOnly, async ({ db }) => {
 });
 
 require('./empresas').register({ route, HttpError, bad, str, emailOk, digits, limited, audit, campanhaVigente, adminOnly, amigoOnly });
+require('./jornada').register({ route, HttpError, bad, str, audit, adminOnly });
 require('./social').register({ route, HttpError, bad, str, audit, adminOnly });
 const rotina = require('./rotina');
 // agendador da Vercel: envia "Authorization: Bearer <CRON_SECRET>"; sem a variavel configurada a rota fica fechada

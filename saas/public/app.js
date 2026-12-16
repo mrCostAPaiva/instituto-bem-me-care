@@ -68,8 +68,8 @@ function amigoShell(tab, inner) {
   <main class="page wrap">${inner}</main><nav class="nav" aria-label="Painel do Amigo">${T.map(t => `<a href="#/painel/${t[0]}" class="${tab === t[0] ? 'on' : ''}" ${tab === t[0] ? 'aria-current="page"' : ''}>${ic(t[2])}${t[1]}</a>`).join('')}</nav></div>`;
 }
 function adminShell(tab, inner) {
-  const T = [['resumo', 'Resumo'], ['amigos', 'Amigos'], ['agente', 'Empresas'], ['redes', 'Redes'], ['doacoes', 'Doações'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões'], ['bens', 'Bens'], ['mensagens', 'Mensagens'], ['ajustes', 'Ajustes'], ['auditoria', 'Auditoria']];
-  app.innerHTML = `<div class="shell" style="padding-bottom:30px"><header class="bar"><div class="wrap">${brand('#/admin/resumo')}<button class="btn btn-ghost btn-sm" id="sair">Sair</button></div><nav class="tabs" aria-label="Administração">${T.map(t => `<a href="#/admin/${t[0]}" class="${tab === t[0] ? 'on' : ''}">${t[1]}</a>`).join('')}</nav></header><main class="page wrap">${inner}</main></div>`;
+  const T = [['resumo', 'Hoje'], ['amigos', 'Amigos'], ['agente', 'Empresas'], ['redes', 'Redes'], ['mensagens', 'Mensagens'], ['doacoes', 'Doações'], ['bens', 'Bens'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões'], ['auditoria', 'Auditoria'], ['ajustes', 'Ajustes']];
+  app.innerHTML = `<div class="shell" style="padding-bottom:30px"><header class="bar"><div class="wrap">${brand('#/admin/resumo')}<button class="btn btn-ghost btn-sm" id="sair">Sair</button></div><nav class="tabs" aria-label="Administração">${T.map((t, i) => `<a href="#/admin/${t[0]}" class="${tab === t[0] ? 'on' : ''}"><span class="tn">${i + 1}</span> ${t[1]}</a>`).join('')}</nav></header><main class="page wrap">${inner}</main></div>`;
   $('#sair').onclick = logout;
 }
 async function logout() { try { await api('POST', '/api/auth/logout', {}); } catch (e) { /* ok */ } me = null; location.hash = '#/'; route(); }
@@ -308,16 +308,52 @@ async function vMais() {
 
 /* ---------- admin ---------- */
 const lbl = { pendente: ['Pendente', 'gold'], ativo: ['Ativo', 'green'], suspenso: ['Suspenso', 'red'] };
+/* ---------- Hoje: jornada em ordem cronologica ---------- */
+const ICO = { ok: '✓', pendente: '•' };
+function passoHtml(p, fase) {
+  const feito = p.status === 'ok';
+  const rodape = fase === 3 ? '' : `<div class="small muted" style="margin-top:4px">${p.onde ? 'Onde: ' + esc(p.onde) : ''}</div>`;
+  const acao = p.testar ? `<button class="btn btn-ghost btn-sm" data-jt="${p.testar}">Testar agora</button>` : '';
+  const man = p.manual ? `<button class="btn btn-ghost btn-sm" data-jm="${p.id}" data-f="${feito ? '0' : '1'}">${feito ? 'Desmarcar' : 'Marcar como feito'}</button>` : '';
+  const ir = p.link && !feito ? `<a class="btn btn-ghost btn-sm" href="${esc(p.link)}">Abrir</a>` : '';
+  const q = fase === 3 ? (p.id === 'rotina' ? '<span class="pill green">automático</span>' : `<span class="pill ${p.qtd ? 'gold' : 'green'}">${p.qtd ? p.qtd + ' a fazer' : 'em dia'}</span>`) : `<span class="pill ${feito ? 'green' : 'gold'}">${feito ? 'feito' : 'falta'}</span>`;
+  return `<div class="passo ${feito ? 'ok' : ''}"><div class="pn">${fase === 3 ? esc(p.hora) : ICO[p.status] || '•'}</div><div class="pc"><div class="row between" style="gap:8px;align-items:flex-start"><b>${esc(p.titulo)}</b>${q}</div><div class="small muted" style="margin-top:2px">${esc(p.detalhe || '')}</div>${p.ultimo ? `<div class="small" style="margin-top:2px">${esc(p.ultimo)}</div>` : ''}${rodape}<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${ir}${acao}${man}</div></div></div>`;
+}
+function jornadaHtml(j) {
+  const pr = j.prontidao, nx = j.proximo, f3 = j.fases.find(f => f.n === 3);
+  const lote = `<button class="btn btn-green btn-block" id="lote" style="margin-top:10px">Aprovar em lote o que é seguro</button>`;
+  return `<h2>Hoje</h2><p class="small muted">Tudo na ordem em que acontece. Faça de cima para baixo. O sistema marca sozinho o que consegue conferir.</p>
+  <div class="card"><div class="row between"><b>Sistema pronto</b><span class="pill ${pr.percentual === 100 ? 'green' : 'gold'}">${pr.feitos} de ${pr.total}</span></div><div class="bar"><i style="width:${pr.percentual}%"></i></div>
+  ${nx ? `<p class="small" style="margin-top:8px"><b>Próximo passo (fase ${nx.fase}):</b> ${esc(nx.titulo)}${nx.onde ? '<br><span class="muted">Onde: ' + esc(nx.onde) + '</span>' : ''}</p>${nx.link ? `<a class="btn btn-dark btn-sm" href="${esc(nx.link)}" style="margin-top:6px">Abrir</a>` : ''}` : '<p class="small" style="margin-top:8px">Tudo pronto. Só falta a rotina do dia.</p>'}
+  <p class="small muted" style="margin-top:8px">Última rotina automática: ${j.rotina.ultima ? dt(j.rotina.ultima) : 'ainda não rodou (a primeira roda às 08:30)'}</p>${lote}</div>
+  ${j.fases.map(f => { const aberto = f.n === 3 || f.passos.some(p => p.status !== 'ok'); const pend = f.passos.filter(p => p.status !== 'ok').length; return `<details class="fase" ${aberto ? 'open' : ''}><summary><span class="fn">${f.n}</span><span><b>${esc(f.titulo)}</b><br><small class="muted">${esc(f.quando)}${f.n === 3 ? '' : ' · ' + (pend ? pend + ' pendente' + (pend > 1 ? 's' : '') : 'completa')}</small></span></summary>${f.passos.map(p => passoHtml(p, f.n)).join('')}</details>`; }).join('')}`;
+}
+function ligaJornada(recarrega) {
+  $$('[data-jt]').forEach(b => b.onclick = () => run(b, async () => { b.textContent = 'Testando…'; const r = await api('POST', '/api/admin/jornada/testar', { alvo: b.dataset.jt }); toast(r.ok ? 'Conexão confirmada' : (r.msg || 'Falhou')); recarrega(); }));
+  $$('[data-jm]').forEach(b => b.onclick = () => run(b, async () => { await api('POST', '/api/admin/jornada/marcar', { id: b.dataset.jm, feito: b.dataset.f === '1' }); recarrega(); }));
+  const lb = $('#lote'); if (lb) lb.onclick = () => run(lb, async () => {
+    const { itens } = await api('GET', '/api/admin/lote');
+    if (!itens.length) { toast('Nada seguro para aprovar agora. O que tem dado pessoal, crítica ou prioridade alta fica para você ler.'); return; }
+    const d = sheet('Aprovar em lote', `<p class="small muted">Leia e desmarque o que não quiser. Só entram itens sem dado pessoal, sem crítica e sem prioridade alta. Ao confirmar, <b>o que está marcado é enviado agora</b>.</p>${itens.map((x, i) => `<label class="chk lote-i"><input type="checkbox" data-li="${i}" checked><span><b>${esc(x.titulo)}</b> <span class="pill">${esc(x.canal)}</span>${x.original ? `<span class="small muted" style="display:block">Disseram: ${esc(x.original)}</span>` : ''}<span class="small" style="display:block;margin-top:2px">${esc(x.texto)}</span></span></label>`).join('')}<p class="err" id="er" role="alert"></p>`, '<button class="btn btn-dark btn-block" id="lgo">Enviar os marcados</button>');
+    $('#lgo').onclick = () => run($('#lgo'), async () => {
+      const sel = $$('[data-li]', d).filter(c => c.checked).map(c => ({ tipo: itens[Number(c.dataset.li)].tipo, id: itens[Number(c.dataset.li)].id }));
+      if (!sel.length) { $('#er').textContent = 'Marque ao menos um item.'; return; }
+      const r = await api('POST', '/api/admin/lote/aprovar', { itens: sel }); const ok = r.resultado.filter(x => x.ok).length, no = r.resultado.filter(x => !x.ok);
+      closeSheet(); toast(`${ok} enviada(s)` + (no.length ? `, ${no.length} não saiu: ${no[0].erro}` : '')); recarrega();
+    }, $('#er'));
+  });
+}
 async function vAdmResumo() {
   adminShell('resumo', '<div class="sk"></div>');
-  const d = await api('GET', '/api/admin/dashboard'), dn = d.doacoes, g = k => dn[k] || { qtd: 0, valor_cent: 0 };
+  const [d, jr] = await Promise.all([api('GET', '/api/admin/dashboard'), api('GET', '/api/admin/jornada')]), dn = d.doacoes, g = k => dn[k] || { qtd: 0, valor_cent: 0 };
   const c = d.campanha;
-  adminShell('resumo', `<h2>Resumo</h2><div class="kpis"><div class="kpi"><b>${brl(g('confirmada').valor_cent)}</b><span>Arrecadado (${g('confirmada').qtd} doações)</span></div><div class="kpi"><b>${g('aguardando').qtd}</b><span>Aguardando confirmação (${brl(g('aguardando').valor_cent)})</span></div><div class="kpi"><b>${d.amigos.ativo}</b><span>Amigos ativos</span></div><div class="kpi"><b>${brl(d.comissoes.a_pagar || 0)}</b><span>Comissões a pagar</span></div></div>
+  adminShell('resumo', `${jornadaHtml(jr)}<h2 style="margin-top:22px">Números do Instituto</h2><div class="kpis"><div class="kpi"><b>${brl(g('confirmada').valor_cent)}</b><span>Arrecadado (${g('confirmada').qtd} doações)</span></div><div class="kpi"><b>${g('aguardando').qtd}</b><span>Aguardando confirmação (${brl(g('aguardando').valor_cent)})</span></div><div class="kpi"><b>${d.amigos.ativo}</b><span>Amigos ativos</span></div><div class="kpi"><b>${brl(d.comissoes.a_pagar || 0)}</b><span>Comissões a pagar</span></div></div>
   ${d.bens_novos ? `<div class="warn"><b>${d.bens_novos} oferta(s) de bens aguardando análise.</b> <a href="#/admin/bens">Ver</a></div>` : ''}
   ${d.mensagens_novas ? `<div class="warn"><b>${d.mensagens_novas} mensagem(ns) nova(s) do atendimento.</b> <a href="#/admin/mensagens">Ver</a></div>` : ''}
   ${d.amigos.pendente ? `<div class="warn"><b>${d.amigos.pendente} cadastro(s) de Amigos aguardando aprovação.</b> <a href="#/admin/amigos">Revisar</a></div>` : ''}
   <div class="card" style="margin-top:12px"><b>Esta semana</b><p class="small muted">${d.semana.qtd} doações confirmadas · ${brl(d.semana.valor_cent)}</p></div>
   <div class="card"><b>Gratidão Bem Me Care</b>${c ? `<p style="margin-top:6px"><span class="pill ${c.status === 'autorizada' ? 'green' : 'gold'}">${esc(c.status)}</span> ${esc(c.nome)}</p><p class="small muted" style="margin-top:6px">${c.emitidos} de ${c.total} números emitidos · ${c.pendentes_emissao} aguardando emissão</p>${c.pode_emitir.ok ? '' : `<p class="small" style="margin-top:6px;color:var(--red)">Emissão bloqueada: ${esc(c.pode_emitir.motivo)}</p>`}` : '<p class="small muted" style="margin-top:6px">Nenhuma campanha criada.</p>'}<a class="btn btn-ghost btn-sm" style="margin-top:10px" href="#/admin/gratidao">Abrir campanha</a></div>`);
+  ligaJornada(vAdmResumo);
 }
 let amFiltro = 'pendente';
 async function vAdmAmigos() {

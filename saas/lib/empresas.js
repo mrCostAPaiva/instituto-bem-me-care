@@ -434,6 +434,47 @@ function register(c) {
     if (m.canal === 'whatsapp' && body.enviar !== false) { await enviarWhatsApp(db, e, m, user); return { ok: true, enviada: true }; }
     return { ok: true, enviada: false };
   });
+  /* ---- aprovar em lote: a equipe vê exatamente o que será enviado e confirma com um toque ---- */
+  const dnaL = require('./dna'), socL = require('./social');
+  async function elegiveisLote(db) {
+    const itens = [];
+    const em = await db.q(`SELECT m.id, m.texto, e.id AS eid, e.nome FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.direcao = 'saida' AND m.status = 'rascunho' AND m.canal = 'whatsapp' AND m.autor = 'agente' AND e.anonimizada = 0 AND e.precisa_humano = 0 ORDER BY m.created_at LIMIT 15`);
+    for (const m of em) { const e = await get(db, m.eid); const p = await podeContatar(db, e, 'whatsapp'); if (p.ok) itens.push({ tipo: 'empresa', id: m.id, titulo: m.nome, texto: m.texto, canal: 'WhatsApp para empresa' }); }
+    const sm = await db.q(`SELECT id, autor_nome, plataforma, tipo, texto, resposta, categoria, prioridade FROM @social_msgs WHERE status = 'analisada' AND origem = 'meta' AND precisa_humano = 0 ORDER BY created_at LIMIT 40`);
+    for (const m of sm) {
+      const r = String(m.resposta || '').trim();
+      if (!r || m.prioridade === 'alta' || ['spam', 'critica_suporte'].includes(m.categoria) || dnaL.respostaProibida(r) || dnaL.temDadoSensivel(m.texto) || socL.urlsForaDoSite(r).length) continue;
+      itens.push({ tipo: 'social', id: m.id, titulo: (m.autor_nome || 'Pessoa') + ' · ' + m.plataforma + (m.tipo === 'dm' ? ' (mensagem)' : ' (comentário)'), texto: r, original: m.texto, canal: 'Resposta nas redes' });
+      if (itens.filter(x => x.tipo === 'social').length >= 15) break;
+    }
+    return itens;
+  }
+  route('GET', '/api/admin/lote', adminOnly, async ({ db }) => ({ itens: await elegiveisLote(db) }));
+  route('POST', '/api/admin/lote/aprovar', adminOnly, async ({ db, user, body }) => {
+    const pedidos = Array.isArray(body.itens) ? body.itens.slice(0, 30) : [];
+    const ok = new Set((await elegiveisLote(db)).map(x => x.tipo + ':' + x.id));
+    const out = []; let paraEmpresas = true;
+    for (const it of pedidos) {
+      const chave = String(it.tipo) + ':' + String(it.id);
+      if (!ok.has(chave)) { out.push({ ...it, ok: false, erro: 'Já mudou desde que você abriu a lista. Reabra o lote.' }); continue; }
+      try {
+        if (it.tipo === 'empresa') {
+          if (!paraEmpresas) { out.push({ ...it, ok: false, erro: 'Parou: limite diário atingido. Continua amanhã.' }); continue; }
+          const m = await getMsg(db, it.id), e = await get(db, m.empresa_id);
+          await db.q(`UPDATE @empresa_msgs SET status = 'aprovada', aprovado_por = $1 WHERE id = $2`, [user.id, m.id]);
+          await evento(db, user, 'aprovar', e.id, { msg: m.id, canal: m.canal, lote: true });
+          await enviarWhatsApp(db, e, m, user);
+        } else {
+          await db.q(`UPDATE @social_msgs SET status = 'aprovada', aprovada_por = $1, updated_at = $2 WHERE id = $3 AND status = 'analisada'`, [user && user.email || null, nowIso(), it.id]);
+          await audit(db, user, 'social.aprovar', it.id, { lote: true });
+          await socL.enviar(db, it.id, user && user.email || 'equipe');
+        }
+        out.push({ ...it, ok: true });
+      } catch (err) { if (err && err.status === 429) paraEmpresas = false; out.push({ ...it, ok: false, erro: String(err && err.message || err).slice(0, 200) }); }
+    }
+    await audit(db, user, 'lote.aprovar', String(pedidos.length), { enviadas: out.filter(x => x.ok).length });
+    return { resultado: out.map(x => ({ tipo: x.tipo, id: x.id, ok: x.ok, erro: x.erro || null })) };
+  });
   route('POST', '/api/admin/empresa-msgs/:id/marcar-enviada', adminOnly, async ({ db, user, params }) => {
     const m = await getMsg(db, params.id), e = await get(db, m.empresa_id);
     if (m.canal !== 'email' || m.status !== 'aprovada') throw new HttpError(409, 'Aprove o e-mail antes de marcá-lo como enviado.');

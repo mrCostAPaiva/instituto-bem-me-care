@@ -172,3 +172,14 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 .lnk{color:inherit;text-decoration:none}.lnk:active{background:var(--mist)}
 .chat-l{display:flex;flex-direction:column;gap:8px}.bub{max-width:88%;padding:9px 12px;border-radius:14px;font-size:14px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 .bub span{display:block;margin-top:4px;font-size:11px;opacity:.7}.bub.in{align-self:flex-start;background:var(--mist);border:1px solid var(--line)}.bub.out{align-self:flex-end;background:#E7F5D6;border:1px solid #cfe8b3}
+
+/* Hoje: jornada em ordem cronologica */
+.tabs a .tn{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--mist);color:var(--ink);font-size:11px;margin-right:4px}.tabs a.on .tn{background:#fff}
+.bar{height:10px;background:var(--mist);border-radius:99px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--green);border-radius:99px}
+.fase{margin-top:12px;background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.fase>summary{list-style:none;display:flex;gap:12px;align-items:center;padding:14px 16px;cursor:pointer;min-height:48px}.fase>summary::-webkit-details-marker{display:none}
+.fn{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;font-weight:800}
+.passo{display:flex;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}.passo.ok{opacity:.72}
+.pn{flex:none;min-width:34px;height:34px;padding:0 6px;display:grid;place-items:center;border-radius:999px;background:var(--mist);font:800 12px var(--sans);color:var(--blue)}.passo.ok .pn{background:var(--green);color:#fff}
+.pc{flex:1;min-width:0}.lote-i{align-items:flex-start;margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:14px}
+.pc .row .pill{flex:none}.pc b{min-width:0;overflow-wrap:anywhere}.passo{overflow:hidden}

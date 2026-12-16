@@ -821,6 +821,36 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual(dois.s, 409, 'o mesmo telefone nao gera segundo cadastro');
     } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; delete process.env.CRON_SECRET; delete process.env.WHATSAPP_TOKEN; delete process.env.WHATSAPP_PHONE_ID; }
   });
+  await t('jornada em ordem cronologica; passos manuais; lote mostra o que sera enviado e revalida', async () => {
+    const db = await getDb(), realFetch = global.fetch;
+    process.env.WHATSAPP_TOKEN = 'EAAG-token-de-teste-1234567890'; process.env.WHATSAPP_PHONE_ID = '12345';
+    let env2 = []; global.fetch = async (u, o) => String(u).includes('graph.facebook.com') ? (env2.push(1), { ok: true, json: async () => ({ messages: [{ id: 'wamid.LOTE' + env2.length }] }) }) : realFetch(u, o);
+    try {
+      const j = await call('GET', '/api/admin/jornada', null, adm); assert.strictEqual(j.s, 200);
+      assert.deepStrictEqual(j.j.fases.map(f => f.n), [1, 2, 3, 4], 'fases em ordem');
+      assert(j.j.fases[2].passos[0].hora === '08:30' && j.j.fases[2].passos.map(p => p.hora).join() === ['08:30', '1º', '2º', '3º', '4º', '5º', '6º', '7º', '8º', '9º'].join(), 'rotina do dia numerada');
+      assert(j.j.prontidao.total > 5 && j.j.proximo, 'tem proximo passo');
+      assert(!JSON.stringify(j.j).includes('EAAG-token'), 'nenhum segredo na resposta');
+      assert.strictEqual((await call('POST', '/api/admin/jornada/marcar', { id: 'inventado', feito: true }, adm)).s, 400);
+      assert.strictEqual((await call('POST', '/api/admin/jornada/marcar', { id: 'teste_pix', feito: true }, adm)).s, 200);
+      const j2 = (await call('GET', '/api/admin/jornada', null, adm)).j; assert.strictEqual(j2.fases[3].passos.find(p => p.id === 'teste_pix').status, 'ok');
+      // lote
+      const c = await call('POST', '/api/admin/empresas', { nome: 'Padaria do Lote', telefone: '11 96666-5544', cidade: 'São Paulo', origem: 'manual' }, adm); assert.strictEqual(c.s, 200, JSON.stringify(c.j));
+      const id = c.j.empresa ? c.j.empresa.id : c.j.id;
+      const rd = await call('POST', `/api/admin/empresas/${id}/rascunho`, { canal: 'whatsapp' }, adm); assert.strictEqual(rd.s, 200, JSON.stringify(rd.j));
+      const ag = new Date().toISOString();
+      await db.q(`INSERT INTO @social_msgs (id, plataforma, tipo, origem, ext_id, autor_nome, texto, recebido_em, status, categoria, prioridade, resposta, precisa_humano, created_at) VALUES ($1,'instagram','comentario','meta','ext-lote-1','Joana','Lindo trabalho!',$2,'analisada','elogio','baixa','Muito obrigado pelas palavras!',0,$2)`, ['sm-lote-1', ag]);
+      await db.q(`INSERT INTO @social_msgs (id, plataforma, tipo, origem, ext_id, autor_nome, texto, recebido_em, status, categoria, prioridade, resposta, precisa_humano, created_at) VALUES ($1,'instagram','comentario','meta','ext-lote-2','Rui','Meu pai tem alzheimer, ligue 11999998888',$2,'analisada','duvida','media','Vamos ajudar.',0,$2)`, ['sm-lote-2', ag]);
+      const l = (await call('GET', '/api/admin/lote', null, adm)).j.itens;
+      assert(l.some(x => x.tipo === 'empresa' && x.titulo === 'Padaria do Lote'), 'rascunho de empresa elegivel');
+      assert(l.some(x => x.id === 'sm-lote-1') && !l.some(x => x.id === 'sm-lote-2'), 'dado sensivel nunca entra no lote');
+      const emp = l.find(x => x.tipo === 'empresa');
+      const r = (await call('POST', '/api/admin/lote/aprovar', { itens: [{ tipo: 'empresa', id: emp.id }, { tipo: 'empresa', id: 'nao-estava-na-lista' }] }, adm)).j.resultado;
+      assert.strictEqual(r[0].ok, true, JSON.stringify(r)); assert.strictEqual(r[1].ok, false); assert.strictEqual(env2.length, 1, 'um envio');
+      assert((await call('GET', '/api/admin/lote', null, adm)).j.itens.every(x => x.id !== emp.id), 'nao reaparece');
+      assert.strictEqual((await call('GET', '/api/admin/jornada', null, null)).s, 401);
+    } finally { global.fetch = realFetch; delete process.env.WHATSAPP_TOKEN; delete process.env.WHATSAPP_PHONE_ID; }
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();
 
