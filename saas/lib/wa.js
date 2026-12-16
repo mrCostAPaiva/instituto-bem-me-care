@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const env = k => String(process.env[k] || '').trim();
 const configurado = () => !!(env('WHATSAPP_TOKEN').length > 20 && env('WHATSAPP_PHONE_ID'));
-const templateNome = () => env('WHATSAPP_TEMPLATE') || 'convite_empresa_amiga';
+const templateNome = () => env('WHATSAPP_TEMPLATE') || 'convite_empresa_amiga_v2';
 const limpaParam = s => String(s || '').replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 300);
 
 // telefone brasileiro em digitos com DDI 55; null se nao parece valido

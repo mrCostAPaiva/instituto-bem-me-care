@@ -18,7 +18,7 @@ const ALFA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const rcode = n => { const b = crypto.randomBytes(n); let s = ''; for (let i = 0; i < n; i++) s += ALFA[b[i] % ALFA.length]; return s; };
 const num = v => Number(v || 0);
 const hostDe = s => { try { return new URL(s).hostname.replace(/^www\./, ''); } catch (e) { return null; } };
-const AG_DEF = { ag_fase: 'piloto', ag_limite_dia: '20', ag_faq_auto: '1', ag_retencao_dias: '365', ag_auto: '1', ag_retencao_auto: '0', ag_resumo_projeto: ag.RESUMO_PADRAO, ag_criterios: '' };
+const AG_DEF = { ag_fase: 'piloto', ag_limite_dia: '20', ag_faq_auto: '1', ag_retencao_dias: '365', ag_auto: '1', ag_retencao_auto: '0', ag_exige_permissao: '0', ag_espera_h: '24', ag_interacoes_dia: '8', ag_resumo_projeto: ag.RESUMO_PADRAO, ag_criterios: '' };
 async function cfgAg(db) {
   const c = Object.assign({}, AG_DEF);
   (await db.q(`SELECT chave, valor FROM @config`)).forEach(r => { if (r.chave in AG_DEF) c[r.chave] = r.valor; });
@@ -38,11 +38,23 @@ async function suprimir(db, canal, chave, motivo) {
   catch (e) { if (!isUnique(e)) throw e; }
 }
 // regra unica antes de QUALQUER envio: consentimento do canal, contato, lista de saida, cadastro ativo
+const numeroWa = e => e.cons_whatsapp_numero || (e.telefone ? wa.normTel(e.telefone) : null);
+async function exigePermissao(db) { const r = (await db.q(`SELECT valor FROM @config WHERE chave = 'ag_exige_permissao'`))[0]; return !!r && r.valor === '1'; }
+// endereco de perfil do Instagram ou Facebook (aceita link ou @usuario); devolve null quando nao for um perfil
+function redeUrl(x, tipo) {
+  const t = String(x || '').trim(); if (!t) return null;
+  const m = t.match(/^(?:https?:\/\/)?(?:www\.|m\.|pt-br\.)?(instagram|facebook)\.com\/([A-Za-z0-9_.\-\/]+)/i);
+  if (m) { const r = m[1].toLowerCase(), c = m[2].replace(/[\/.]+$/, ''); if (tipo && r !== tipo) return null; if (/^(sharer|share|plugins|tr|dialog|p|reel|explore)(\/|$)/i.test(c) || c.length < 2) return null; return `https://www.${r}.com/${c}`; }
+  if (tipo && /^@?[A-Za-z0-9_.]{2,40}$/.test(t)) return `https://www.${tipo}.com/${t.replace(/^@/, '')}`;
+  return null;
+}
 async function podeContatar(db, e, canal) {
   if (e.anonimizada) return { ok: false, motivo: 'Cadastro anonimizado.' };
   if (canal === 'whatsapp') {
-    if (!e.cons_whatsapp_at || !e.cons_whatsapp_numero) return { ok: false, motivo: 'A empresa ainda não autorizou contato por WhatsApp.' };
-    if (await suprimido(db, 'whatsapp', e.cons_whatsapp_numero)) return { ok: false, motivo: 'Este número está na lista de saída (SAIR).' };
+    const numero = numeroWa(e);
+    if (!numero) return { ok: false, motivo: 'A empresa não tem telefone cadastrado.' };
+    if (!e.cons_whatsapp_at && await exigePermissao(db)) return { ok: false, motivo: 'A empresa ainda não autorizou contato por WhatsApp.' };
+    if (await suprimido(db, 'whatsapp', numero)) return { ok: false, motivo: 'Este número está na lista de saída (SAIR).' };
     return { ok: true };
   }
   if (!e.cons_email_at || !e.email) return { ok: false, motivo: 'A empresa ainda não autorizou contato por e-mail.' };
@@ -50,6 +62,20 @@ async function podeContatar(db, e, canal) {
   return { ok: true };
 }
 
+// em que ponto do fluxo a empresa esta (derivado dos registros, nunca gravado)
+async function etapaDe(db, e) {
+  if (e.anonimizada || e.status === 'suprimida' || e.status === 'recusada') return 'encerrada';
+  if (num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE empresa_id = $1 AND direcao = 'saida' AND autor = 'agente' AND status IN ('enviada','entregue','lida')`, [e.id]))[0].c)) return 'contatada';
+  if (e.site && !e.resumo_em) return 'analise';
+  if (e.instagram || e.facebook) {
+    const t = await db.q(`SELECT status, feita_em FROM @empresa_interacoes WHERE empresa_id = $1`, [e.id]);
+    if (!t.length) return 'analise';
+    if (t.some(x => x.status === 'pendente')) return 'interacao';
+    const esp = num((await cfgAg(db)).ag_espera_h), ult = Math.max(...t.map(x => Date.parse(x.feita_em) || 0));
+    if (Date.now() - ult < esp * 36e5) return 'espera';
+  }
+  return numeroWa(e) ? 'pronta' : 'sem_telefone';
+}
 async function janelaAberta(db, empresaId) {
   const r = (await db.q(`SELECT created_at FROM @empresa_msgs WHERE empresa_id = $1 AND direcao = 'entrada' ORDER BY created_at DESC LIMIT 1`, [empresaId]))[0];
   return !!r && Date.now() - new Date(r.created_at).getTime() < 23.5 * 3600e3;
@@ -74,7 +100,7 @@ async function aoConfirmar(db, d) {
   const pw = await podeContatar(db, e, 'whatsapp');
   if (pw.ok && wa.configurado() && await janelaAberta(db, e.id)) {
     const texto = `Recebemos a doação de ${valor} da ${e.nome}. Muito obrigado por apoiar o Instituto Bem Me Care! O recibo fica disponível em ${mp.baseUrl()}/#/consulta, com o código ${d.codigo} e o e-mail da doação.`;
-    try { const r = await wa.enviarTexto(e.cons_whatsapp_numero, texto); await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, status, autor, wa_id, created_at, enviada_em) VALUES ($1,$2,'whatsapp','saida',$3,'enviada','sistema',$4,$5,$5)`, [uid(), e.id, texto, r.id || null, nowIso()]); canal = 'whatsapp'; } catch (err) { /* cai para o rascunho de e-mail */ }
+    try { const r = await wa.enviarTexto(numeroWa(e), texto); await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, status, autor, wa_id, created_at, enviada_em) VALUES ($1,$2,'whatsapp','saida',$3,'enviada','sistema',$4,$5,$5)`, [uid(), e.id, texto, r.id || null, nowIso()]); canal = 'whatsapp'; } catch (err) { /* cai para o rascunho de e-mail */ }
   }
   if (!canal && (await podeContatar(db, e, 'email')).ok) {
     const texto = `Olá, ${ag.primeiro(e.contato_nome) || 'tudo bem'}!\n\nRecebemos a doação de ${valor} da ${e.nome} (código ${d.codigo}). Muito obrigado por apoiar o Instituto Bem Me Care!\n\nO recibo de doação está disponível em ${mp.baseUrl()}/#/consulta, com o código da doação e o e-mail informado.\n\nO bem começa com você.\nEquipe Instituto Bem Me Care`;
@@ -188,7 +214,7 @@ function register(c) {
     const q = async sql => num((await db.q(sql))[0].c);
     const cgA = await cfgAg(db);
     return {
-      fase: cgA.ag_fase, limite_dia: num(cgA.ag_limite_dia),
+      fase: cgA.ag_fase, limite_dia: num(cgA.ag_limite_dia), exige_permissao: cgA.ag_exige_permissao === '1', interacoes_pendentes: await q(`SELECT COUNT(*) AS c FROM @empresa_interacoes WHERE status = 'pendente'`),
       ia: String(process.env.ANTHROPIC_API_KEY || '').trim().length > 10,
       whatsapp: { configurado: wa.configurado(), template: wa.templateNome(), webhook: base() + '/api/webhook/whatsapp', verify_token: !!String(process.env.WHATSAPP_VERIFY_TOKEN || '').trim(), app_secret: !!String(process.env.WHATSAPP_APP_SECRET || '').trim() },
       template_modelo: ag.textoWhatsApp({ contato_nome: '{{1}}', nome: '{{3}}' }, '{{4}}').replace(ag.OBS_NEUTRA, '{{2}}'),
@@ -204,14 +230,17 @@ function register(c) {
     if (query.falhas === '1') { p.push(new Date(Date.now() - 14 * 864e5).toISOString()); w.push(`id IN (SELECT empresa_id FROM @empresa_msgs WHERE status = 'falhou' AND created_at > $${p.length})`); }
     if (query.campanha) { p.push(str(query.campanha, 80)); w.push(`campanha = $${p.length}`); }
     if (query.q) { p.push('%' + str(query.q, 60).toLowerCase() + '%'); w.push(`(LOWER(nome) LIKE $${p.length} OR LOWER(COALESCE(email,'')) LIKE $${p.length} OR LOWER(COALESCE(contato_nome,'')) LIKE $${p.length})`); }
-    return { empresas: await db.q(`SELECT id, codigo, nome, cidade, categoria, contato_nome, campanha, origem, status, afinidade, precisa_humano, cons_email_at, cons_whatsapp_at, permissao_via, created_at FROM @empresas WHERE ${w.join(' AND ')} ORDER BY precisa_humano DESC, COALESCE(afinidade,-1) DESC, created_at DESC LIMIT 200`, p),
+    return { empresas: await db.q(`SELECT id, codigo, nome, cidade, categoria, contato_nome, campanha, origem, status, afinidade, precisa_humano, cons_email_at, cons_whatsapp_at, permissao_via, instagram, facebook, created_at FROM @empresas WHERE ${w.join(' AND ')} ORDER BY precisa_humano DESC, COALESCE(afinidade,-1) DESC, created_at DESC LIMIT 200`, p),
       campanhas: (await db.q(`SELECT DISTINCT campanha FROM @empresas WHERE campanha IS NOT NULL AND anonimizada = 0 ORDER BY campanha LIMIT 50`)).map(r => r.campanha) };
   });
   route('POST', '/api/admin/empresas', adminOnly, async ({ db, user, body }) => {
     const v = validaCampos(body, { exigeContato: false });
     const pid = str(body.place_id, 200); const dupP = pid ? (await db.q(`SELECT id, nome FROM @empresas WHERE anonimizada = 0 AND place_id = $1`, [pid]))[0] : null;
     const dup = dupP || await achaDuplicada(db, v, null); if (dup) throw new HttpError(409, 'Já existe cadastro desta empresa: ' + dup.nome, { id: dup.id });
+    const rIg = redeUrl(body.instagram, 'instagram') || redeUrl(v.site, 'instagram'), rFb = redeUrl(body.facebook, 'facebook') || redeUrl(v.site, 'facebook');
+    if (v.site && (redeUrl(v.site, 'instagram') || redeUrl(v.site, 'facebook'))) { v.site = null; }
     const r = await criar(db, Object.assign({ origem: body.origem === 'google_places' && body.place_id ? 'google_places' : 'manual', place_id: str(body.place_id, 200) || null, nota: str(body.nota, 600) || null }, v));
+    if (rIg || rFb) await toca(db, r.id, 'instagram = $1, facebook = $2', [rIg, rFb]);
     await evento(db, user, 'cadastro_manual', r.id, {});
     return r;
   });
@@ -220,7 +249,8 @@ function register(c) {
     const msgs = await db.q(`SELECT id, canal, direcao, texto, assunto, status, autor, aprovado_por, erro, created_at, enviada_em FROM @empresa_msgs WHERE empresa_id = $1 ORDER BY created_at ASC LIMIT 200`, [e.id]);
     const hist = await db.q(`SELECT a.quando, a.acao, a.detalhe, u.nome AS quem FROM @auditoria a LEFT JOIN @users u ON u.id = a.user_id WHERE a.alvo = $1 ORDER BY a.quando DESC LIMIT 60`, [e.id]);
     const amigo = e.amigo_id ? (await db.q(`SELECT nome FROM @users WHERE id = $1`, [e.amigo_id]))[0] : null;
-    return { empresa: Object.assign({}, e, { resumo: parseResumo(e), afinidade_detalhe: e.afinidade_detalhe ? JSON.parse(e.afinidade_detalhe) : null, amigo: amigo ? amigo.nome : null }), msgs, historico: hist, janela_whatsapp: await janelaAberta(db, e.id),
+    const etapa = await etapaDe(db, e), interacoes = await db.q(`SELECT id, rede, tipo, alvo_url, texto, status, feita_em FROM @empresa_interacoes WHERE empresa_id = $1 ORDER BY created_at`, [e.id]);
+    return { etapa, interacoes, exige_permissao: await exigePermissao(db), empresa: Object.assign({}, e, { resumo: parseResumo(e), afinidade_detalhe: e.afinidade_detalhe ? JSON.parse(e.afinidade_detalhe) : null, amigo: amigo ? amigo.nome : null }), msgs, historico: hist, janela_whatsapp: await janelaAberta(db, e.id),
       pode: { whatsapp: await podeContatar(db, e, 'whatsapp'), email: await podeContatar(db, e, 'email') }, convite: ['indicacao', 'manual', 'google_places'].includes(e.origem) ? `${base()}/#/empresa-amiga?c=${e.codigo}` : null,
       apoio: await (async () => { const r = (await db.q(`SELECT COUNT(*) AS n, COALESCE(SUM(valor_cent),0) AS total FROM @doacoes WHERE empresa_id = $1 AND status = 'confirmada'`, [e.id]))[0]; return { doacoes: num(r.n), total_cent: num(r.total) }; })(),
       maps: e.place_id ? 'https://www.google.com/maps/place/?q=place_id:' + encodeURIComponent(e.place_id) : null };
@@ -231,6 +261,8 @@ function register(c) {
     const dup = await achaDuplicada(db, v, e.id); if (dup) throw new HttpError(409, 'Outro cadastro já usa estes dados: ' + dup.nome, { id: dup.id });
     const sets = [], vals = [], put = (k, x) => { vals.push(x); sets.push(`${k} = $${vals.length}`); };
     ['nome', 'contato_nome', 'contato_cargo', 'email', 'telefone', 'site', 'cidade', 'categoria', 'cnpj', 'campanha'].forEach(k => put(k, v[k]));
+    if (body.instagram !== undefined) { const u = body.instagram ? redeUrl(body.instagram, 'instagram') : null; if (body.instagram && !u) throw bad('Perfil do Instagram inválido.'); put('instagram', u); }
+    if (body.facebook !== undefined) { const u = body.facebook ? redeUrl(body.facebook, 'facebook') : null; if (body.facebook && !u) throw bad('Página do Facebook inválida.'); put('facebook', u); }
     put('site_host', v.site ? hostDe(v.site) : null);
     if (body.nota !== undefined) put('nota', str(body.nota, 600) || null);
     if (body.place_id !== undefined) put('place_id', str(body.place_id, 200) || null);
@@ -286,6 +318,9 @@ function register(c) {
     if (body.faq_auto !== undefined) out.ag_faq_auto = body.faq_auto ? '1' : '0';
     if (body.retencao_dias !== undefined) { const n = Number(body.retencao_dias); if (!Number.isInteger(n) || n < 30 || n > 3650) throw bad('A retenção deve estar entre 30 e 3650 dias.'); out.ag_retencao_dias = String(n); }
     if (body.auto !== undefined) out.ag_auto = body.auto ? '1' : '0';
+    if (body.exige_permissao !== undefined) out.ag_exige_permissao = body.exige_permissao ? '1' : '0';
+    if (body.espera_h !== undefined) { const n = Number(body.espera_h); if (!Number.isInteger(n) || n < 0 || n > 720) throw bad('A espera deve estar entre 0 e 720 horas.'); out.ag_espera_h = String(n); }
+    if (body.interacoes_dia !== undefined) { const n = Number(body.interacoes_dia); if (!Number.isInteger(n) || n < 1 || n > 100) throw bad('O limite de empresas novas por dia deve estar entre 1 e 100.'); out.ag_interacoes_dia = String(n); }
     if (body.retencao_auto !== undefined) out.ag_retencao_auto = body.retencao_auto ? '1' : '0';
     if (body.resumo_projeto !== undefined) { const t = str(body.resumo_projeto, 240).replace(/[\r\n]+/g, ' '); if (t.length < 20) throw bad('Descreva o projeto em uma frase (mínimo 20 caracteres).'); out.ag_resumo_projeto = t; }
     if (body.criterios !== undefined) { const cr = ag.criterios(JSON.stringify(body.criterios || {})); out.ag_criterios = JSON.stringify(cr); }
@@ -335,6 +370,8 @@ function register(c) {
     const res = await ag.resumir(e, leitura);
     const sc = ag.pontuar(e, leitura, ag.criterios((await cfgAg(db)).ag_criterios));
     await toca(db, e.id, 'resumo = $1, resumo_fonte = $2, resumo_em = $3, resumo_modo = $4, afinidade = $5, afinidade_detalhe = $6', [JSON.stringify({ atividade: res.atividade, observacao: res.observacao, evidencia: res.evidencia || '', redes: leitura.redes }), res.fonte, nowIso(), res.modo, sc.total, JSON.stringify(sc.itens)]);
+    const ig = (leitura.redes || []).map(u => redeUrl(u, 'instagram')).find(Boolean), fb = (leitura.redes || []).map(u => redeUrl(u, 'facebook')).find(Boolean);
+    if (ig || fb) await toca(db, e.id, 'instagram = COALESCE(instagram, $1), facebook = COALESCE(facebook, $2)', [ig || null, fb || null]);
     await evento(db, user, 'enriquecer', e.id, { fonte: res.fonte, modo: res.modo, afinidade: sc.total });
     return { modo: res.modo, afinidade: sc.total };
   }
@@ -383,7 +420,7 @@ function register(c) {
     const cg = await cfgAg(db), hoje = num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE canal = 'whatsapp' AND direcao = 'saida' AND autor = 'agente' AND status IN ('enviada','entregue','lida') AND enviada_em > $1`, [new Date(Date.now() - 864e5).toISOString()]))[0].c);
     if (hoje >= num(cg.ag_limite_dia)) throw new HttpError(429, `Limite diário de ${cg.ag_limite_dia} primeiras mensagens atingido (fase ${cg.ag_fase}). A mensagem ficou aprovada. Ajuste o limite em "Ajustes do agente" quando a qualidade das conversas permitir.`);
     let r;
-    try { r = await wa.enviarTemplate(e.cons_whatsapp_numero, ag.parametrosWhatsApp(e, cg.ag_resumo_projeto)); }
+    try { r = await wa.enviarTemplate(numeroWa(e), ag.parametrosWhatsApp(e, cg.ag_resumo_projeto)); }
     catch (err) { await db.q(`UPDATE @empresa_msgs SET status = 'falhou', erro = $1 WHERE id = $2`, [String(err.message).slice(0, 300), m.id]); await evento(db, user, 'wa_falha', e.id, { msg: m.id, erro: err.message }); throw new HttpError(502, 'A WhatsApp Business Platform recusou o envio: ' + err.message); }
     await db.q(`UPDATE @empresa_msgs SET status = 'enviada', wa_id = $1, enviada_em = $2 WHERE id = $3`, [r.id || null, nowIso(), m.id]);
     if (['nova', 'em_analise', 'aprovada'].includes(e.status)) await toca(db, e.id, `status = 'contatada'`, []);
@@ -420,6 +457,22 @@ function register(c) {
     await evento(db, user, 'wa_resposta', e.id, {});
     return { ok: true };
   });
+  /* ---------- interacao assistida nas redes da empresa: a equipe faz no proprio aplicativo; o sistema escolhe, sugere e registra ---------- */
+  route('GET', '/api/admin/interacoes', adminOnly, async ({ db, query }) => {
+    const st = ['pendente', 'feita', 'pulada'].includes(query.status) ? query.status : 'pendente';
+    return { interacoes: await db.q(`SELECT i.id, i.empresa_id, i.rede, i.tipo, i.alvo_url, i.texto, i.status, i.feita_em, i.created_at, e.nome AS empresa, e.cidade FROM @empresa_interacoes i JOIN @empresas e ON e.id = i.empresa_id WHERE i.status = $1 AND e.anonimizada = 0 ORDER BY i.created_at LIMIT 100`, [st]) };
+  });
+  const fechaInteracao = (status) => async ({ db, user, params, body }) => {
+    const i = (await db.q(`SELECT * FROM @empresa_interacoes WHERE id = $1`, [params.id]))[0]; if (!i) throw new HttpError(404, 'Tarefa não encontrada.');
+    if (i.status !== 'pendente') throw new HttpError(409, 'Esta tarefa já foi encerrada.');
+    const texto = status === 'feita' && i.tipo === 'comentar' ? (str(body.texto, 400) || i.texto) : i.texto;
+    await db.q(`UPDATE @empresa_interacoes SET status = $1, feita_por = $2, feita_em = $3, texto = $4 WHERE id = $5 AND status = 'pendente'`, [status, user.id, nowIso(), texto, i.id]);
+    await evento(db, user, 'interacao_' + status, i.empresa_id, { rede: i.rede, tipo: i.tipo });
+    return { ok: true };
+  };
+  route('POST', '/api/admin/interacoes/:id/feita', adminOnly, fechaInteracao('feita'));
+  route('POST', '/api/admin/interacoes/:id/pular', adminOnly, fechaInteracao('pulada'));
+
   /* ---------- rotina automatica: prepara o trabalho; a decisao de contato continua humana ---------- */
   _rot.empresas = async function (db) {
     const cg = await cfgAg(db), out = { ativa: cg.ag_auto !== '0', lidas: 0, rascunhos: 0, enviadas: 0, anonimizadas: 0, erros: 0 };
@@ -431,15 +484,31 @@ function register(c) {
       try { await enriquecerEmpresa(db, e, null); out.lidas++; }
       catch (err) { out.erros++; await toca(db, e.id, `resumo_em = $1, resumo_modo = 'falhou', resumo_fonte = $2`, [nowIso(), String(err.message || 'falha').slice(0, 160)]); }
     }
-    // 2) prepara o rascunho para quem JA autorizou contato e nunca teve mensagem do agente (rascunho descartado nao volta)
-    const cand = await db.q(`SELECT * FROM @empresas e WHERE anonimizada = 0 AND status IN ('nova','em_analise','aprovada') AND (resumo_em IS NOT NULL OR site IS NULL) AND (cons_whatsapp_at IS NOT NULL OR cons_email_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'saida' AND m.autor = 'agente') ORDER BY afinidade DESC, created_at LIMIT 10`);
+    // 2) empresas com Instagram ou Facebook: cria as tarefas de interacao (curtir e comentar) para a equipe fazer no aplicativo, em ritmo diario limitado
+    const ontem = new Date(Date.now() - 864e5).toISOString();
+    const jaHoje = num((await db.q(`SELECT COUNT(DISTINCT empresa_id) AS c FROM @empresa_interacoes WHERE created_at > $1`, [ontem]))[0].c), cap = Math.max(0, num(cg.ag_interacoes_dia) - jaHoje);
+    out.tarefas = 0;
+    if (cap > 0) {
+      const novas = await db.q(`SELECT * FROM @empresas e WHERE anonimizada = 0 AND (instagram IS NOT NULL OR facebook IS NOT NULL) AND status NOT IN ('suprimida','recusada') AND (resumo_em IS NOT NULL OR site IS NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id) ORDER BY afinidade DESC, created_at LIMIT $1`, [cap]);
+      for (const e of novas) {
+        for (const [rede, url] of [['instagram', e.instagram], ['facebook', e.facebook]]) {
+          if (!url) continue;
+          for (const tipo of ['curtir', 'comentar']) { await db.q(`INSERT INTO @empresa_interacoes (id, empresa_id, rede, tipo, alvo_url, texto, status, created_at) VALUES ($1,$2,$3,$4,$5,$6,'pendente',$7)`, [uid(), e.id, rede, tipo, url, tipo === 'comentar' ? ag.comentarioSugerido(e) : null, nowIso()]); out.tarefas++; }
+        }
+        await evento(db, null, 'interacao_planejada', e.id, {});
+      }
+    }
+    // 3) prepara o rascunho de WhatsApp quando o fluxo chegou ao fim: sem redes, apos a analise do site; com redes, apos as interacoes feitas e a espera
+    //    (sem telefone nao ha WhatsApp; rascunho descartado nao volta; a equipe ainda aprova cada mensagem)
+    const corte = new Date(Date.now() - num(cg.ag_espera_h) * 36e5).toISOString();
+    const cand = await db.q(`SELECT * FROM @empresas e WHERE anonimizada = 0 AND status IN ('nova','em_analise','aprovada') AND (resumo_em IS NOT NULL OR site IS NULL) AND (telefone IS NOT NULL OR cons_email_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'saida' AND m.autor = 'agente') AND ((instagram IS NULL AND facebook IS NULL) OR (EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id AND (i.status = 'pendente' OR i.feita_em >= $1)))) ORDER BY afinidade DESC, created_at LIMIT 10`, [corte]);
     for (const e of cand) {
       for (const canal of ['whatsapp', 'email']) {
         if (!(await podeContatar(db, e, canal)).ok) continue;
         try { await criarRascunho(db, e, canal, null); out.rascunhos++; break; } catch (err) { out.erros++; }
       }
     }
-    // 3) envia as mensagens JA APROVADAS pela equipe que ficaram esperando limite diario ou configuracao (so em horario comercial)
+    // 4) envia as mensagens JA APROVADAS pela equipe que ficaram esperando limite diario ou configuracao (so em horario comercial)
     const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
     if (h >= 8 && h < 20 && wa.configurado()) {
       const aprov = await db.q(`SELECT * FROM @empresa_msgs WHERE canal = 'whatsapp' AND direcao = 'saida' AND status = 'aprovada' ORDER BY created_at LIMIT 5`);
@@ -449,7 +518,7 @@ function register(c) {
         catch (err) { if (err.status === 429) break; out.erros++; }
       }
     }
-    // 4) retencao: so se a equipe ligou a limpeza automatica
+    // 5) retencao: so se a equipe ligou a limpeza automatica
     if (cg.ag_retencao_auto === '1') {
       const corte = new Date(Date.now() - num(cg.ag_retencao_dias) * 864e5).toISOString();
       const lista = await db.q(`SELECT * FROM @empresas WHERE anonimizada = 0 AND status IN ('suprimida','recusada') AND updated_at < $1 LIMIT 100`, [corte]);

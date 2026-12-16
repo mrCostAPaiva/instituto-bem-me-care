@@ -728,7 +728,16 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       const id = (await db.q(`SELECT id FROM @empresas WHERE email = $1`, ['lia' + String.fromCharCode(64) + 'rota.com.br']))[0].id;
       global.fetch = fakeSite(htmlSite);
       const r = await cron({ authorization: 'Bearer ' + process.env.CRON_SECRET }); assert.strictEqual(r.status, 200); const j = JSON.parse(r.body);
-      assert(j.empresas.lidas >= 1 && j.empresas.rascunhos >= 1, JSON.stringify(j.empresas));
+      assert(j.empresas.lidas >= 1 && j.empresas.tarefas >= 2 && j.empresas.rascunhos === 0, JSON.stringify(j.empresas)); // o site tem Instagram: primeiro a interacao, depois a mensagem
+      const auth = { authorization: 'Bearer ' + process.env.CRON_SECRET };
+      const tarefas = (await call('GET', '/api/admin/interacoes', null, adm)).j.interacoes.filter(x => x.empresa_id === id); assert(tarefas.length >= 2 && tarefas.every(x => x.status === 'pendente'));
+      assert.strictEqual((await call('GET', `/api/admin/empresas/${id}`, null, adm)).j.etapa, 'interacao');
+      await call('PUT', '/api/admin/agente/config', { espera_h: 12 }, adm);
+      for (const x of tarefas) assert.strictEqual((await call('POST', `/api/admin/interacoes/${x.id}/${x.tipo === 'comentar' ? 'feita' : 'pular'}`, x.tipo === 'comentar' ? { texto: 'Parabéns pelo trabalho!' } : {}, adm)).s, 200);
+      assert.strictEqual(JSON.parse((await cron(auth)).body).empresas.rascunhos, 0, 'dentro da espera ainda nao prepara a mensagem');
+      assert.strictEqual((await call('GET', `/api/admin/empresas/${id}`, null, adm)).j.etapa, 'espera');
+      await call('PUT', '/api/admin/agente/config', { espera_h: 0 }, adm);
+      const j2 = JSON.parse((await cron(auth)).body); assert(j2.empresas.rascunhos >= 1, JSON.stringify(j2.empresas));
       const e = (await db.q(`SELECT resumo_em, afinidade FROM @empresas WHERE id = $1`, [id]))[0]; assert(e.resumo_em && e.afinidade > 0);
       const ms = await db.q(`SELECT id, canal, status FROM @empresa_msgs WHERE empresa_id = $1 AND direcao = 'saida'`, [id]); assert.strictEqual(ms.length, 1); assert.strictEqual(ms[0].status, 'rascunho'); assert.strictEqual(ms[0].canal, 'email');
       // nada foi enviado sozinho, e rascunho descartado nao volta
@@ -741,7 +750,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       const r2 = JSON.parse((await handle({ method: 'GET', path: '/api/cron/rotina', headers: { authorization: 'Bearer ' + process.env.CRON_SECRET }, body: {}, ip: '9.9.9.9' })).body); assert(r2.empresas.erros >= 1);
       assert.strictEqual((await db.q(`SELECT resumo_modo FROM @empresas WHERE id = $1`, [id]))[0].resumo_modo, 'falhou');
       // painel: ultima execucao e pendencias; botao manual so para administrador
-      const st = (await call('GET', '/api/admin/rotina', null, adm)).j; assert(st.ultima.quando && st.agendador === true && typeof st.pendencias.empresas_aguardando_permissao === 'number');
+      const st = (await call('GET', '/api/admin/rotina', null, adm)).j; assert(st.ultima.quando && st.agendador === true && typeof st.pendencias.interacoes_pendentes === 'number');
       assert.strictEqual((await call('POST', '/api/admin/rotina/executar', {}, amigo)).s, 403); assert.strictEqual((await call('POST', '/api/admin/rotina/executar', {}, adm)).s, 200);
     } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; delete process.env.CRON_SECRET; }
   });
@@ -784,6 +793,33 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual((await call('GET', '/api/admin/equipe', null, lg.ck)).s, 401, 'suspenso perde o acesso');
     assert.strictEqual((await call('POST', `/api/admin/equipe/${eu}/status`, { suspenso: false }, adm)).s, 200); assert.strictEqual((await call('GET', '/api/admin/equipe', null, lg.ck)).s, 200);
     const aud = (await call('GET', '/api/admin/auditoria', null, adm)).j; assert(JSON.stringify(aud).includes('equipe.criar'));
+  });
+  await t('fluxo: coleta sem consentimento; sem redes vai direto ao WhatsApp apos a analise; trava de permissao e opcional; SAIR sempre vale', async () => {
+    const db = await getDb(), realFetch = global.fetch, realLookup = AG._deps.lookup; AG._deps.lookup = async () => [{ address: '93.184.216.34' }];
+    process.env.CRON_SECRET = 'segredo-do-agendador-0123456789'; process.env.WHATSAPP_TOKEN = 'EAAG-token-de-teste-1234567890'; process.env.WHATSAPP_PHONE_ID = '12345';
+    const semRede = '<html><head><title>Oficina Sem Rede</title><meta name="description" content="Oficina mecânica na Mooca."></head><body><h1>Oficina Sem Rede</h1><p>Serviços automotivos.</p></body></html>';
+    const cron = () => handle({ method: 'GET', path: '/api/cron/rotina', headers: { authorization: 'Bearer ' + process.env.CRON_SECRET }, body: {}, ip: '9.9.9.9' });
+    let enviados = []; global.fetch = async (u, o) => String(u).includes('graph.facebook.com') ? (enviados.push(JSON.parse(o.body)), { ok: true, json: async () => ({ messages: [{ id: 'wamid.FLX' + enviados.length }] }) }) : fakeSite(semRede)(u, o);
+    try {
+      // empresa vinda do Google Places, sem nenhuma autorizacao, site e telefone; o site NAO tem Instagram nem Facebook
+      const c = await call('POST', '/api/admin/empresas', { nome: 'Oficina Sem Rede', site: 'oficinasemrede.com.br', telefone: '11 97777-6655', cidade: 'São Paulo', origem: 'google_places', place_id: 'places/sem-rede-1' }, adm); assert.strictEqual(c.s, 200); const id = c.j.id;
+      const e0 = (await call('GET', `/api/admin/empresas/${id}`, null, adm)).j; assert.strictEqual(e0.etapa, 'analise'); assert(!e0.empresa.cons_whatsapp_at && !e0.empresa.cons_email_at);
+      const r1 = JSON.parse((await cron()).body).empresas; assert(r1.lidas >= 1 && r1.rascunhos >= 1, JSON.stringify(r1));
+      const ms = await db.q(`SELECT id, canal, status, texto FROM @empresa_msgs WHERE empresa_id = $1 AND direcao = 'saida'`, [id]); assert.strictEqual(ms.length, 1); assert.strictEqual(ms[0].canal, 'whatsapp'); assert.strictEqual(ms[0].status, 'rascunho');
+      assert(!/autorizou/i.test(ms[0].texto), 'o texto nao afirma uma autorizacao que nao existe'); assert.strictEqual((await db.q(`SELECT COUNT(*) AS c FROM @empresa_interacoes WHERE empresa_id = $1`, [id]))[0].c, 0);
+      assert.strictEqual(enviados.length, 0, 'nada sai sem aprovacao');
+      // com a trava ligada, a falta de autorizacao barra o envio; desligada (padrao), a equipe aprova e sai
+      await call('PUT', '/api/admin/agente/config', { exige_permissao: true }, adm);
+      assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${ms[0].id}/aprovar`, {}, adm)).s, 409);
+      await call('PUT', '/api/admin/agente/config', { exige_permissao: false }, adm);
+      const ok = await call('POST', `/api/admin/empresa-msgs/${ms[0].id}/aprovar`, {}, adm); assert.strictEqual(ok.s, 200); assert.strictEqual(ok.j.enviada, true); assert.strictEqual(enviados.length, 1); assert.strictEqual(enviados[0].to, '5511977776655');
+      assert.strictEqual((await call('GET', `/api/admin/empresas/${id}`, null, adm)).j.etapa, 'contatada');
+      // SAIR vale mesmo sem consentimento registrado: bloqueia novos envios ao numero
+      await db.q(`INSERT INTO @supressao (id, canal, chave, motivo, created_at) VALUES ($1,'whatsapp',$2,'respondeu SAIR',$3)`, ['sup-fluxo', '5511977776655', new Date().toISOString()]);
+      const bloq = await call('POST', `/api/admin/empresas/${id}/rascunho`, { canal: 'whatsapp' }, adm); assert.strictEqual(bloq.s, 409); assert(/lista de saída/.test(bloq.j.erro));
+      const dois = await call('POST', '/api/admin/empresas', { nome: 'Outra Oficina', telefone: '11 97777-6655', origem: 'manual' }, adm);
+      assert.strictEqual(dois.s, 409, 'o mesmo telefone nao gera segundo cadastro');
+    } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; delete process.env.CRON_SECRET; delete process.env.WHATSAPP_TOKEN; delete process.env.WHATSAPP_PHONE_ID; }
   });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();

@@ -109,7 +109,7 @@ async function resumir(e, leitura) {
 
 /* ---- textos ---- */
 const primeiro = n => String(n || '').trim().split(/\s+/)[0] || '';
-const OBS_NEUTRA = 'Ficamos felizes com o seu interesse em apoiar o Instituto.';
+const OBS_NEUTRA = 'Entramos em contato porque acreditamos que a sua empresa pode se identificar com a nossa causa.';
 const RESUMO_PADRAO = 'reúne empresas e pessoas em uma rede de solidariedade para apoiar ações sociais';
 // o mesmo texto do modelo aprovado na Meta: o revisor ve exatamente o que sera enviado
 function parametrosWhatsApp(e, resumo) {
@@ -118,7 +118,12 @@ function parametrosWhatsApp(e, resumo) {
 }
 function textoWhatsApp(e, resumo) {
   const [a, b, c, d] = parametrosWhatsApp(e, resumo);
-  return `Olá, ${a}! Aqui é a equipe do Instituto Bem Me Care. Você autorizou receber informações pelo WhatsApp sobre as nossas ações sociais. ${b} O Instituto é uma associação civil sem fins lucrativos que ${d}. Posso enviar os detalhes das opções de apoio, pontual ou mensal, para a ${c}? Se preferir não receber novas mensagens, responda SAIR.`;
+  return `Olá, ${a}! Aqui é a equipe do Instituto Bem Me Care. ${b} O Instituto é uma associação civil sem fins lucrativos que ${d}. Posso enviar os detalhes das opções de apoio, pontual ou mensal, para a ${c}? Se preferir não receber novas mensagens, responda SAIR.`;
+}
+// comentario publico sugerido para a equipe postar manualmente no perfil da empresa (sem link, sem pedido, sem promessa)
+function comentarioSugerido(e) {
+  const nome = String(e.nome || '').trim();
+  return `Parabéns pelo trabalho${nome ? ', ' + nome : ''}! Admiramos o cuidado de vocês com a comunidade. Um abraço do Instituto Bem Me Care.`;
 }
 function textoEmail(e, base, resumo) {
   const obs = e.resumo_obs ? `Vimos no site da ${e.nome} que ${e.resumo_obs.replace(/\.$/, '')}.` : OBS_NEUTRA;
@@ -164,4 +169,4 @@ async function responderFaq(historico, ctx) {
   if (!t) return { texto: RESPOSTA_FALHA, encaminhar: true, interesse: false, ia: false };
   return { texto: t.slice(0, 900), encaminhar: enc, interesse: int, ia: true };
 }
-module.exports = { _deps, CRITERIOS_PADRAO, RESUMO_PADRAO, criterios, normSite, ipPrivado, lerSite, pontuar, resumir, textoWhatsApp, parametrosWhatsApp, textoEmail, ehSair, responderFaq, RESPOSTA_FALHA, OBS_NEUTRA, primeiro };
+module.exports = { _deps, CRITERIOS_PADRAO, RESUMO_PADRAO, criterios, normSite, ipPrivado, lerSite, pontuar, resumir, textoWhatsApp, parametrosWhatsApp, comentarioSugerido, textoEmail, ehSair, responderFaq, RESPOSTA_FALHA, OBS_NEUTRA, primeiro };
