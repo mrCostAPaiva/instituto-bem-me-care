@@ -823,3 +823,17 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
   });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();
+
+/* DNA da marca */
+(function () {
+  const dna = require('../lib/dna');
+  const ok = (c, m) => { if (!c) throw new Error('falhou: ' + m); };
+  ok(dna.respostaProibida('Coitadinhos dos idosos'), 'coitadinho');
+  ok(dna.respostaProibida('Já atuamos em todo o Brasil'), 'cobertura nacional');
+  ok(!dna.respostaProibida('Obrigado pelo carinho! O bem começa com você.'), 'resposta normal');
+  ok(dna.temDadoSensivel('meu telefone é 11999998888'), 'telefone');
+  ok(dna.temDadoSensivel('meu pai tem Alzheimer'), 'saude');
+  ok(!dna.temDadoSensivel('Parabéns pelo trabalho!'), 'elogio');
+  ok(dna.BLOCO.includes('Cuidar com amor. Transformar com coragem. Educar com sabedoria.'), 'slogan');
+  console.log('ok dna');
+})();
