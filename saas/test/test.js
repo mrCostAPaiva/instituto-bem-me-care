@@ -21,6 +21,13 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual(p.slice(-4), crc16(p.slice(0, -4))); assert(p.includes('540612.34'.replace('12.34', '123.45')) || p.includes('123.45'));
     assert(p.includes('br.gov.bcb.pix')); assert(p.includes('INSTITUTO BEM ME CARE'));
   });
+  await t('schema: versao gravada igual ou mais nova nao e refeita (producao e previa dividem o banco)', async () => {
+    const { getDb } = require('../lib/db'); const db = await getDb(); await require('../lib/schema').migrate(db);
+    await db.q(`DELETE FROM @config WHERE chave = $1`, ['schema_v']); await db.q(`INSERT INTO @config (chave, valor) VALUES ($1, $2)`, ['schema_v', '99']);
+    delete require.cache[require.resolve('../lib/schema')]; await require('../lib/schema').migrate(db);
+    assert.strictEqual((await db.q(`SELECT valor FROM @config WHERE chave = $1`, ['schema_v']))[0].valor, '99');
+    await db.q(`DELETE FROM @config WHERE chave = $1`, ['schema_v']);
+  });
   let amigoCod, adm, amigo, amigo2, camp, don1, don2, lead;
   await t('csrf: POST sem cabecalho e bloqueado', async () => { const r = await handle({ method: 'POST', path: '/api/auth/login', headers: {}, body: {}, ip: '1.1.1.1' }); assert.strictEqual(r.status, 403); });
   await t('config publica indica setup necessario', async () => { const r = await call('GET', '/api/public/config'); assert.strictEqual(r.s, 200); assert.strictEqual(r.j.setup_necessario, true); });

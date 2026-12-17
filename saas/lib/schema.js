@@ -94,8 +94,8 @@ let ready = null;
 async function migrate(db) {
   if (ready) return ready;
   ready = (async () => {
-    let ok = false;
-    try { const r = await db.q(`SELECT valor FROM @config WHERE chave = $1`, ['schema_v']); ok = r[0] && r[0].valor === SCHEMA_V; } catch (e) { ok = false; }
+    let ok = false; // versao gravada igual ou mais nova: nao refaz (evita vai e volta entre producao e previa no mesmo banco)
+    try { const r = await db.q(`SELECT valor FROM @config WHERE chave = $1`, ['schema_v']); ok = !!r[0] && Number(r[0].valor) >= Number(SCHEMA_V); } catch (e) { ok = false; }
     if (ok) return;
     for (const s of DDL) await db.exec(s);
     // bancos criados em versoes anteriores: acrescenta a coluna do CPF/CNPJ do doador
