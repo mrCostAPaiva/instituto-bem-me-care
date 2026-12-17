@@ -1,0 +1,47 @@
+# Passagem de contexto para o Claude Code (17/12/2026)
+
+Sem segredos neste arquivo. Legenda: [V] verificado, [NC] não confirmado.
+
+## Onde está tudo
+- Repositório: `mrCostAPaiva/instituto-bem-me-care`, ramo `main`.
+- Vercel, time `cuidaria` (`team_URPfUQNWILUNDegF0m6n7lUY`): projeto `amigos-bem-me-care` (`prj_kPmqNNhA09PeyDXfcu2CXFudAPD7`, amigosbemmecare.com.br), ligado ao Git, publica `main` em produção. Projeto `instituto-bem-me-care` (`prj_5pChzdWRspHgm3HkmI6a2VnIXqmO`, institutobemmecare.com.br) é separado; só mexer com confirmação do dono.
+- Variáveis novas na Vercel só valem em deploy novo. Preview usa o mesmo banco Neon da produção.
+
+## Já em produção (todos com deploy READY e sem erro de execução observado)
+- #1 desempenho (contagens em paralelo, schema v14 com 7 índices) e detector de pedido para parar (`ehPedidoParar`).
+- #2 layout mobile PWA (cabeçalho `.topbar`, barra `.prog`, área segura e teclado).
+- #3 entrada social: schema v15 (`via` em `social_msgs`), resposta privada a comentário do Instagram (até 7 dias), menção em story, aviso da janela de 24 h.
+- #4 Instagram em um clique (`saas/lib/ig.js`): token criptografado (AES-256-GCM, chave derivada de `SESSION_SECRET`), renovação automática, assinatura de webhook, diagnóstico na tela Redes, rota `/api/social/callback`.
+- #5 última publicação de outro perfil só com token do Facebook (Business Discovery não existe no Login do Instagram).
+- #6 busca de empresas por zona e bairros: campo "Zona ou região", botão "Sugerir bairros com a IA" (lista conferida pela equipe), limites de 12 bairros e 24 consultas por busca.
+
+## Estado das variáveis na Vercel (só nomes, produção, conferido em 17/12)
+- Presentes: `ANTHROPIC_API_KEY`, `SESSION_SECRET`, `SETUP_TOKEN`, `WEBHOOK_TOKEN` (as três últimas já como Secret), `GOOGLE_PLACES_KEY`, `CRON_SECRET`, `MP_WEBHOOK_SECRET`, `WHATSAPP_APP_SECRET`, `WHATSAPP_PHONE_ID`, `WHATSAPP_TOKEN`, `WHATSAPP_VERIFY_TOKEN` e as demais antigas.
+- Ausentes: `IG_APP_ID`, `IG_APP_SECRET`, `META_APP_SECRET`, `SOCIAL_TOKEN`, `IG_USER_ID`, `FB_PAGE_ID`, `SOCIAL_VERIFY_TOKEN`. `CHAT_MODEL` não existe (padrão `claude-haiku-5-5`).
+- Não mudar `SESSION_SECRET` depois de conectar o Instagram: invalida o token guardado.
+
+## Pendências que dependem do dono (nada disso está feito)
+1. Painel da Meta: confirmar se o caso de uso do Instagram mostra "API setup with Instagram Login". Se sim: cadastrar `IG_APP_ID`, `IG_APP_SECRET`, `META_APP_SECRET` na Vercel (Secret), redeploy, e tocar em Conectar Instagram em Redes. Se não: implementar login pelo Facebook (não existe no código).
+2. Webhook no painel da Meta: URL `https://amigosbemmecare.com.br/api/webhook/social` (ou `PUBLIC_BASE_URL`) e o token de verificação mostrado em Redes > Conexão com o Instagram > Lista de verificação.
+3. Endereços públicos de política de privacidade, termos e exclusão de dados: o site institucional mostra o rodapé "Privacidade · Termos · Preferências" sem link ("a publicar"); sem DPO nem exclusão de dados publicados. Texto é do jurídico e do DPO. Também não existe rota para a "Deauthorization callback URL" da Meta (pode ser criada; não é texto jurídico).
+4. Confirmar que a conta `@institutobemmecare` é profissional [NC: o Instagram bloqueou a leitura].
+5. Acesso: Standard Access basta para uso só do Instituto; para atender o público geral é preciso Advanced Access (verificação de empresa e App Review) [NC quanto a prazos].
+
+## Não verificado
+- Nada do Instagram foi testado contra a Meta real: troca de código, assinatura de webhook, resposta a comentário e resposta privada com token do Instagram Login. Quais segredos assinam os webhooks do Instagram Login [NC] (o código aceita `META_APP_SECRET`, `IG_APP_SECRET` ou `WHATSAPP_APP_SECRET`). Se webhooks exigem app em modo Live [NC].
+- Migração v15 em Postgres real (abrir Redes em produção uma vez), iOS/Android reais, ganho de desempenho em produção (medido só em simulação).
+- Busca por zona: o Google resolver "Zona Leste" sozinho no texto [NC]; a lista de bairros da IA não tem fonte oficial.
+- Apps novos da Meta podem não ter o Login do Instagram (a documentação da Meta diz isso e também lista as duas opções; não reconciliado).
+
+## Ramos e PRs
+- Todos os `feat/*` e `fix/*` do remoto já foram incorporados (merge com squash), exceto `feat/comparar-modelos` (teste `saas/test/comparar-modelos.js`, Haiku x Sonnet com 10 prompts adversariais; o dono recusou abrir PR; só rodado com fetch simulado). Ramos antigos podem ser apagados com autorização.
+
+## Decisões e dúvidas em aberto
+- Rodar a comparação de modelos com a chave real do dono.
+- Preço de leitura de cache do Sonnet 5.5 diverge entre a documentação ($0,10) e a página de lançamento ($0,20).
+- `ag_exige_permissao` desligado por padrão e em conflito com o opt-in da Meta: decisão do dono, não alterar.
+
+## Notas de trabalho
+- `gh pr create` falha neste ambiente; use `gh api repos/mrCostAPaiva/instituto-bem-me-care/pulls -f title=... -f head=... -f base=main -F body=@arquivo`.
+- Deploy: acompanhar por `list_deployments` com o sha do commit; depois `get_runtime_errors` (15 min).
+- Dev local: SQLite em memória (`DB_DRIVER=sqlite`), `COOKIE_INSECURE=1`, `SESSION_SECRET` e `SETUP_TOKEN` de teste; criar o admin por `POST /api/setup`.
