@@ -49,14 +49,15 @@ function verificarDesafio(q) {
 }
 // ultima publicacao publica de um perfil profissional (Business Discovery, API oficial, so leitura)
 async function ultimaPublicacao(handle) {
-  try { const db = await getDb(); await ig.carregar(db); } catch (e) { /* segue com as variaveis da Vercel */ }
-  const ig0 = igId(); if (!configurado() || !ig0) return { ok: false, msg: 'O Instagram do Instituto ainda não está conectado. Em Redes, clique em Conectar Instagram. Enquanto isso, abra o perfil e descreva a publicação.' };
+  /* Business Discovery so existe na API com Login do Facebook (documentacao da Meta). Por isso usa SOMENTE as variaveis
+     SOCIAL_TOKEN (token de Pagina/Facebook) e IG_USER_ID; a conexao em um clique (Login do Instagram) nao entra aqui. */
+  const tk = env('SOCIAL_TOKEN'), ig0 = env('IG_USER_ID');
+  if (tk.length <= 20 || !ig0) return { ok: false, msg: 'A leitura da última publicação de outro perfil só funciona com a API com Login do Facebook (SOCIAL_TOKEN e IG_USER_ID na Vercel). Abra o perfil e descreva a publicação.' };
   const u = String(handle || '').replace(/^@/, ''); if (!/^[A-Za-z0-9._]{1,30}$/.test(u)) return { ok: false, msg: 'Perfil inválido.' };
   const campos = encodeURIComponent(`business_discovery.username(${u}){media.limit(3){caption,permalink,timestamp}}`);
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), 12000);
   try {
-    const url = doBanco() ? ig.IGV + encodeURIComponent(ig0) + '?fields=' + campos + '&access_token=' + encodeURIComponent(token()) : 'https://graph.facebook.com/v21.0/' + encodeURIComponent(ig0) + '?fields=' + campos;
-    const r = await fetch(url, { signal: ac.signal, headers: doBanco() ? {} : { authorization: 'Bearer ' + token() } });
+    const r = await fetch('https://graph.facebook.com/v21.0/' + encodeURIComponent(ig0) + '?fields=' + campos, { signal: ac.signal, headers: { authorization: 'Bearer ' + tk } });
     const j = await r.json().catch(() => ({}));
     const m = r.ok && j.business_discovery && j.business_discovery.media && j.business_discovery.media.data && j.business_discovery.media.data[0];
     if (!m) return { ok: false, msg: 'Não consegui ler as publicações (o perfil precisa ser comercial ou de criador e público). Abra o perfil e descreva a publicação.' };
