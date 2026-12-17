@@ -1005,6 +1005,75 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual((await ROT.pendencias(db)).dm_janela_fechando, base + 1);
     } finally { global.fetch = realFetch; }
   });
+  await t('instagram: conectar em um clique (troca de codigo, token longo, assinatura, token criptografado, diagnostico, envio, renovacao, desconectar)', async () => {
+    const IG = require('../lib/ig'), SOC = require('../lib/social'), { getDb } = require('../lib/db'), db = await getDb(), realFetch = global.fetch, urls = [];
+    process.env.IG_APP_ID = '111'; process.env.IG_APP_SECRET = 'seg-app-ig-xyz'; process.env.META_APP_SECRET = 'seg-meta-xyz';
+    const saved = {}; ['SOCIAL_TOKEN', 'IG_USER_ID', 'FB_PAGE_ID', 'SOCIAL_VERIFY_TOKEN', 'WHATSAPP_VERIFY_TOKEN'].forEach(k => { saved[k] = process.env[k]; delete process.env[k]; });
+    try {
+      for (const k of ['ig_token_enc', 'ig_user_id', 'ig_username', 'ig_token_exp', 'ig_token_em', 'ig_assinatura', 'ig_resultado', 'ig_verify_token']) await db.q(`DELETE FROM @config WHERE chave = $1`, [k]);
+      Object.assign(IG.cx, { token: '', ig: '', t: 0, verify: '' });
+      // sem conexao: diagnostico diz o que falta e o painel nao expoe segredo
+      let dg = (await call('GET', '/api/admin/social/conexao', null, adm)); assert.strictEqual(dg.s, 200); assert.strictEqual(dg.j.conectado, false);
+      assert(dg.j.conectar_url.startsWith('https://www.instagram.com/oauth/authorize?') && dg.j.conectar_url.includes('client_id=111') && dg.j.conectar_url.includes('instagram_business_manage_messages'));
+      assert(!JSON.stringify(dg.j).includes('seg-app-ig-xyz') && !JSON.stringify(dg.j).includes('seg-meta-xyz'), 'nenhum segredo no diagnostico');
+      assert(dg.j.verify_token && dg.j.verify_token.length >= 20, 'token de verificacao gerado sozinho');
+      assert.strictEqual(SOC.verificarDesafio({ 'hub.mode': 'subscribe', 'hub.verify_token': dg.j.verify_token, 'hub.challenge': '7' }), '7');
+      // state: so vale o que o servidor assinou, e por pouco tempo
+      assert(IG.stateOk(new URL(dg.j.conectar_url).searchParams.get('state'))); assert(!IG.stateOk('x.y.z')); assert(!IG.stateOk(''));
+      const sAdul = new URL(dg.j.conectar_url).searchParams.get('state').split('.'); assert(!IG.stateOk(sAdul[0] + '.' + sAdul[1] + '.' + 'A'.repeat(sAdul[2].length)));
+      assert.strictEqual((await call('GET', '/api/admin/social/conexao', null, null)).s === 200, false, 'so admin');
+      // callback com state invalido: nada e gravado
+      global.fetch = async u => { urls.push(String(u)); throw new Error('nao deveria chamar a Meta'); };
+      assert.strictEqual((await IG.concluir(db, { code: 'c', state: 'forjado' })).ok, false); assert.strictEqual(urls.length, 0);
+      // fluxo feliz
+      const log = [];
+      global.fetch = async (u, o) => { u = String(u); log.push({ u, m: (o && o.method) || 'GET', b: o && o.body && String(o.body) });
+        const J = (j, ok = true) => ({ ok, status: ok ? 200 : 400, json: async () => j });
+        if (u.startsWith('https://api.instagram.com/oauth/access_token')) return J({ data: [{ access_token: 'CURTO-123456789012345', user_id: '999', permissions: 'x' }] });
+        if (u.startsWith('https://graph.instagram.com/access_token')) return J({ access_token: 'LONGO-ABCDEFGHIJKLMNOP', expires_in: 5183944 });
+        if (u.includes('/me?')) return J({ user_id: '17841400000', username: 'bemmecare' });
+        if (u.includes('/subscribed_apps')) return J({ success: true });
+        if (u.endsWith('/messages') || u.includes('/messages?')) return J({ message_id: 'm.1' });
+        return J({}, false); };
+      const st = new URL(IG.urlConectar()).searchParams.get('state');
+      const r = await IG.concluir(db, { code: 'COD#_', state: st }); assert.strictEqual(r.ok, true); assert.strictEqual(r.assinatura, true);
+      const troca = log[0]; assert.strictEqual(troca.m, 'POST'); assert(troca.b.includes('code=COD') && !troca.b.includes('%23_') && troca.b.includes('grant_type=authorization_code'));
+      assert(log[1].u.includes('grant_type=ig_exchange_token') && log[1].u.includes('client_secret=seg-app-ig-xyz'));
+      const sub = log.find(x => x.u.includes('/subscribed_apps')); assert.strictEqual(sub.m, 'POST'); assert(sub.u.includes('/17841400000/subscribed_apps') && sub.u.includes('subscribed_fields=comments%2Cmessages'));
+      // banco: token criptografado (nunca em claro), ID e usuario guardados
+      const linhas = {}; (await db.q(`SELECT chave, valor FROM @config`)).forEach(x => { linhas[x.chave] = x.valor; });
+      assert(linhas.ig_token_enc.startsWith('v1.') && !linhas.ig_token_enc.includes('LONGO-ABCDEFGHIJKLMNOP')); assert.strictEqual(IG.decifrar(linhas.ig_token_enc), 'LONGO-ABCDEFGHIJKLMNOP');
+      assert.strictEqual(linhas.ig_user_id, '17841400000'); assert.strictEqual(linhas.ig_username, 'bemmecare');
+      assert(!Object.values(linhas).some(v => String(v).includes('CURTO-123456789012345')), 'token curto nao e guardado');
+      // diagnostico agora: conectado, com dias de validade; token nunca aparece
+      dg = await call('GET', '/api/admin/social/conexao', null, adm); assert.strictEqual(dg.j.conectado, true); assert.strictEqual(dg.j.usuario, 'bemmecare'); assert(dg.j.dias >= 59);
+      assert(!JSON.stringify(dg.j).includes('LONGO-ABCDEFGHIJKLMNOP')); assert(dg.j.checks.filter(c => c.ok === false).length === 0);
+      assert.strictEqual((await call('GET', '/api/admin/social', null, adm)).j.configurado, true);
+      // envio de DM usa o host do Instagram, o ID da conta conectada e access_token (nunca Bearer do Facebook)
+      log.length = 0; await SOC.processarEntrada(db, { object: 'instagram', entry: [{ messaging: [{ sender: { id: 'uIG1' }, message: { mid: 'igdm1', text: 'Quero ajudar o Instituto' } }] }] });
+      const mid = (await db.q(`SELECT id FROM @social_msgs WHERE ext_id = 'igdm1'`))[0].id; await db.q(`UPDATE @social_msgs SET respondida_em = $1 WHERE status = 'enviada'`, [new Date(Date.now() - 600e3).toISOString()]);
+      await call('PATCH', `/api/admin/social/msgs/${mid}`, { resposta: 'Obrigado pelo carinho! Veja como ajudar no site.' }, adm);
+      const env1 = await call('POST', `/api/admin/social/msgs/${mid}/aprovar`, {}, adm); assert.strictEqual(env1.s, 200, JSON.stringify(env1.j));
+      const msg = log.find(x => x.u.includes('/messages')); assert(msg.u.startsWith('https://graph.instagram.com/v21.0/17841400000/messages?access_token=LONGO-ABCDEFGHIJKLMNOP'));
+      // mensagem da propria conta (eco) e ignorada usando o ID guardado no banco
+      await SOC.processarEntrada(db, { object: 'instagram', entry: [{ messaging: [{ sender: { id: '17841400000' }, message: { mid: 'eco1', text: 'oi' } }] }] });
+      assert.strictEqual((await db.q(`SELECT status FROM @social_msgs WHERE ext_id = 'eco1'`)).map(x => x.status).join(), 'ignorada');
+      // renovacao: token com 5 dias para vencer e mais de 24 h de idade e renovado sozinho
+      await db.q(`DELETE FROM @config WHERE chave IN ('ig_token_exp','ig_token_em')`); await db.q(`INSERT INTO @config (chave, valor) VALUES ('ig_token_exp',$1),('ig_token_em',$2)`, [new Date(Date.now() + 5 * 864e5).toISOString(), new Date(Date.now() - 55 * 864e5).toISOString()]);
+      log.length = 0; IG.cx.refreshT = 0; global.fetch = async (u, o) => { log.push(String(u)); return { ok: true, status: 200, json: async () => ({ access_token: 'RENOVADO-ABCDEFGHIJKLM', expires_in: 5183944 }) }; };
+      await IG.carregar(db, true); assert(log[0].startsWith('https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token'));
+      assert.strictEqual(IG.cx.token, 'RENOVADO-ABCDEFGHIJKLM'); assert(new Date(IG.cx.exp).getTime() - Date.now() > 59 * 864e5);
+      // teste de conexao traduz token vencido (erro 190)
+      global.fetch = async () => ({ ok: false, status: 400, json: async () => ({ error: { code: 190, message: 'expired' } }) });
+      const tt = await call('POST', '/api/admin/social/conexao/testar', {}, adm); assert.strictEqual(tt.j.ok, false); assert(/venceu|revogado/.test(tt.j.msg));
+      // webhook: assinatura valida com o segredo do app do Instagram OU o do Meta, invalida recusada
+      const corpo = Buffer.from(JSON.stringify({ object: 'instagram', entry: [] })), sig = sg => 'sha256=' + require('crypto').createHmac('sha256', sg).update(corpo).digest('hex');
+      assert.strictEqual((await SOC.webhook(corpo, sig('seg-app-ig-xyz'))).status, 200); assert.strictEqual((await SOC.webhook(corpo, sig('seg-meta-xyz'))).status, 200); assert.strictEqual((await SOC.webhook(corpo, sig('outro'))).status, 401);
+      // desconectar: apaga token e ID
+      assert.strictEqual((await call('POST', '/api/admin/social/conexao/desconectar', {}, adm)).s, 200);
+      assert.strictEqual((await db.q(`SELECT chave FROM @config WHERE chave IN ('ig_token_enc','ig_user_id')`)).length, 0); assert.strictEqual(IG.cx.token, '');
+    } finally { global.fetch = realFetch; delete process.env.IG_APP_ID; delete process.env.IG_APP_SECRET; delete process.env.META_APP_SECRET; Object.keys(saved).forEach(k => { if (saved[k] !== undefined) process.env[k] = saved[k]; }); }
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();
 

@@ -430,13 +430,32 @@ function ligaInteracoes(recarrega) {
   $$('[data-if]').forEach(b => b.onclick = () => run(b, async () => { await api('POST', `/api/admin/interacoes/${b.dataset.if}/feita`, Object.assign(b.dataset.t === 'comentar' ? { texto: $('#it_' + b.dataset.if).value } : {}, $('#ip_' + b.dataset.if) ? { publicacao: $('#ip_' + b.dataset.if).value } : {})); toast('Interação registrada'); recarrega(); }));
   $$('[data-ip]').forEach(b => b.onclick = () => run(b, async () => { await api('POST', `/api/admin/interacoes/${b.dataset.ip}/pular`, {}); recarrega(); }));
 }
+/* Conexao do Instagram em um clique: mostra so o que falta e o proximo passo */
+function cartaoConexao(cn) {
+  if (!cn) return '';
+  const ok = cn.conectado || cn.legado, pend = cn.checks.filter(x => x.ok === false);
+  return `<div class="card" style="margin-top:12px" id="igc"><div class="row between"><b>Conexão com o Instagram</b><span class="pill ${ok ? 'green' : 'gold'}">${cn.conectado ? 'Conectado' + (cn.usuario ? ' · @' + esc(cn.usuario) : '') : cn.legado ? 'Conectado (variáveis antigas)' : 'Não conectado'}</span></div>
+  ${cn.resultado ? `<p class="small" style="margin-top:6px">${esc(cn.resultado.msg)}</p>` : ''}
+  <p class="small" style="margin-top:6px">${pend.length ? '<b>Próximo passo:</b> ' : ''}${esc(cn.proximo)}</p>
+  <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">${cn.conectar_url ? `<a class="btn btn-green btn-sm" href="${esc(cn.conectar_url)}" id="igcon">${cn.conectado ? 'Reconectar' : 'Conectar Instagram'}</a>` : ''}${ok ? '<button class="btn btn-ghost btn-sm" id="igt">Testar conexão</button>' : ''}${cn.conectado ? '<button class="btn btn-ghost btn-sm" id="igd">Desconectar</button>' : ''}</div>
+  <details style="margin-top:10px"><summary class="small"><b>Lista de verificação</b>${pend.length ? ` · ${pend.length} pendente(s)` : ''}</summary><ul class="small" style="padding-left:0;list-style:none;line-height:1.6;margin-top:6px">${cn.checks.map(x => `<li>${x.ok === true ? '✅' : x.ok === false ? '⬜' : 'ℹ️'} <b>${esc(x.titulo)}</b><br><span class="muted">${esc(x.detalhe)}</span></li>`).join('')}</ul>
+  <p class="small" style="margin-top:6px"><b>URL do webhook</b></p><div class="code" style="font-size:12px;word-break:break-all">${esc(cn.webhook)}</div><button class="btn btn-ghost btn-sm" id="igcu" style="margin-top:6px">Copiar URL</button>
+  ${cn.verify_token ? `<p class="small" style="margin-top:8px"><b>Token de verificação</b></p><div class="code" style="font-size:12px;word-break:break-all">${esc(cn.verify_token)}</div><button class="btn btn-ghost btn-sm" id="igct" style="margin-top:6px">Copiar token</button>` : ''}</details></div>`;
+}
+function ligaConexao(re) {
+  const cu = $('#igcu'); if (cu) cu.onclick = () => copy(cu.previousElementSibling.textContent, 'URL copiada');
+  const ct = $('#igct'); if (ct) ct.onclick = () => copy(ct.previousElementSibling.textContent, 'Token copiado');
+  const t = $('#igt'); if (t) t.onclick = () => run(t, async () => { const r = await api('POST', '/api/admin/social/conexao/testar', {}); toast(r.msg); re(); });
+  const d = $('#igd'); if (d) d.onclick = () => { if (confirm('Desconectar o Instagram? O atendimento nas redes para de receber e enviar até conectar de novo.')) run(d, async () => { await api('POST', '/api/admin/social/conexao/desconectar', {}); toast('Instagram desconectado'); re(); }); };
+}
 async function vAdmRedes() {
   adminShell('redes', '<div class="sk"></div>');
   const fq = rdFiltro === 'humano' ? '?humano=1' : rdFiltro ? '?status=' + rdFiltro : '';
-  const [st, { msgs }, ro, itr] = await Promise.all([api('GET', '/api/admin/social'), api('GET', '/api/admin/social/msgs' + fq), api('GET', '/api/admin/rotina'), api('GET', '/api/admin/interacoes')]);
+  const [st, { msgs }, ro, itr, cn] = await Promise.all([api('GET', '/api/admin/social'), api('GET', '/api/admin/social/msgs' + fq), api('GET', '/api/admin/rotina'), api('GET', '/api/admin/interacoes'), api('GET', '/api/admin/social/conexao').catch(() => null)]);
   const c = st.config, mt = st.metricas;
   adminShell('redes', `<div class="row between"><h2>Redes do Instituto</h2><button class="btn btn-ghost btn-sm" id="rn">+ Lançar</button></div>
   <p class="small muted">Comentários e mensagens recebidos no Instagram e no Facebook oficiais do Instituto. A IA classifica e sugere a resposta, e <b>nada é publicado sem a aprovação da equipe</b>. O sistema não curte nem comenta sozinho em perfis de terceiros: essas interações são feitas pela equipe, uma a uma.</p>
+  ${cartaoConexao(cn)}
   ${cartaoInteracoes(itr)}
   ${cartaoRotina(ro)}
   <div class="card" style="margin-top:12px"><div class="row" style="flex-wrap:wrap;gap:6px"><span class="pill ${st.configurado ? 'green' : 'gold'}">Meta ${st.configurado ? 'conectada' : 'não conectada'}</span><span class="pill ${st.ia ? 'green' : 'gold'}">IA ${st.ia ? 'ligada' : 'sem chave válida'}</span>${st.pausa ? `<span class="pill red">Pausado</span>` : `<span class="pill ${c.so_ativo === '1' ? 'green' : 'gold'}">${c.so_ativo === '1' ? 'Envio liberado' : 'Envio desligado'}</span>`}<span class="pill ${st.dentro_do_horario ? '' : 'gold'}">${esc(c.so_hora_ini)}h às ${esc(c.so_hora_fim)}h ${st.dentro_do_horario ? '' : '· fora do horário'}</span><span class="pill">${st.enviadas_24h} de ${esc(c.so_limite_dia)} respostas em 24 h</span></div>
@@ -465,7 +484,7 @@ async function vAdmRedes() {
     else if (a === 'descartar') { await api('POST', `/api/admin/social/msgs/${id}/descartar`, {}); toast('Descartada'); }
     else if (a === 'respondida') { await api('POST', `/api/admin/social/msgs/${id}/respondida`, {}); toast('Registrado'); }
     re(); }); });
-  ligaRotina(vAdmRedes); ligaInteracoes(vAdmRedes);
+  ligaRotina(vAdmRedes); ligaInteracoes(vAdmRedes); ligaConexao(vAdmRedes);
   $('#rn').onclick = () => { sheet('Lançar comentário ou mensagem', `<form id="fn" novalidate><p class="small muted">Para analisar algo que chegou por outro meio. Não é enviado pela API: a resposta é copiada e publicada por você no aplicativo.</p><div class="grid2"><div><label class="f" for="n_p">Rede</label><select id="n_p"><option value="instagram">Instagram</option><option value="facebook">Facebook</option></select></div><div><label class="f" for="n_t">Tipo</label><select id="n_t"><option value="comentario">Comentário</option><option value="dm">Mensagem direta</option></select></div></div><label class="f" for="n_a">Autor (opcional)</label><input id="n_a" maxlength="80"><label class="f" for="n_x">Texto</label><textarea id="n_x" rows="4" maxlength="2000"></textarea><p class="err" id="er" role="alert"></p><button class="btn btn-dark btn-block" id="go" type="submit">Analisar</button></form>`);
     $('#fn').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => { await api('POST', '/api/admin/social/msgs', { plataforma: $('#n_p').value, tipo: $('#n_t').value, autor: $('#n_a').value, texto: $('#n_x').value }); closeSheet(); rdFiltro = 'analisada'; re(); }, $('#er')); }; };
   $('#rcfg').onclick = () => { sheet('Ajustes e conexão', `<form id="fc" novalidate><label class="chk"><input type="checkbox" id="c_a" ${c.so_ativo === '1' ? 'checked' : ''}><span>Envio de respostas liberado</span></label>
@@ -474,7 +493,7 @@ async function vAdmRedes() {
     <label class="f" for="c_b">Palavras bloqueadas (separadas por vírgula)</label><input id="c_b" maxlength="600" value="${esc(c.so_bloqueadas)}">
     <label class="chk" style="margin-top:10px"><input type="checkbox" id="c_f" ${c.so_auto_faq === '1' ? 'checked' : ''}><span>Responder sozinho dúvidas simples e pedidos de doação, só com resposta da IA e sem sinal de problema. Deixe desligado até validar o tom.</span></label>
     <p class="err" id="er" role="alert"></p><button class="btn btn-green btn-block" id="go" type="submit" style="margin-top:12px">Salvar</button></form>
-    <details class="card" style="margin-top:14px"><summary><b>Conexão com a Meta</b></summary><ol class="small" style="padding-left:18px;line-height:1.6;margin-top:8px"><li>No app da Meta, ative os produtos Instagram e Webhooks, com a conta profissional do Instituto e a página do Facebook.</li><li>Na Vercel, projeto <b>amigos-bem-me-care</b>, crie <b>SOCIAL_TOKEN</b> (token de acesso da página/conta), <b>IG_USER_ID</b> e/ou <b>FB_PAGE_ID</b>. O segredo do app e o token de verificação são os mesmos <b>WHATSAPP_APP_SECRET</b> e <b>WHATSAPP_VERIFY_TOKEN</b> (ou <b>META_APP_SECRET</b> e <b>SOCIAL_VERIFY_TOKEN</b>).</li><li>No webhook, use a URL abaixo e assine <b>comments</b> e <b>messages</b> (Instagram) e <b>feed</b> e <b>messages</b> (Facebook).</li></ol><div class="code" style="font-size:12px;word-break:break-all">${esc(st.webhook)}</div><p class="small muted" style="margin-top:6px">Token ${st.configurado ? 'ok' : 'ausente'} · segredo do app ${st.app_secret ? 'ok' : 'ausente'} · token de verificação ${st.verify_token ? 'ok' : 'ausente'} · Instagram ${st.instagram ? 'ok' : 'sem ID'} · Facebook ${st.facebook ? 'ok' : 'sem ID'}</p></details>`);
+    <p class="small muted" style="margin-top:14px">A conexão com o Instagram fica no cartão <b>Conexão com o Instagram</b>, no topo desta tela. Token ${st.configurado ? 'ok' : 'ausente'} · segredo do app ${st.app_secret ? 'ok' : 'ausente'} · Instagram ${st.instagram ? 'ok' : 'sem ID'} · Facebook ${st.facebook ? 'ok' : 'sem ID'}.</p>`);
     $('#fc').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => { await api('PUT', '/api/admin/social/config', { ativo: $('#c_a').checked, limite_dia: Number($('#c_l').value), intervalo_seg: Number($('#c_i').value), hora_ini: Number($('#c_h1').value), hora_fim: Number($('#c_h2').value), bloqueadas: $('#c_b').value, auto_faq: $('#c_f').checked }); closeSheet(); toast('Ajustes salvos'); re(); }, $('#er')); }; };
 }
 async function vAdmDoacoes() {

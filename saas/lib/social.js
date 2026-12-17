@@ -9,6 +9,7 @@ const chat = require('./chat');
 const mp = require('./mp');
 const { getDb, isUnique } = require('./db');
 const { migrate } = require('./schema');
+const ig = require('./ig');
 
 const env = k => String(process.env[k] || '').trim();
 const uid = () => crypto.randomUUID();
@@ -25,10 +26,16 @@ async function cfgSo(db) {
 }
 
 /* ---------- Meta ---------- */
-const token = () => env('SOCIAL_TOKEN');
-const configurado = () => token().length > 20 && !!(env('IG_USER_ID') || env('FB_PAGE_ID'));
-const segredo = () => env('META_APP_SECRET') || env('WHATSAPP_APP_SECRET');
-const verifyToken = () => env('SOCIAL_VERIFY_TOKEN') || env('WHATSAPP_VERIFY_TOKEN');
+/* conexao em um clique (banco, criptografada) tem prioridade; as variaveis antigas da Vercel continuam valendo */
+const doBanco = () => !!ig.cx.token;
+const token = () => ig.cx.token || env('SOCIAL_TOKEN');
+const igId = () => doBanco() ? ig.cx.ig : env('IG_USER_ID');
+const idConta = () => doBanco() ? ig.cx.ig : (env('FB_PAGE_ID') || env('IG_USER_ID'));
+const configurado = () => token().length > 20 && !!(doBanco() ? ig.cx.ig : (env('IG_USER_ID') || env('FB_PAGE_ID')));
+const segredos = () => [env('META_APP_SECRET'), env('IG_APP_SECRET'), env('WHATSAPP_APP_SECRET')].filter(Boolean);
+const segredo = () => segredos()[0] || '';
+const verifyToken = () => env('SOCIAL_VERIFY_TOKEN') || env('WHATSAPP_VERIFY_TOKEN') || ig.cx.verify;
+async function preparar() { const db = await getDb(); await migrate(db); await ig.carregar(db); return db; }
 function assinaturaOk(raw, header, secret) {
   if (!raw || !header || !secret) return false;
   const exp = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');
@@ -42,12 +49,14 @@ function verificarDesafio(q) {
 }
 // ultima publicacao publica de um perfil profissional (Business Discovery, API oficial, so leitura)
 async function ultimaPublicacao(handle) {
-  const ig = env('IG_USER_ID'); if (!configurado() || !ig) return { ok: false, msg: 'O Instagram do Instituto ainda não está conectado (faltam variáveis na Vercel). Abra o perfil e descreva a publicação.' };
+  try { const db = await getDb(); await ig.carregar(db); } catch (e) { /* segue com as variaveis da Vercel */ }
+  const ig0 = igId(); if (!configurado() || !ig0) return { ok: false, msg: 'O Instagram do Instituto ainda não está conectado. Em Redes, clique em Conectar Instagram. Enquanto isso, abra o perfil e descreva a publicação.' };
   const u = String(handle || '').replace(/^@/, ''); if (!/^[A-Za-z0-9._]{1,30}$/.test(u)) return { ok: false, msg: 'Perfil inválido.' };
+  const campos = encodeURIComponent(`business_discovery.username(${u}){media.limit(3){caption,permalink,timestamp}}`);
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), 12000);
   try {
-    const campos = encodeURIComponent(`business_discovery.username(${u}){media.limit(3){caption,permalink,timestamp}}`);
-    const r = await fetch('https://graph.facebook.com/v21.0/' + encodeURIComponent(ig) + '?fields=' + campos, { signal: ac.signal, headers: { authorization: 'Bearer ' + token() } });
+    const url = doBanco() ? ig.IGV + encodeURIComponent(ig0) + '?fields=' + campos + '&access_token=' + encodeURIComponent(token()) : 'https://graph.facebook.com/v21.0/' + encodeURIComponent(ig0) + '?fields=' + campos;
+    const r = await fetch(url, { signal: ac.signal, headers: doBanco() ? {} : { authorization: 'Bearer ' + token() } });
     const j = await r.json().catch(() => ({}));
     const m = r.ok && j.business_discovery && j.business_discovery.media && j.business_discovery.media.data && j.business_discovery.media.data[0];
     if (!m) return { ok: false, msg: 'Não consegui ler as publicações (o perfil precisa ser comercial ou de criador e público). Abra o perfil e descreva a publicação.' };
@@ -56,7 +65,11 @@ async function ultimaPublicacao(handle) {
 }
 async function graph(caminho, corpo) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), 15000); let r;
-  try { r = await fetch('https://graph.facebook.com/v21.0/' + caminho, { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token() }, body: JSON.stringify(corpo) }); }
+  try {
+    // login do Instagram: host graph.instagram.com com access_token (formato documentado); variaveis antigas: graph.facebook.com com Bearer
+    const url = doBanco() ? ig.IGV + caminho + '?access_token=' + encodeURIComponent(token()) : 'https://graph.facebook.com/v21.0/' + caminho;
+    r = await fetch(url, { method: 'POST', signal: ac.signal, headers: doBanco() ? { 'content-type': 'application/json' } : { 'content-type': 'application/json', authorization: 'Bearer ' + token() }, body: JSON.stringify(corpo) });
+  }
   catch (e) { const er = new Error('Falha de rede com a Meta.'); er.status = 0; throw er; } finally { clearTimeout(t); }
   let j = {}; try { j = await r.json(); } catch (e) { /* sem corpo */ }
   if (!r.ok) { const er = new Error((j.error && j.error.message) || 'Erro da API da Meta.'); er.status = r.status; er.codigo = j.error && j.error.code; throw er; }
@@ -65,10 +78,10 @@ async function graph(caminho, corpo) {
 // codigos da Meta que indicam limite, bloqueio de acao ou token invalido: pausa tudo ate a equipe olhar
 const CODIGOS_PAUSA = [4, 10, 17, 32, 190, 368, 613, 80001, 80002, 80006];
 const enviarComentario = (m, texto) => m.plataforma === 'instagram' ? graph(encodeURIComponent(m.ext_id) + '/replies', { message: texto }) : graph(encodeURIComponent(m.ext_id) + '/comments', { message: texto });
-const enviarDm = (m, texto) => graph(encodeURIComponent(env('FB_PAGE_ID') || env('IG_USER_ID')) + '/messages', { recipient: { id: m.autor_id }, messaging_type: 'RESPONSE', message: { text: texto } });
+const enviarDm = (m, texto) => graph(encodeURIComponent(idConta()) + '/messages', { recipient: { id: m.autor_id }, messaging_type: 'RESPONSE', message: { text: texto } });
 
 // resposta privada (DM) a quem comentou: so Instagram, uma mensagem, ate 7 dias depois do comentario (limites da documentacao da Meta)
-const enviarPrivada = (m, texto) => graph(encodeURIComponent(env('FB_PAGE_ID') || env('IG_USER_ID')) + '/messages', { recipient: { comment_id: m.ext_id }, message: { text: texto } });
+const enviarPrivada = (m, texto) => graph(encodeURIComponent(idConta()) + '/messages', { recipient: { comment_id: m.ext_id }, message: { text: texto } });
 const PRIVADA_DIAS = 7;
 const podePrivada = m => m.plataforma === 'instagram' && m.tipo === 'comentario' && m.origem === 'meta' && Date.now() - new Date(m.recebido_em).getTime() <= PRIVADA_DIAS * 864e5;
 
@@ -211,7 +224,7 @@ function dentroDoHorario(c, d) {
 }
 async function registrar(db, it, origem) {
   const c = await cfgSo(db), id = uid(), agora = nowIso();
-  const proprio = it.autor_id && [env('IG_USER_ID'), env('FB_PAGE_ID')].filter(Boolean).includes(it.autor_id);
+  const proprio = it.autor_id && [igId(), env('FB_PAGE_ID')].filter(Boolean).includes(it.autor_id);
   let status = 'novo', motivo = null;
   const bloq = String(c.so_bloqueadas || '').split(',').map(x => semAcento(x.trim())).filter(Boolean);
   if (proprio) { status = 'ignorada'; motivo = 'mensagem da própria conta'; }
@@ -256,11 +269,11 @@ async function processarEntrada(db, payload) {
   return { recebidas: itens.length, novas, repetidas, respondidas_sozinho: auto };
 }
 async function webhook(raw, assinatura) {
-  const seg = segredo();
-  if (!seg) return { status: 503, corpo: { erro: 'Redes sociais não configuradas.' } };
-  if (!assinaturaOk(raw, assinatura, seg)) return { status: 401, corpo: { erro: 'Assinatura inválida.' } };
+  const segs = segredos();
+  if (!segs.length) return { status: 503, corpo: { erro: 'Redes sociais não configuradas.' } };
+  if (!segs.some(sg => assinaturaOk(raw, assinatura, sg))) return { status: 401, corpo: { erro: 'Assinatura inválida.' } };
   let payload; try { payload = JSON.parse(raw.toString('utf8')); } catch (e) { return { status: 400, corpo: { erro: 'JSON inválido.' } }; }
-  const db = await getDb(); await migrate(db);
+  const db = await preparar();
   try { return { status: 200, corpo: Object.assign({ ok: true }, await processarEntrada(db, payload)) }; }
   catch (e) { console.error('social.webhook', e && e.stack || e); return { status: 500, corpo: { erro: 'Erro ao processar.' } }; }
 }
@@ -269,10 +282,11 @@ async function webhook(raw, assinatura) {
 class Barrado extends Error { constructor(status, msg, extra) { super(msg); this.status = status; this.extra = extra; } }
 async function enviar(db, id, actor, opts) {
   const privada = !!(opts && opts.privada);
+  await ig.carregar(db);
   const c = await cfgSo(db);
   if (c.so_ativo !== '1') throw new Barrado(409, 'O atendimento nas redes está desligado nos ajustes.');
   if (c.so_pausa_ate && c.so_pausa_ate > nowIso()) throw new Barrado(409, 'Envios pausados: ' + (c.so_pausa_motivo || 'pausa manual') + '. Retome nos ajustes quando estiver tudo certo.');
-  if (!configurado()) throw new Barrado(503, 'As redes sociais ainda não estão conectadas (faltam as variáveis na Vercel).');
+  if (!configurado()) throw new Barrado(503, 'As redes sociais ainda não estão conectadas. Em Redes, clique em Conectar Instagram.');
   const m = (await db.q(`SELECT * FROM @social_msgs WHERE id = $1`, [id]))[0];
   if (!m) throw new Barrado(404, 'Mensagem não encontrada.');
   if (m.origem !== 'meta') throw new Barrado(409, 'Esta mensagem foi lançada manualmente: copie a resposta e publique direto no aplicativo.');
@@ -335,12 +349,13 @@ function register(c) {
   const get = async (db, id) => { const x = (await db.q(`SELECT * FROM @social_msgs WHERE id = $1`, [id]))[0]; if (!x) throw new HttpError(404, 'Mensagem não encontrada.'); return x; };
   const grava = async (db, k, v) => { await db.q(`DELETE FROM @config WHERE chave = $1`, [k]); await db.q(`INSERT INTO @config (chave, valor) VALUES ($1,$2)`, [k, String(v)]); };
   R('GET', '/api/admin/social', async ({ db }) => {
+    await ig.carregar(db);
     const cfg = await cfgSo(db), d1 = new Date(Date.now() - 864e5).toISOString(), d30 = new Date(Date.now() - 30 * 864e5).toISOString();
     const cont = {}; (await db.q(`SELECT status, COUNT(*) AS c FROM @social_msgs GROUP BY status`)).forEach(r => { cont[r.status] = num(r.c); });
     const cat = {}; (await db.q(`SELECT categoria, COUNT(*) AS c FROM @social_msgs WHERE categoria IS NOT NULL AND created_at > $1 GROUP BY categoria`, [d30])).forEach(r => { cat[r.categoria] = num(r.c); });
     const n = async (sql, p) => num((await db.q(sql, p || []))[0].c);
     return {
-      configurado: configurado(), ia: env('ANTHROPIC_API_KEY').length > 10, webhook: mp.baseUrl() + '/api/webhook/social', verify_token: !!verifyToken(), app_secret: !!segredo(), instagram: !!env('IG_USER_ID'), facebook: !!env('FB_PAGE_ID'),
+      configurado: configurado(), ia: env('ANTHROPIC_API_KEY').length > 10, webhook: mp.baseUrl() + '/api/webhook/social', verify_token: !!verifyToken(), app_secret: !!segredo(), instagram: !!igId(), facebook: !!env('FB_PAGE_ID'),
       pausa: cfg.so_pausa_ate && cfg.so_pausa_ate > nowIso() ? { ate: cfg.so_pausa_ate, motivo: cfg.so_pausa_motivo } : null, config: cfg, dentro_do_horario: dentroDoHorario(cfg),
       enviadas_24h: await n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE status = 'enviada' AND respondida_em > $1`, [d1]), contagem: cont, categorias: cat,
       metricas: { recebidas_30d: await n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE created_at > $1`, [d30]), respondidas_30d: await n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE status = 'enviada' AND respondida_em > $1`, [d30]), aguardando: (cont.analisada || 0) + (cont.aprovada || 0), exigem_equipe: await n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE precisa_humano = 1 AND status IN ('analisada','aprovada')`), falhas_30d: await n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE status = 'falhou' AND updated_at > $1`, [d30]) }
@@ -403,7 +418,10 @@ function register(c) {
     for (const [k, v] of Object.entries(out)) await grava(db, k, v);
     await audit(db, user, 'social.config', null, Object.keys(out)); return { ok: true };
   });
+  R('GET', '/api/admin/social/conexao', async ({ db }) => ig.diagnostico(db, segredos().length));
+  R('POST', '/api/admin/social/conexao/testar', async ({ db }) => ig.testar(db));
+  R('POST', '/api/admin/social/conexao/desconectar', async ({ db, user }) => { await ig.desconectar(db); await audit(db, user, 'social.desconectar', null, {}); return { ok: true }; });
   R('POST', '/api/admin/social/pausar', async ({ db, user, body }) => { await grava(db, 'so_pausa_ate', new Date(Date.now() + 7 * 864e5).toISOString()); await grava(db, 'so_pausa_motivo', str(body.motivo, 120) || 'pausa manual da equipe'); await audit(db, user, 'social.pausar', null, {}); return { ok: true }; });
   R('POST', '/api/admin/social/retomar', async ({ db, user }) => { await grava(db, 'so_pausa_ate', ''); await grava(db, 'so_pausa_motivo', ''); await audit(db, user, 'social.retomar', null, {}); return { ok: true }; });
 }
-module.exports = { podePrivada, ehStoryMention, ultimaPublicacao, rotina: rotinaSocial, register, webhook, verificarDesafio, processarEntrada, parseEntrada, enviar, analisar, classificarRegras, configurado, urlsForaDoSite };
+module.exports = { preparar, segredos, podePrivada, ehStoryMention, ultimaPublicacao, rotina: rotinaSocial, register, webhook, verificarDesafio, processarEntrada, parseEntrada, enviar, analisar, classificarRegras, configurado, urlsForaDoSite };
