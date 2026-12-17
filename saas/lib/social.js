@@ -28,9 +28,11 @@ async function cfgSo(db) {
 /* ---------- Meta ---------- */
 /* conexao em um clique (banco, criptografada) tem prioridade; as variaveis antigas da Vercel continuam valendo */
 const doBanco = () => !!ig.cx.token;
+const fbModo = () => doBanco() && ig.cx.modo === 'facebook'; // Login do Facebook: token de Pagina, host graph.facebook.com
+const paginaId = () => fbModo() ? ig.cx.page : env('FB_PAGE_ID');
 const token = () => ig.cx.token || env('SOCIAL_TOKEN');
 const igId = () => doBanco() ? ig.cx.ig : env('IG_USER_ID');
-const idConta = () => doBanco() ? ig.cx.ig : (env('FB_PAGE_ID') || env('IG_USER_ID'));
+const idConta = () => fbModo() ? ig.cx.page : doBanco() ? ig.cx.ig : (env('FB_PAGE_ID') || env('IG_USER_ID'));
 const configurado = () => token().length > 20 && !!(doBanco() ? ig.cx.ig : (env('IG_USER_ID') || env('FB_PAGE_ID')));
 const segredos = () => [env('META_APP_SECRET'), env('IG_APP_SECRET'), env('WHATSAPP_APP_SECRET')].filter(Boolean);
 const segredo = () => segredos()[0] || '';
@@ -61,7 +63,7 @@ async function desautorizar(raw) {
   const dados = lerSignedRequest(sr, segs);
   if (!dados) return { status: 401, corpo: { erro: 'Assinatura inválida.' } };
   const db = await preparar(), uid = String(dados.user_id || '');
-  if (uid && doBanco() && uid === String(ig.cx.ig)) { await ig.desconectar(db); await ig.resultado(db, 'A Meta avisou que o app foi removido da conta @' + (ig.cx.user || '') + '. Conexão apagada; clique em Conectar para refazer.'); return { status: 200, corpo: { ok: true, desconectado: true } }; }
+  if (uid && doBanco() && [ig.cx.ig, ig.cx.fbuser].filter(Boolean).includes(uid)) { await ig.desconectar(db); await ig.resultado(db, 'A Meta avisou que o app foi removido da conta @' + (ig.cx.user || '') + '. Conexão apagada; clique em Conectar para refazer.'); return { status: 200, corpo: { ok: true, desconectado: true } }; }
   return { status: 200, corpo: { ok: true, desconectado: false } };
 }
 
@@ -73,8 +75,8 @@ function verificarDesafio(q) {
 // ultima publicacao publica de um perfil profissional (Business Discovery, API oficial, so leitura)
 async function ultimaPublicacao(handle) {
   /* Business Discovery so existe na API com Login do Facebook (documentacao da Meta). Por isso usa SOMENTE as variaveis
-     SOCIAL_TOKEN (token de Pagina/Facebook) e IG_USER_ID; a conexao em um clique (Login do Instagram) nao entra aqui. */
-  const tk = env('SOCIAL_TOKEN'), ig0 = env('IG_USER_ID');
+     SOCIAL_TOKEN (token de Pagina/Facebook) e IG_USER_ID, ou a conexao em um clique feita pelo Login do Facebook; a feita pelo Login do Instagram nao entra aqui. */
+  const tk = fbModo() ? ig.cx.token : env('SOCIAL_TOKEN'), ig0 = fbModo() ? ig.cx.ig : env('IG_USER_ID');
   if (tk.length <= 20 || !ig0) return { ok: false, msg: 'A leitura da última publicação de outro perfil só funciona com a API com Login do Facebook (SOCIAL_TOKEN e IG_USER_ID na Vercel). Abra o perfil e descreva a publicação.' };
   const u = String(handle || '').replace(/^@/, ''); if (!/^[A-Za-z0-9._]{1,30}$/.test(u)) return { ok: false, msg: 'Perfil inválido.' };
   const campos = encodeURIComponent(`business_discovery.username(${u}){media.limit(3){caption,permalink,timestamp}}`);
@@ -91,8 +93,9 @@ async function graph(caminho, corpo) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), 15000); let r;
   try {
     // login do Instagram: host graph.instagram.com com access_token (formato documentado); variaveis antigas: graph.facebook.com com Bearer
-    const url = doBanco() ? ig.IGV + caminho + '?access_token=' + encodeURIComponent(token()) : 'https://graph.facebook.com/v21.0/' + caminho;
-    r = await fetch(url, { method: 'POST', signal: ac.signal, headers: doBanco() ? { 'content-type': 'application/json' } : { 'content-type': 'application/json', authorization: 'Bearer ' + token() }, body: JSON.stringify(corpo) });
+    const igHost = doBanco() && !fbModo();
+    const url = igHost ? ig.IGV + caminho + '?access_token=' + encodeURIComponent(token()) : ig.FBV + caminho;
+    r = await fetch(url, { method: 'POST', signal: ac.signal, headers: igHost ? { 'content-type': 'application/json' } : { 'content-type': 'application/json', authorization: 'Bearer ' + token() }, body: JSON.stringify(corpo) });
   }
   catch (e) { const er = new Error('Falha de rede com a Meta.'); er.status = 0; throw er; } finally { clearTimeout(t); }
   let j = {}; try { j = await r.json(); } catch (e) { /* sem corpo */ }
@@ -248,7 +251,7 @@ function dentroDoHorario(c, d) {
 }
 async function registrar(db, it, origem) {
   const c = await cfgSo(db), id = uid(), agora = nowIso();
-  const proprio = it.autor_id && [igId(), env('FB_PAGE_ID')].filter(Boolean).includes(it.autor_id);
+  const proprio = it.autor_id && [igId(), paginaId()].filter(Boolean).includes(it.autor_id);
   let status = 'novo', motivo = null;
   const bloq = String(c.so_bloqueadas || '').split(',').map(x => semAcento(x.trim())).filter(Boolean);
   if (proprio) { status = 'ignorada'; motivo = 'mensagem da própria conta'; }
@@ -379,7 +382,7 @@ function register(c) {
     const cat = {}; (await db.q(`SELECT categoria, COUNT(*) AS c FROM @social_msgs WHERE categoria IS NOT NULL AND created_at > $1 GROUP BY categoria`, [d30])).forEach(r => { cat[r.categoria] = num(r.c); });
     const n = async (sql, p) => num((await db.q(sql, p || []))[0].c);
     return {
-      configurado: configurado(), ia: env('ANTHROPIC_API_KEY').length > 10, webhook: mp.baseUrl() + '/api/webhook/social', verify_token: !!verifyToken(), app_secret: !!segredo(), instagram: !!igId(), facebook: !!env('FB_PAGE_ID'),
+      configurado: configurado(), ia: env('ANTHROPIC_API_KEY').length > 10, webhook: mp.baseUrl() + '/api/webhook/social', verify_token: !!verifyToken(), app_secret: !!segredo(), instagram: !!igId(), facebook: !!paginaId(),
       pausa: cfg.so_pausa_ate && cfg.so_pausa_ate > nowIso() ? { ate: cfg.so_pausa_ate, motivo: cfg.so_pausa_motivo } : null, config: cfg, dentro_do_horario: dentroDoHorario(cfg),
       enviadas_24h: await n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE status = 'enviada' AND respondida_em > $1`, [d1]), contagem: cont, categorias: cat,
       metricas: { recebidas_30d: await n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE created_at > $1`, [d30]), respondidas_30d: await n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE status = 'enviada' AND respondida_em > $1`, [d30]), aguardando: (cont.analisada || 0) + (cont.aprovada || 0), exigem_equipe: await n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE precisa_humano = 1 AND status IN ('analisada','aprovada')`), falhas_30d: await n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE status = 'falhou' AND updated_at > $1`, [d30]) }

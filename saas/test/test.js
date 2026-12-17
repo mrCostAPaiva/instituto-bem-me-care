@@ -1126,6 +1126,65 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual((await db.q(`SELECT chave FROM @config WHERE chave IN ('ig_token_enc','ig_user_id')`)).length, 0); assert.strictEqual(IG.cx.token, '');
     } finally { global.fetch = realFetch; delete process.env.IG_APP_ID; delete process.env.IG_APP_SECRET; delete process.env.META_APP_SECRET; Object.keys(saved).forEach(k => { if (saved[k] !== undefined) process.env[k] = saved[k]; }); }
   });
+  await t('instagram pelo Login do Facebook: conectar, token de Pagina, envio por graph.facebook.com, sem renovar, ultima publicacao e deauthorize', async () => {
+    const IG = require('../lib/ig'), SOC = require('../lib/social'), { getDb } = require('../lib/db'), db = await getDb(), realFetch = global.fetch, C = require('crypto');
+    process.env.META_APP_ID = '222'; process.env.META_APP_SECRET = 'seg-meta-fb-xyz';
+    const saved = {}; ['SOCIAL_TOKEN', 'IG_USER_ID', 'FB_PAGE_ID', 'SOCIAL_VERIFY_TOKEN', 'WHATSAPP_VERIFY_TOKEN', 'IG_APP_ID', 'IG_APP_SECRET'].forEach(k => { saved[k] = process.env[k]; delete process.env[k]; });
+    const limpa = async () => { for (const k of ['ig_token_enc', 'ig_user_id', 'ig_username', 'ig_token_exp', 'ig_token_em', 'ig_assinatura', 'ig_resultado', 'ig_modo', 'ig_page_id', 'ig_fb_user']) await db.q(`DELETE FROM @config WHERE chave = $1`, [k]); Object.assign(IG.cx, { token: '', ig: '', modo: '', page: '', fbuser: '', exp: '', t: 0 }); };
+    try {
+      await limpa();
+      let dg = await call('GET', '/api/admin/social/conexao', null, adm); assert.strictEqual(dg.s, 200);
+      assert(dg.j.conectar_fb_url.startsWith('https://www.facebook.com/v21.0/dialog/oauth?') && dg.j.conectar_fb_url.includes('client_id=222') && dg.j.conectar_fb_url.includes('instagram_manage_messages') && dg.j.conectar_fb_url.includes('pages_messaging'));
+      assert.strictEqual(dg.j.conectar_url, ''); assert(!JSON.stringify(dg.j).includes('seg-meta-fb-xyz'));
+      const stF = new URL(dg.j.conectar_fb_url).searchParams.get('state'); assert(IG.stateOk(stF)); assert.strictEqual(IG.modoDoState(stF), 'facebook'); assert.strictEqual(IG.modoDoState(IG.novoState()), 'instagram');
+      // paginas: so a que tem Instagram profissional e token entra; varias exigem FB_PAGE_ID
+      const log = []; let paginas;
+      global.fetch = async (u, o) => { u = String(u); log.push({ u, m: (o && o.method) || 'GET', h: o && o.headers });
+        const J = (j, ok = true) => ({ ok, status: ok ? 200 : 400, json: async () => j });
+        if (u.includes('/oauth/access_token') && u.includes('code=')) return J({ access_token: 'USR-CURTO-1234567890' });
+        if (u.includes('/oauth/access_token') && u.includes('fb_exchange_token')) return J({ access_token: 'USR-LONGO-1234567890', expires_in: 5183944 });
+        if (u.includes('/me/accounts')) return J({ data: paginas });
+        if (u.includes('/me?')) return J({ id: 'fbuser-77' });
+        if (u.includes('/subscribed_apps')) return J({ success: true });
+        if (u.includes('/messages')) return J({ message_id: 'm.fb1' });
+        if (u.includes('business_discovery')) return J({ business_discovery: { media: { data: [{ permalink: 'https://instagram.com/p/x', caption: 'oi', timestamp: '2026-12-01' }] } } });
+        return J({}, false); };
+      paginas = [{ id: 'P0', name: 'Sem Instagram', access_token: 'PG-TOKEN-SEM-IG-0000000' }];
+      assert.strictEqual((await IG.concluir(db, { code: 'c', state: IG.novoState('f') })).ok, false); assert.strictEqual(IG.cx.token, '');
+      paginas = [{ id: 'P1', name: 'Instituto', access_token: 'PG-TOKEN-1-AAAAAAAAAAAA', instagram_business_account: { id: '17841411', username: 'bemmecare' } }, { id: 'P2', name: 'Outra', access_token: 'PG-TOKEN-2-BBBBBBBBBBBB', instagram_business_account: { id: '17841422', username: 'outra' } }];
+      assert.strictEqual((await IG.concluir(db, { code: 'c', state: IG.novoState('f') })).ok, false); assert(/FB_PAGE_ID/.test((await db.q(`SELECT valor FROM @config WHERE chave = 'ig_resultado'`))[0].valor));
+      process.env.FB_PAGE_ID = 'P1'; log.length = 0;
+      const r = await IG.concluir(db, { code: 'COD#_', state: IG.novoState('f') }); assert.strictEqual(r.ok, true); assert.strictEqual(r.modo, 'facebook'); assert.strictEqual(r.assinatura, true);
+      assert(log[0].u.startsWith('https://graph.facebook.com/v21.0/oauth/access_token?') && log[0].u.includes('code=COD') && !log[0].u.includes('%23_') && log[0].u.includes('client_secret=seg-meta-fb-xyz'));
+      const sub = log.find(x => x.u.includes('/subscribed_apps')); assert.strictEqual(sub.m, 'POST'); assert(sub.u.includes('/P1/subscribed_apps') && sub.u.includes('subscribed_fields=feed%2Cmessages') && sub.u.includes('access_token=PG-TOKEN-1-AAAAAAAAAAAA'));
+      const linhas = {}; (await db.q(`SELECT chave, valor FROM @config`)).forEach(x => { linhas[x.chave] = x.valor; });
+      assert(linhas.ig_token_enc.startsWith('v1.') && !JSON.stringify(linhas).includes('PG-TOKEN-1') && !JSON.stringify(linhas).includes('USR-')); assert.strictEqual(IG.decifrar(linhas.ig_token_enc), 'PG-TOKEN-1-AAAAAAAAAAAA');
+      assert.strictEqual(linhas.ig_modo, 'facebook'); assert.strictEqual(linhas.ig_page_id, 'P1'); assert.strictEqual(linhas.ig_user_id, '17841411'); assert.strictEqual(linhas.ig_fb_user, 'fbuser-77');
+      dg = await call('GET', '/api/admin/social/conexao', null, adm); assert.strictEqual(dg.j.conectado, true); assert.strictEqual(dg.j.modo, 'facebook'); assert(dg.j.checks.filter(c => c.ok === false).length === 0, JSON.stringify(dg.j.checks.filter(c => c.ok === false))); assert(!JSON.stringify(dg.j).includes('PG-TOKEN-1'));
+      // DM: pelo ID da Pagina, host do Facebook, Bearer
+      log.length = 0; await SOC.processarEntrada(db, { object: 'instagram', entry: [{ messaging: [{ sender: { id: 'uFB1' }, message: { mid: 'fbdm1', text: 'Quero ajudar o Instituto' } }] }] });
+      const mid = (await db.q(`SELECT id FROM @social_msgs WHERE ext_id = 'fbdm1'`))[0].id; await db.q(`UPDATE @social_msgs SET respondida_em = $1 WHERE status = 'enviada'`, [new Date(Date.now() - 600e3).toISOString()]);
+      await call('PATCH', `/api/admin/social/msgs/${mid}`, { resposta: 'Obrigado pelo carinho! Veja como ajudar no site.' }, adm);
+      const env1 = await call('POST', `/api/admin/social/msgs/${mid}/aprovar`, {}, adm); assert.strictEqual(env1.s, 200, JSON.stringify(env1.j));
+      const msg = log.find(x => x.u.includes('/messages')); assert.strictEqual(msg.u, 'https://graph.facebook.com/v21.0/P1/messages'); assert.strictEqual(msg.h.authorization, 'Bearer PG-TOKEN-1-AAAAAAAAAAAA');
+      // eco da propria conta (ID do Instagram ou da Pagina) e ignorado
+      await SOC.processarEntrada(db, { object: 'instagram', entry: [{ messaging: [{ sender: { id: '17841411' }, message: { mid: 'fbeco1', text: 'oi' } }] }] });
+      assert.strictEqual((await db.q(`SELECT status FROM @social_msgs WHERE ext_id = 'fbeco1'`)).map(x => x.status).join(), 'ignorada');
+      // Business Discovery funciona com a conexao pelo Facebook
+      log.length = 0; const up = await SOC.ultimaPublicacao('empresa.x'); assert.strictEqual(up.ok, true); assert(log[0].u.startsWith('https://graph.facebook.com/v21.0/17841411?fields=') && log[0].h.authorization === 'Bearer PG-TOKEN-1-AAAAAAAAAAAA');
+      // token de Pagina nao e renovado
+      await db.q(`DELETE FROM @config WHERE chave IN ('ig_token_exp','ig_token_em')`); await db.q(`INSERT INTO @config (chave, valor) VALUES ('ig_token_exp',$1),('ig_token_em',$2)`, [new Date(Date.now() + 2 * 864e5).toISOString(), new Date(Date.now() - 55 * 864e5).toISOString()]);
+      log.length = 0; IG.cx.refreshT = 0; await IG.carregar(db, true); assert(!log.some(x => x.u.includes('refresh_access_token')));
+      // teste de conexao usa o Graph do Facebook
+      log.length = 0; global.fetch = async u => { log.push(String(u)); return { ok: true, status: 200, json: async () => ({ username: 'bemmecare' }) }; };
+      const tt = await call('POST', '/api/admin/social/conexao/testar', {}, adm); assert.strictEqual(tt.j.ok, true); assert(log[0].startsWith('https://graph.facebook.com/v21.0/17841411?'));
+      // deauthorize: o user_id do Facebook guardado desconecta; o de outro nao
+      const mk = (o, sg) => { const b = Buffer.from(JSON.stringify(o)).toString('base64url'); return C.createHmac('sha256', sg).update(b).digest('base64url') + '.' + b; }, form = sr => Buffer.from('signed_request=' + encodeURIComponent(sr));
+      let d = await SOC.desautorizar(form(mk({ user_id: 'outro-99' }, 'seg-meta-fb-xyz'))); assert.strictEqual(d.corpo.desconectado, false); assert.strictEqual(IG.cx.token, 'PG-TOKEN-1-AAAAAAAAAAAA');
+      d = await SOC.desautorizar(form(mk({ user_id: 'fbuser-77' }, 'seg-meta-fb-xyz'))); assert.strictEqual(d.corpo.desconectado, true); assert.strictEqual(IG.cx.token, ''); assert.strictEqual(IG.cx.modo, '');
+      assert.strictEqual((await db.q(`SELECT chave FROM @config WHERE chave IN ('ig_token_enc','ig_user_id','ig_modo','ig_page_id','ig_fb_user')`)).length, 0);
+    } finally { global.fetch = realFetch; delete process.env.META_APP_ID; delete process.env.META_APP_SECRET; delete process.env.FB_PAGE_ID; Object.keys(saved).forEach(k => { if (saved[k] !== undefined) process.env[k] = saved[k]; }); await limpa(); }
+  });
   await t('instagram: ultima publicacao de outro perfil so com token do Facebook (Business Discovery); sem ele devolve aviso claro e nao chama a Meta', async () => {
     const SOC = require('../lib/social'), real = global.fetch, urls = [], sv = { SOCIAL_TOKEN: process.env.SOCIAL_TOKEN, IG_USER_ID: process.env.IG_USER_ID };
     try {
