@@ -1,4 +1,4 @@
-# Passagem de contexto para o Claude Code (17/12/2026)
+# Passagem de contexto para o Claude Code (atualizado em 17/12/2026)
 
 Sem segredos neste arquivo. Legenda: [V] verificado, [NC] não confirmado.
 
@@ -14,6 +14,7 @@ Sem segredos neste arquivo. Legenda: [V] verificado, [NC] não confirmado.
 - #4 Instagram em um clique (`saas/lib/ig.js`): token criptografado (AES-256-GCM, chave derivada de `SESSION_SECRET`), renovação automática, assinatura de webhook, diagnóstico na tela Redes, rota `/api/social/callback`.
 - #5 última publicação de outro perfil só com token do Facebook (Business Discovery não existe no Login do Instagram).
 - #6 busca de empresas por zona e bairros: campo "Zona ou região", botão "Sugerir bairros com a IA" (lista conferida pela equipe), limites de 12 bairros e 24 consultas por busca.
+- #8 Deauthorization callback da Meta: `POST /api/social/deauthorize` (rewrite para `/api/social?deauth=1`, função `desautorizar` em `saas/lib/social.js`). Confere o `signed_request` (HMAC-SHA256) com `META_APP_SECRET`, `IG_APP_SECRET` ou `WHATSAPP_APP_SECRET`; 401 se a assinatura for inválida, 503 sem segredo. Se o `user_id` for o da conta conectada, apaga o token e avisa na tela Redes; senão responde 200 sem alterar. Em produção (deploy READY, sem erro de execução); chamada com assinatura falsa devolveu 401 [V]. Caminho com assinatura válida só testado em teste automatizado.
 
 ## Estado das variáveis na Vercel (só nomes, produção, conferido em 17/12)
 - Presentes: `ANTHROPIC_API_KEY`, `SESSION_SECRET`, `SETUP_TOKEN`, `WEBHOOK_TOKEN` (as três últimas já como Secret), `GOOGLE_PLACES_KEY`, `CRON_SECRET`, `MP_WEBHOOK_SECRET`, `WHATSAPP_APP_SECRET`, `WHATSAPP_PHONE_ID`, `WHATSAPP_TOKEN`, `WHATSAPP_VERIFY_TOKEN` e as demais antigas.
@@ -23,12 +24,13 @@ Sem segredos neste arquivo. Legenda: [V] verificado, [NC] não confirmado.
 ## Pendências que dependem do dono (nada disso está feito)
 1. Painel da Meta: confirmar se o caso de uso do Instagram mostra "API setup with Instagram Login". Se sim: cadastrar `IG_APP_ID`, `IG_APP_SECRET`, `META_APP_SECRET` na Vercel (Secret), redeploy, e tocar em Conectar Instagram em Redes. Se não: implementar login pelo Facebook (não existe no código).
 2. Webhook no painel da Meta: URL `https://amigosbemmecare.com.br/api/webhook/social` (ou `PUBLIC_BASE_URL`) e o token de verificação mostrado em Redes > Conexão com o Instagram > Lista de verificação.
-3. Endereços públicos de política de privacidade, termos e exclusão de dados: o site institucional mostra o rodapé "Privacidade · Termos · Preferências" sem link ("a publicar"); sem DPO nem exclusão de dados publicados. Texto é do jurídico e do DPO. Também não existe rota para a "Deauthorization callback URL" da Meta (pode ser criada; não é texto jurídico).
+3. Endereços públicos de política de privacidade, termos e exclusão de dados: o site institucional mostra o rodapé "Privacidade · Termos · Preferências" sem link ("a publicar"); sem DPO nem exclusão de dados publicados. Texto é do jurídico e do DPO. A rota da "Deauthorization callback URL" existe (#8); falta o dono colar `https://amigosbemmecare.com.br/api/social/deauthorize` no painel da Meta, e ela só desconecta a conta com `META_APP_SECRET` ou `IG_APP_SECRET` na Vercel. A "Data deletion request URL" é outro campo e não existe rota (a parte de texto é do jurídico e do DPO).
 4. Confirmar que a conta `@institutobemmecare` é profissional [NC: o Instagram bloqueou a leitura].
 5. Acesso: Standard Access basta para uso só do Instituto; para atender o público geral é preciso Advanced Access (verificação de empresa e App Review) [NC quanto a prazos].
 
 ## Não verificado
 - Nada do Instagram foi testado contra a Meta real: troca de código, assinatura de webhook, resposta a comentário e resposta privada com token do Instagram Login. Quais segredos assinam os webhooks do Instagram Login [NC] (o código aceita `META_APP_SECRET`, `IG_APP_SECRET` ou `WHATSAPP_APP_SECRET`). Se webhooks exigem app em modo Live [NC].
+- Deauthorization callback: se o `user_id` que a Meta envia é o mesmo `ig_user_id` da conta conectada [NC]; se for outro, a rota responde 200 e não desconecta. Nada testado contra a Meta real.
 - Migração v15 em Postgres real (abrir Redes em produção uma vez), iOS/Android reais, ganho de desempenho em produção (medido só em simulação).
 - Busca por zona: o Google resolver "Zona Leste" sozinho no texto [NC]; a lista de bairros da IA não tem fonte oficial.
 - Apps novos da Meta podem não ter o Login do Instagram (a documentação da Meta diz isso e também lista as duas opções; não reconciliado).
