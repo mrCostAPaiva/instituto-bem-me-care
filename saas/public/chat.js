@@ -93,11 +93,15 @@
 
   var prev = null;
   function nav() { document.body.classList.toggle('bmc-with-nav', !!document.querySelector('.nav')); }
-  function open() { nav(); prev = document.activeElement; fab.style.display = 'none'; panel.classList.add('on'); if (!msgs.childNodes.length) render(); ta.focus(); }
-  function close() { panel.classList.remove('on'); fab.style.display = ''; if (prev && prev.focus) { try { prev.focus(); } catch (e) { /* ok */ } } else openBtn.focus(); }
+  function open() { nav(); document.documentElement.classList.add('bmc-lock'); prev = document.activeElement; fab.style.display = 'none'; panel.classList.add('on'); if (!msgs.childNodes.length) render(); ta.focus(); }
+  function close() { panel.classList.remove('on'); document.documentElement.classList.remove('bmc-lock'); fab.style.display = ''; if (prev && prev.focus) { try { prev.focus(); } catch (e) { /* ok */ } } else openBtn.focus(); }
   openBtn.onclick = open; closeBtn.onclick = close;
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && panel.classList.contains('on')) close(); });
   window.addEventListener('hashchange', nav); nav();
+  // teclado virtual: o visualViewport encolhe e o painel sobe junto (no iOS o layout nao muda)
+  var vv = window.visualViewport;
+  function kb() { if (!vv) return; var h = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)); panel.style.setProperty('--bmc-kb', h + 'px'); }
+  if (vv) { vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb); }
   window.setInterval(nav, 1500);
   setTimeout(function () { tip.style.display = 'none'; }, 9000);
 })();

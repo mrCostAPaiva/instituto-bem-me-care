@@ -3,6 +3,8 @@
 --serif:"Montserrat",system-ui,-apple-system,"Segoe UI",sans-serif;--sans:"Open Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--r:20px}
 *{box-sizing:border-box;margin:0;padding:0}
 html{-webkit-text-size-adjust:100%;overflow-x:clip}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;color-scheme:light}
+a,button,summary,[role=button]{touch-action:manipulation}
 body{font:16px/1.55 var(--sans);color:var(--ink);background:var(--mist);-webkit-font-smoothing:antialiased;min-height:100svh;overflow-x:clip}
 img,svg{max-width:100%;display:block}
 a{color:var(--blue)}
@@ -53,6 +55,8 @@ input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--blue);m
 .tile b{display:block;font:700 16.1px var(--serif)}
 /* app logado */
 .shell{min-height:100svh;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+/* o botao do atendimento flutua no canto: reserva espaco no fim para nada ficar escondido atras dele */
+@media(max-width:560px){body:not(:has(.nav)) #app{padding-bottom:calc(124px + env(safe-area-inset-bottom))}.shell{padding-bottom:calc(190px + env(safe-area-inset-bottom))}}
 .bar{position:sticky;top:0;z-index:20;background:rgba(242,247,252,.9);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
 .bar .wrap{display:flex;align-items:center;justify-content:space-between;min-height:58px;gap:10px}
 .bar .brand img{width:36px;height:36px}
