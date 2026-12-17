@@ -67,7 +67,14 @@ const CODIGOS_PAUSA = [4, 10, 17, 32, 190, 368, 613, 80001, 80002, 80006];
 const enviarComentario = (m, texto) => m.plataforma === 'instagram' ? graph(encodeURIComponent(m.ext_id) + '/replies', { message: texto }) : graph(encodeURIComponent(m.ext_id) + '/comments', { message: texto });
 const enviarDm = (m, texto) => graph(encodeURIComponent(env('FB_PAGE_ID') || env('IG_USER_ID')) + '/messages', { recipient: { id: m.autor_id }, messaging_type: 'RESPONSE', message: { text: texto } });
 
+// resposta privada (DM) a quem comentou: so Instagram, uma mensagem, ate 7 dias depois do comentario (limites da documentacao da Meta)
+const enviarPrivada = (m, texto) => graph(encodeURIComponent(env('FB_PAGE_ID') || env('IG_USER_ID')) + '/messages', { recipient: { comment_id: m.ext_id }, message: { text: texto } });
+const PRIVADA_DIAS = 7;
+const podePrivada = m => m.plataforma === 'instagram' && m.tipo === 'comentario' && m.origem === 'meta' && Date.now() - new Date(m.recebido_em).getTime() <= PRIVADA_DIAS * 864e5;
+
 /* ---------- entrada ---------- */
+const ehStoryMention = msg => Array.isArray(msg && msg.attachments) && msg.attachments.some(a => a && a.type === 'story_mention');
+
 function parseEntrada(body) {
   const out = [], obj = body && body.object; if (obj !== 'instagram' && obj !== 'page') return out;
   const pl = obj === 'instagram' ? 'instagram' : 'facebook';
@@ -79,7 +86,7 @@ function parseEntrada(body) {
     }
     for (const m of e.messaging || []) {
       if (!m.message || m.message.is_echo || !m.message.mid) continue;
-      out.push({ plataforma: pl, tipo: 'dm', ext_id: String(m.message.mid), post_ext: '', parent_ext: null, autor_id: String((m.sender && m.sender.id) || ''), autor_nome: '', texto: String(m.message.text || (m.message.attachments ? '[anexo]' : '')) });
+      out.push({ plataforma: pl, tipo: 'dm', ext_id: String(m.message.mid), post_ext: '', parent_ext: null, autor_id: String((m.sender && m.sender.id) || ''), autor_nome: '', texto: String(m.message.text || (ehStoryMention(m.message) ? '[Menção em story do Instituto: abra o story no aplicativo do Instagram]' : (m.message.attachments ? '[anexo]' : ''))) });
     }
   }
   return out;
@@ -260,7 +267,8 @@ async function webhook(raw, assinatura) {
 
 /* ---------- envio (todas as travas aqui) ---------- */
 class Barrado extends Error { constructor(status, msg, extra) { super(msg); this.status = status; this.extra = extra; } }
-async function enviar(db, id, actor) {
+async function enviar(db, id, actor, opts) {
+  const privada = !!(opts && opts.privada);
   const c = await cfgSo(db);
   if (c.so_ativo !== '1') throw new Barrado(409, 'O atendimento nas redes está desligado nos ajustes.');
   if (c.so_pausa_ate && c.so_pausa_ate > nowIso()) throw new Barrado(409, 'Envios pausados: ' + (c.so_pausa_motivo || 'pausa manual') + '. Retome nos ajustes quando estiver tudo certo.');
@@ -278,11 +286,16 @@ async function enviar(db, id, actor) {
   const dia = num((await db.q(`SELECT COUNT(*) AS c FROM @social_msgs WHERE status = 'enviada' AND respondida_em > $1`, [new Date(Date.now() - 864e5).toISOString()]))[0].c);
   if (dia >= num(c.so_limite_dia)) throw new Barrado(429, `Limite de ${c.so_limite_dia} respostas nas últimas 24 h atingido.`);
   if (m.tipo === 'dm' && Date.now() - new Date(m.recebido_em).getTime() > 864e5) throw new Barrado(409, 'A Meta só permite responder mensagem direta em até 24 h. Responda pelo aplicativo.');
+  if (privada) {
+    if (m.plataforma !== 'instagram' || m.tipo !== 'comentario') throw new Barrado(409, 'A resposta privada vale só para comentários do Instagram.');
+    if (!podePrivada(m)) throw new Barrado(409, `A Meta só permite a resposta privada em até ${PRIVADA_DIAS} dias depois do comentário. Responda pelo aplicativo.`);
+    if (texto.length > 500) throw new Barrado(400, 'Mensagem privada: no máximo 500 caracteres.');
+  }
   const r = await db.q(`UPDATE @social_msgs SET status = 'enviando', updated_at = $1 WHERE id = $2 AND status IN ('analisada','aprovada') RETURNING id`, [nowIso(), id]);
   if (!r[0]) throw new Barrado(409, 'Esta resposta já está sendo enviada.');
   try {
-    const g = m.tipo === 'dm' ? await enviarDm(m, texto) : await enviarComentario(m, texto);
-    await db.q(`UPDATE @social_msgs SET status = 'enviada', respondida_em = $1, resposta_ext = $2, enviada_por = $3, erro = NULL, updated_at = $1 WHERE id = $4`, [nowIso(), g.id || null, actor || 'automático', id]);
+    const g = privada ? await enviarPrivada(m, texto) : (m.tipo === 'dm' ? await enviarDm(m, texto) : await enviarComentario(m, texto));
+    await db.q(`UPDATE @social_msgs SET status = 'enviada', respondida_em = $1, resposta_ext = $2, enviada_por = $3, via = $5, erro = NULL, updated_at = $1 WHERE id = $4`, [nowIso(), g.id || null, actor || 'automático', id, privada ? 'privada' : null]);
     return { ok: true, status: 'enviada' };
   } catch (e) {
     await db.q(`UPDATE @social_msgs SET status = 'falhou', erro = $1, updated_at = $2 WHERE id = $3`, [String(e.message).slice(0, 300), nowIso(), id]);
@@ -360,12 +373,12 @@ function register(c) {
     if (m.tipo !== 'dm' && t.length > 400) throw bad('Comentário público: no máximo 400 caracteres.');
     await db.q(`UPDATE @social_msgs SET resposta = $1, modo = 'equipe', updated_at = $2 WHERE id = $3`, [t, nowIso(), m.id]); await audit(db, user, 'social.editar', m.id, {}); return { ok: true };
   });
-  R('POST', '/api/admin/social/msgs/:id/aprovar', async ({ db, user, params }) => {
+  R('POST', '/api/admin/social/msgs/:id/aprovar', async ({ db, user, params, body }) => {
     const m = await get(db, params.id);
     if (!['analisada', 'aprovada'].includes(m.status)) throw new Barrado(409, 'Esta mensagem não está na fila.');
     await db.q(`UPDATE @social_msgs SET status = 'aprovada', aprovada_por = $1, updated_at = $2 WHERE id = $3`, [user && user.email || null, nowIso(), m.id]);
     await audit(db, user, 'social.aprovar', m.id, {});
-    return await enviar(db, m.id, user && user.email || 'equipe');
+    return await enviar(db, m.id, user && user.email || 'equipe', { privada: body && body.privada === true });
   });
   R('POST', '/api/admin/social/enviar-fila', async ({ db, user }) => {
     const m = (await db.q(`SELECT id FROM @social_msgs WHERE status = 'aprovada' AND origem = 'meta' ORDER BY created_at LIMIT 1`))[0];
@@ -393,4 +406,4 @@ function register(c) {
   R('POST', '/api/admin/social/pausar', async ({ db, user, body }) => { await grava(db, 'so_pausa_ate', new Date(Date.now() + 7 * 864e5).toISOString()); await grava(db, 'so_pausa_motivo', str(body.motivo, 120) || 'pausa manual da equipe'); await audit(db, user, 'social.pausar', null, {}); return { ok: true }; });
   R('POST', '/api/admin/social/retomar', async ({ db, user }) => { await grava(db, 'so_pausa_ate', ''); await grava(db, 'so_pausa_motivo', ''); await audit(db, user, 'social.retomar', null, {}); return { ok: true }; });
 }
-module.exports = { ultimaPublicacao, rotina: rotinaSocial, register, webhook, verificarDesafio, processarEntrada, parseEntrada, enviar, analisar, classificarRegras, configurado, urlsForaDoSite };
+module.exports = { podePrivada, ehStoryMention, ultimaPublicacao, rotina: rotinaSocial, register, webhook, verificarDesafio, processarEntrada, parseEntrada, enviar, analisar, classificarRegras, configurado, urlsForaDoSite };

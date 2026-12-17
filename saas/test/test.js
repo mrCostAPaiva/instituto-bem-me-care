@@ -973,6 +973,38 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual((await call('GET', '/api/admin/jornada', null, null)).s, 401);
     } finally { global.fetch = realFetch; delete process.env.WHATSAPP_TOKEN; delete process.env.WHATSAPP_PHONE_ID; }
   });
+  await t('redes: menção em story vira conversa; resposta privada so para comentário do Instagram em ate 7 dias; janela de 24 h entra nas pendências', async () => {
+    const SOC = require('../lib/social'), { getDb } = require('../lib/db'), ROT = require('../lib/rotina'), db = await getDb(), realFetch = global.fetch, graph = [];
+    process.env.SOCIAL_TOKEN = 'EAAG-token-social-de-teste-123456'; process.env.IG_USER_ID = 'IGID'; delete process.env.FB_PAGE_ID;
+    global.fetch = async (u, o) => { graph.push({ u: String(u), b: JSON.parse(o.body) }); return { ok: true, json: async () => ({ message_id: 'm-priv-' + graph.length }) }; };
+    try {
+      await call('PUT', '/api/admin/social/config', { hora_ini: 0, hora_fim: 24, intervalo_seg: 0, limite_dia: 50 }, adm);
+      // story mention: formato documentado (message.attachments[].type = story_mention); a URL temporaria nao e guardada
+      const ev = SOC.parseEntrada({ object: 'instagram', entry: [{ messaging: [{ sender: { id: 'uS' }, message: { mid: 'sm1', attachments: [{ type: 'story_mention', payload: { url: 'https://cdn.example/x' } }] } }] }] });
+      assert.strictEqual(ev.length, 1); assert.strictEqual(ev[0].tipo, 'dm'); assert(ev[0].texto.includes('Menção em story')); assert(!ev[0].texto.includes('cdn.example'));
+      assert(SOC.ehStoryMention({ attachments: [{ type: 'story_mention' }] }) && !SOC.ehStoryMention({ attachments: [{ type: 'image' }] }) && !SOC.ehStoryMention({}));
+      // regra dos 7 dias
+      const agora = Date.now(), c = (o) => ({ plataforma: 'instagram', tipo: 'comentario', origem: 'meta', recebido_em: new Date(agora - 6 * 864e5).toISOString(), ...o });
+      assert(SOC.podePrivada(c({}))); assert(!SOC.podePrivada(c({ recebido_em: new Date(agora - 8 * 864e5).toISOString() }))); assert(!SOC.podePrivada(c({ plataforma: 'facebook' }))); assert(!SOC.podePrivada(c({ tipo: 'dm' }))); assert(!SOC.podePrivada(c({ origem: 'manual' })));
+      // envio privado: recipient.comment_id + message.text, uma vez, e registra via
+      await SOC.processarEntrada(db, { object: 'instagram', entry: [{ changes: [{ field: 'comments', value: { id: 'cp1', text: 'Como posso ajudar o Instituto?', from: { id: 'uP1' }, media: { id: 'm' } } }] }] });
+      const id = (await db.q(`SELECT id FROM @social_msgs WHERE ext_id = 'cp1'`))[0].id;
+      await db.q(`UPDATE @social_msgs SET respondida_em = $1 WHERE status = 'enviada'`, [new Date(Date.now() - 600e3).toISOString()]);
+      const r = await call('POST', `/api/admin/social/msgs/${id}/aprovar`, { privada: true }, adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j));
+      assert(graph[0].u.endsWith('/IGID/messages')); assert.strictEqual(graph[0].b.recipient.comment_id, 'cp1'); assert(graph[0].b.message.text.length > 5); assert(!graph[0].b.recipient.id);
+      assert.strictEqual((await db.q(`SELECT via FROM @social_msgs WHERE id = $1`, [id]))[0].via, 'privada');
+      assert.strictEqual((await call('POST', `/api/admin/social/msgs/${id}/aprovar`, { privada: true }, adm)).s, 409, 'nao envia duas vezes');
+      // comentario com mais de 7 dias: barrado, nada sai
+      await SOC.processarEntrada(db, { object: 'instagram', entry: [{ changes: [{ field: 'comments', value: { id: 'cp2', text: 'Como funciona a doação?', from: { id: 'uP2' }, media: { id: 'm' } } }] }] });
+      const id2 = (await db.q(`SELECT id FROM @social_msgs WHERE ext_id = 'cp2'`))[0].id; await db.q(`UPDATE @social_msgs SET recebido_em = $1 WHERE id = $2`, [new Date(agora - 9 * 864e5).toISOString(), id2]);
+      await db.q(`UPDATE @social_msgs SET respondida_em = $1 WHERE status = 'enviada'`, [new Date(Date.now() - 600e3).toISOString()]);
+      const antes = graph.length; assert.strictEqual((await call('POST', `/api/admin/social/msgs/${id2}/aprovar`, { privada: true }, adm)).s, 409); assert.strictEqual(graph.length, antes);
+      // janela de 24 h: DM de 20 h conta como "fechando"; de 5 h e de 30 h nao
+      const dm = async (mid, horas) => { await SOC.processarEntrada(db, { object: 'instagram', entry: [{ messaging: [{ sender: { id: 'u' + mid }, message: { mid, text: 'Quanto custa doar?' } }] }] }); await db.q(`UPDATE @social_msgs SET recebido_em = $1 WHERE ext_id = $2`, [new Date(Date.now() - horas * 3600e3).toISOString(), mid]); };
+      const base = (await ROT.pendencias(db)).dm_janela_fechando; await dm('dmw20', 20); await dm('dmw5', 5); await dm('dmw30', 30);
+      assert.strictEqual((await ROT.pendencias(db)).dm_janela_fechando, base + 1);
+    } finally { global.fetch = realFetch; }
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();
 
