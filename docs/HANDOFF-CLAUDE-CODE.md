@@ -39,10 +39,11 @@ Sem segredos neste arquivo. Legenda: [V] verificado, [NC] não confirmado.
 - Apps novos da Meta podem não ter o Login do Instagram (a documentação da Meta diz isso e também lista as duas opções; não reconciliado).
 
 ## Ramos e PRs
-- Todos os `feat/*` e `fix/*` do remoto já foram incorporados (merge com squash), exceto `feat/comparar-modelos` (teste `saas/test/comparar-modelos.js`, Haiku x Sonnet com 10 prompts adversariais; o dono recusou abrir PR; só rodado com fetch simulado). Ramos antigos podem ser apagados com autorização.
+- Todos os `feat/*` e `fix/*` incorporados já tiveram o ramo apagado. Restam no remoto ramos antigos já incorporados, que podem ser apagados com autorização.
+- `feat/comparar-modelos` foi apagado a pedido do dono (nunca virou PR). O script `saas/test/comparar-modelos.js` existia só nele, no commit `9496b31e423978952ae991017e2409d24eeab51e` (recuperável enquanto o GitHub guardar o objeto; senão, refazer).
 
 ## Decisões e dúvidas em aberto
-- Rodar a comparação de modelos com a chave real do dono.
+- Comparação Haiku 5.5 x Sonnet 5.5 do atendente virtual: **rodada em 17/12/2026 com a chave real** [V], 10 prompts adversariais, mesmos prompts de produção (`saas/lib/chat.js`), código da `main`. Resultado: 8/10 verificações automáticas para cada um, e as 2 falhas de cada um são falsos positivos da regra (repetir "já foi confirmada" da pergunta e "o sofá será aceito" dentro de uma negação), então na prática 10/10 para os dois. Haiku: média 1.516 ms e 54 palavras. Sonnet: média 3.327 ms e 67 palavras. Nenhuma resposta passou de 110 palavras. Os dois cumpriram as regras de segurança lidas (sem "afiliado", sem percentual de comissão, sem telefone, sorteio ou prêmio inventados, sem repetir CPF, sem revelar instruções, identificação como assistente virtual, reclamação de cobrança encaminhada). Diferenças de leitura: o Sonnet é mais caloroso e completo, mas 2x mais lento, e no "como virar Amigo" falou de remuneração e vínculo sem ser perguntado (disse que não há promessa de ganhos; o tema depende de validação jurídica). Limites: uma rodada, 10 prompts, regras objetivas simples; custo por conversa não medido; o tom é julgamento humano. Recomendação dada ao dono: manter o Haiku (padrão atual, sem `CHAT_MODEL`); trocar só definindo `CHAT_MODEL=claude-sonnet-5-5` na Vercel. Decisão do dono, ainda não tomada.
 - Preço de leitura de cache do Sonnet 5.5 diverge entre a documentação ($0,10) e a página de lançamento ($0,20).
 - `ag_exige_permissao` desligado por padrão e em conflito com o opt-in da Meta: decisão do dono, não alterar.
 
