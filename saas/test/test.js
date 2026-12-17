@@ -1106,6 +1106,21 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       // webhook: assinatura valida com o segredo do app do Instagram OU o do Meta, invalida recusada
       const corpo = Buffer.from(JSON.stringify({ object: 'instagram', entry: [] })), sig = sg => 'sha256=' + require('crypto').createHmac('sha256', sg).update(corpo).digest('hex');
       assert.strictEqual((await SOC.webhook(corpo, sig('seg-app-ig-xyz'))).status, 200); assert.strictEqual((await SOC.webhook(corpo, sig('seg-meta-xyz'))).status, 200); assert.strictEqual((await SOC.webhook(corpo, sig('outro'))).status, 401);
+      // Deauthorization callback: so com signed_request assinado; so apaga a conta conectada
+      {
+        const C = require('crypto'), mk = (o, sg) => { const b = Buffer.from(JSON.stringify(o)).toString('base64url'); return C.createHmac('sha256', sg).update(b).digest('base64url') + '.' + b; };
+        const form = sr => Buffer.from('signed_request=' + encodeURIComponent(sr));
+        const st2 = new URL(IG.urlConectar()).searchParams.get('state'); global.fetch = async u => { u = String(u); const J = j => ({ ok: true, status: 200, json: async () => j });
+          if (u.startsWith('https://api.instagram.com/')) return J({ data: [{ access_token: 'CURTO-123456789012345', user_id: '999' }] }); if (u.startsWith('https://graph.instagram.com/access_token')) return J({ access_token: 'LONGO-ABCDEFGHIJKLMNOP', expires_in: 5183944 });
+          if (u.includes('/me?')) return J({ user_id: '17841400000', username: 'bemmecare' }); return J({ success: true }); };
+        assert.strictEqual((await IG.concluir(db, { code: 'c', state: st2 })).ok, true);
+        assert.strictEqual((await SOC.desautorizar(form(mk({ user_id: '17841400000' }, 'outro')))).status, 401); assert.strictEqual((await SOC.desautorizar(Buffer.from('x=1'))).status, 401); assert.strictEqual(IG.cx.token, 'LONGO-ABCDEFGHIJKLMNOP');
+        let d = await SOC.desautorizar(form(mk({ user_id: '555' }, 'seg-meta-xyz'))); assert.strictEqual(d.status, 200); assert.strictEqual(d.corpo.desconectado, false); assert.strictEqual(IG.cx.token, 'LONGO-ABCDEFGHIJKLMNOP');
+        d = await SOC.desautorizar(form(mk({ user_id: '17841400000' }, 'seg-app-ig-xyz'))); assert.strictEqual(d.status, 200); assert.strictEqual(d.corpo.desconectado, true); assert.strictEqual(IG.cx.token, '');
+        assert.strictEqual((await db.q(`SELECT chave FROM @config WHERE chave IN ('ig_token_enc','ig_user_id')`)).length, 0);
+        const rota = await require('../api/social').fetch(new Request('https://x.test/api/social?deauth=1', { method: 'POST', body: 'signed_request=lixo.lixo', headers: { 'content-type': 'application/x-www-form-urlencoded' } })); assert.strictEqual(rota.status, 401);
+        const vj = JSON.parse(require('fs').readFileSync(__dirname + '/../vercel.json', 'utf8')).rewrites; assert(vj.findIndex(r => r.source === '/api/social/deauthorize') < vj.findIndex(r => r.source === '/api/:p*'));
+      }
       // desconectar: apaga token e ID
       assert.strictEqual((await call('POST', '/api/admin/social/conexao/desconectar', {}, adm)).s, 200);
       assert.strictEqual((await db.q(`SELECT chave FROM @config WHERE chave IN ('ig_token_enc','ig_user_id')`)).length, 0); assert.strictEqual(IG.cx.token, '');

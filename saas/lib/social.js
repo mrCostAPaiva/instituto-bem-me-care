@@ -42,6 +42,29 @@ function assinaturaOk(raw, header, secret) {
   const a = Buffer.from(String(header)), b = Buffer.from(exp);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
+/* Deauthorization callback da Meta: a pessoa removeu o app nas configuracoes do Instagram/Facebook.
+   Chega por POST (form) com signed_request = assinatura.payload (base64url), assinado com o segredo do app (HMAC-SHA256).
+   Sem assinatura valida nada muda. Se o user_id for o da conta conectada, apaga o token guardado. */
+function lerSignedRequest(sr, segs) {
+  const [sig, corpo] = String(sr || '').split('.');
+  if (!sig || !corpo || String(sr).split('.').length !== 2) return null;
+  const a = Buffer.from(sig, 'base64url');
+  for (const s of segs) {
+    const exp = crypto.createHmac('sha256', s).update(corpo).digest();
+    if (a.length === exp.length && crypto.timingSafeEqual(a, exp)) { try { return JSON.parse(Buffer.from(corpo, 'base64url').toString('utf8')); } catch (e) { return null; } }
+  }
+  return null;
+}
+async function desautorizar(raw) {
+  const segs = segredos(); if (!segs.length) return { status: 503, corpo: { erro: 'Segredo do app da Meta não configurado.' } };
+  const sr = new URLSearchParams(Buffer.from(raw || '').toString('utf8')).get('signed_request');
+  const dados = lerSignedRequest(sr, segs);
+  if (!dados) return { status: 401, corpo: { erro: 'Assinatura inválida.' } };
+  const db = await preparar(), uid = String(dados.user_id || '');
+  if (uid && doBanco() && uid === String(ig.cx.ig)) { await ig.desconectar(db); await ig.resultado(db, 'A Meta avisou que o app foi removido da conta @' + (ig.cx.user || '') + '. Conexão apagada; clique em Conectar para refazer.'); return { status: 200, corpo: { ok: true, desconectado: true } }; }
+  return { status: 200, corpo: { ok: true, desconectado: false } };
+}
+
 function verificarDesafio(q) {
   const tk = verifyToken(), v = String(q['hub.verify_token'] || '');
   if (tk && q['hub.mode'] === 'subscribe' && Buffer.byteLength(v) === Buffer.byteLength(tk) && crypto.timingSafeEqual(Buffer.from(v), Buffer.from(tk))) return String(q['hub.challenge'] || '');
@@ -425,4 +448,4 @@ function register(c) {
   R('POST', '/api/admin/social/pausar', async ({ db, user, body }) => { await grava(db, 'so_pausa_ate', new Date(Date.now() + 7 * 864e5).toISOString()); await grava(db, 'so_pausa_motivo', str(body.motivo, 120) || 'pausa manual da equipe'); await audit(db, user, 'social.pausar', null, {}); return { ok: true }; });
   R('POST', '/api/admin/social/retomar', async ({ db, user }) => { await grava(db, 'so_pausa_ate', ''); await grava(db, 'so_pausa_motivo', ''); await audit(db, user, 'social.retomar', null, {}); return { ok: true }; });
 }
-module.exports = { preparar, segredos, podePrivada, ehStoryMention, ultimaPublicacao, rotina: rotinaSocial, register, webhook, verificarDesafio, processarEntrada, parseEntrada, enviar, analisar, classificarRegras, configurado, urlsForaDoSite };
+module.exports = { preparar, segredos, podePrivada, ehStoryMention, ultimaPublicacao, rotina: rotinaSocial, register, webhook, desautorizar, verificarDesafio, processarEntrada, parseEntrada, enviar, analisar, classificarRegras, configurado, urlsForaDoSite };
