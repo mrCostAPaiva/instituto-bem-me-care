@@ -39,7 +39,7 @@ Sem segredos neste arquivo. Legenda: [V] verificado, [NC] não confirmado.
 - Apps novos da Meta podem não ter o Login do Instagram (a documentação da Meta diz isso e também lista as duas opções; não reconciliado).
 
 ## Ramos e PRs
-- Todos os `feat/*` e `fix/*` incorporados já tiveram o ramo apagado. Restam no remoto ramos antigos já incorporados, que podem ser apagados com autorização.
+- Em 17/12/2026 o remoto ficou só com a `main`: todos os ramos incorporados (PRs #1 a #12) foram apagados, depois de conferir que a ponta de cada ramo era a do PR incorporado. Ramo novo para cada mudança; apagar depois do merge, com autorização do dono.
 - `feat/comparar-modelos` foi apagado a pedido do dono (nunca virou PR). O script `saas/test/comparar-modelos.js` existia só nele, no commit `9496b31e423978952ae991017e2409d24eeab51e` (recuperável enquanto o GitHub guardar o objeto; senão, refazer).
 
 ## Decisões e dúvidas em aberto
