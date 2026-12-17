@@ -64,7 +64,7 @@ function publicShell(inner, back) {
 }
 function amigoShell(tab, inner) {
   const T = [['inicio', 'Início', 'home'], ['contatos', 'Contatos', 'users'], ['agenda', 'Agenda', 'cal'], ['doacoes', 'Doações', 'heart'], ['mais', 'Mais', 'user']];
-  app.innerHTML = `<div class="shell"><header class="bar"><div class="wrap">${brand('#/painel/inicio')}<span class="small muted">${esc(first(me.nome))}</span></div></header>
+  app.innerHTML = `<div class="shell"><header class="topbar"><div class="wrap">${brand('#/painel/inicio')}<span class="small muted">${esc(first(me.nome))}</span></div></header>
   <main class="page wrap">${inner}</main><nav class="nav" aria-label="Painel do Amigo">${T.map(t => `<a href="#/painel/${t[0]}" class="${tab === t[0] ? 'on' : ''}" ${tab === t[0] ? 'aria-current="page"' : ''}>${ic(t[2])}${t[1]}</a>`).join('')}</nav></div>`;
 }
 /* Trilha do fluxo com empresas: aparece em Empresas, na ficha da empresa, em Interagir, Enviar WhatsApp e na caixa das Redes,
@@ -90,7 +90,7 @@ function adminShell(tab, inner) {
   if (skel && mesma && m0) { m0.style.minHeight = m0.offsetHeight + 'px'; m0.innerHTML = inner; return; }
   const y = mesma ? window.scrollY : 0; adminShell._h = location.hash;
   const trilha = ['agente', 'redes'].includes(tab) ? subnavHtml() : '';
-  app.innerHTML = `<div class="shell" style="padding-bottom:30px"><header class="bar"><div class="wrap">${brand('#/admin/resumo')}<button class="btn btn-ghost btn-sm" id="sair">Sair</button></div><nav class="tabs" aria-label="Administração">${T.map((t, i) => `<a href="#/admin/${t[0]}" class="${tab === t[0] ? 'on' : ''}"><span class="tn">${i + 1}</span> ${t[1]}</a>`).join('')}</nav></header><main class="page wrap">${trilha}${inner}</main></div>`;
+  app.innerHTML = `<div class="shell" style="padding-bottom:30px"><header class="topbar"><div class="wrap">${brand('#/admin/resumo')}<button class="btn btn-ghost btn-sm" id="sair">Sair</button></div><nav class="tabs" aria-label="Administração">${T.map((t, i) => `<a href="#/admin/${t[0]}" class="${tab === t[0] ? 'on' : ''}"><span class="tn">${i + 1}</span> ${t[1]}</a>`).join('')}</nav></header><main class="page wrap">${trilha}${inner}</main></div>`;
   $('#sair').onclick = logout;
   const on = app.querySelector('.tabs a.on'); if (on && on.scrollIntoView) { try { on.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* navegador antigo */ } }
   window.scrollTo(0, y);
