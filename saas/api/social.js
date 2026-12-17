@@ -1,12 +1,20 @@
 'use strict';
 /* Webhook das redes oficiais do Instituto (Instagram e Facebook, API da Meta). Corpo CRU para conferir X-Hub-Signature-256. */
-const { webhook, verificarDesafio } = require('../lib/social');
+const { webhook, verificarDesafio, preparar } = require('../lib/social');
+const ig = require('../lib/ig');
+const mp = require('../lib/mp');
 const json = (status, corpo) => new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 module.exports = {
   async fetch(request) {
     try {
       if (request.method === 'GET') {
         const u = new URL(request.url), q = Object.fromEntries(u.searchParams.entries());
+        if (q.cb === '1') { // retorno do login do Instagram (/api/social/callback): o state assinado prova que o admin iniciou a conexao
+          const db = await preparar();
+          await ig.concluir(db, { code: q.code, state: q.state, error: q.error || q.error_reason });
+          return new Response(null, { status: 302, headers: { location: mp.baseUrl() + '/#/admin/redes', 'cache-control': 'no-store' } });
+        }
+        await preparar().catch(() => {});
         const ch = verificarDesafio(q);
         return ch === null ? json(403, { erro: 'Verificação recusada.' }) : new Response(ch, { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' } });
       }

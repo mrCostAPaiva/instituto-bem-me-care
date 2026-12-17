@@ -9,6 +9,10 @@
       "destination": "/api/social"
     },
     {
+      "source": "/api/social/callback",
+      "destination": "/api/social?cb=1"
+    },
+    {
       "source": "/api/:p*",
       "destination": "/api/index?__p=:p*"
     },
