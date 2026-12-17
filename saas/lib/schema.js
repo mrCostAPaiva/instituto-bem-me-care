@@ -1,4 +1,4 @@
-const SCHEMA_V = '13';
+const SCHEMA_V = '14';
 const DDL = [
 `CREATE TABLE IF NOT EXISTS @config (chave TEXT PRIMARY KEY, valor TEXT)`,
 `CREATE TABLE IF NOT EXISTS @users (
@@ -80,12 +80,22 @@ const DDL = [
 `CREATE TABLE IF NOT EXISTS @rate (id TEXT PRIMARY KEY, chave TEXT NOT NULL, ts TEXT NOT NULL)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_rate ON @rate (chave, ts)`
 ];
+// indices que dependem de colunas acrescentadas por ALTER: criados depois delas
+const IDX = [
+  `CREATE INDEX IF NOT EXISTS idx_ibmc_emp_place ON @empresas (place_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_ibmc_emp_cnpj ON @empresas (cnpj)`,
+  `CREATE INDEX IF NOT EXISTS idx_ibmc_emp_email ON @empresas (email)`,
+  `CREATE INDEX IF NOT EXISTS idx_ibmc_emsg_fila ON @empresa_msgs (direcao, status, canal)`,
+  `CREATE INDEX IF NOT EXISTS idx_ibmc_social_orig ON @social_msgs (origem, status)`,
+  `CREATE INDEX IF NOT EXISTS idx_ibmc_empint_st ON @empresa_interacoes (status, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_ibmc_doa_emp ON @doacoes (empresa_id)`
+];
 let ready = null;
 async function migrate(db) {
   if (ready) return ready;
   ready = (async () => {
-    let ok = false;
-    try { const r = await db.q(`SELECT valor FROM @config WHERE chave = $1`, ['schema_v']); ok = r[0] && r[0].valor === SCHEMA_V; } catch (e) { ok = false; }
+    let ok = false; // versao gravada igual ou mais nova: nao refaz (evita vai e volta entre producao e previa no mesmo banco)
+    try { const r = await db.q(`SELECT valor FROM @config WHERE chave = $1`, ['schema_v']); ok = !!r[0] && Number(r[0].valor) >= Number(SCHEMA_V); } catch (e) { ok = false; }
     if (ok) return;
     for (const s of DDL) await db.exec(s);
     // bancos criados em versoes anteriores: acrescenta a coluna do CPF/CNPJ do doador
@@ -94,6 +104,7 @@ async function migrate(db) {
     for (const alt of [`ALTER TABLE @empresas ADD COLUMN campanha TEXT`, `ALTER TABLE @empresas ADD COLUMN site_host TEXT`, `ALTER TABLE @empresas ADD COLUMN cnpj TEXT`,
       `ALTER TABLE @empresas ADD COLUMN permissao_via TEXT`, `ALTER TABLE @empresas ADD COLUMN instagram TEXT`, `ALTER TABLE @empresas ADD COLUMN facebook TEXT`, `ALTER TABLE @empresas ADD COLUMN permissao_em TEXT`, `ALTER TABLE @doacoes ADD COLUMN empresa_id TEXT`, `ALTER TABLE @doacoes ADD COLUMN assinatura_id TEXT`,
       `ALTER TABLE @empresa_interacoes ADD COLUMN publicacao TEXT`, `ALTER TABLE @empresa_interacoes ADD COLUMN post_url TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN variante TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN params TEXT`]) { try { await db.exec(alt); } catch (e) { /* ja existe */ } }
+    for (const ix of IDX) { try { await db.exec(ix); } catch (e) { /* indice e so otimizacao */ } }
     // rascunhos de WhatsApp no modelo antigo (com oferta de apoio) nao devem sair: sao cancelados e refeitos no modelo novo
     try { await db.exec(`UPDATE @empresa_msgs SET status = 'cancelada', autor = 'agente_antigo' WHERE canal = 'whatsapp' AND direcao = 'saida' AND autor = 'agente' AND status IN ('rascunho','aprovada') AND variante IS NULL`); } catch (e) { /* tabela nova */ }
     await db.q(`DELETE FROM @config WHERE chave = $1`, ['schema_v']);

@@ -164,6 +164,19 @@ function textoEmail(e, base, resumo) {
 /* ---- atendimento por WhatsApp: perguntas frequentes com conteudo aprovado ---- */
 const RE_SAIR = /^\s*(sair|parar|pare|stop|cancelar|descadastrar|remover|n[aã]o (tenho )?interesse|n[aã]o quero( mais)?( receber)?( mensagens?)?)\s*[.!]*\s*$/i;
 const ehSair = t => RE_SAIR.test(String(t || '').normalize('NFC'));
+/* Pedidos de parar escritos com outras palavras ("parem de me mandar mensagens", "me tirem da lista", "isso e spam").
+   Na duvida, para: suprimir por engano custa uma conversa; insistir com quem pediu para parar custa a confianca e o numero do Instituto. */
+const RE_PARAR_FRASE = /\b(par(e|em|ar) de (me |nos )?(mandar|enviar|escrever|chamar|contatar|incomodar)|(me|nos) (tire|tirem|retire|retirem|remova|removam|exclua|excluam)\b[^.!?\n]{0,30}\b(lista|contato|cadastro|mensagens)|n[aã]o (quero|queremos) (mais )?receber|n[aã]o (me |nos )?(mande|mandem|envie|enviem|chame|chamem) mais|descadastr|(isso |tudo |is[st]o )?([eé]|parece|virou|era)( um)? spam)\b/i;
+const RE_NEGA_SPAM = /\bn[aã]o (é|e|parece|foi|seria) (um )?spam\b/gi;
+/* "..., mas quero ajudar": interesse explicito depois do "mas" nao e pedido de parar; segue para a pessoa avaliar */
+const RE_MAS_INTERESSE = /\bmas\b[^.!?\n]{0,60}\b(quero|queremos|gostaria|gostariamos|gostaríamos)\b[^.!?\n]{0,40}\b(ajudar|apoiar|participar|doar|contribuir)/i;
+const ehPedidoParar = t => {
+  const s = String(t || '').normalize('NFC');
+  if (RE_SAIR.test(s)) return true;
+  const limpo = s.replace(RE_NEGA_SPAM, ' ');
+  if (!RE_PARAR_FRASE.test(limpo)) return false;
+  return !RE_MAS_INTERESSE.test(limpo);
+};
 function sistemaFaq(ctx) {
   const c = ctx.campanha;
   const g = c && c.status === 'autorizada' ? `Há uma campanha Gratidão autorizada ("${c.nome}", sorteio em ${c.data_sorteio}, conforme ${c.extracao}). Para detalhes e regras, encaminhe para a equipe.` : 'Não prometa números da sorte, prêmios ou sorteios.';
@@ -199,4 +212,4 @@ async function responderFaq(historico, ctx) {
   if (!t) return { texto: RESPOSTA_FALHA, encaminhar: true, interesse: false, ia: false };
   return { texto: t.slice(0, 900), encaminhar: enc, interesse: int, ia: true };
 }
-module.exports = { _deps, CRITERIOS_PADRAO, RESUMO_PADRAO, criterios, normSite, ipPrivado, lerSite, pontuar, resumir, textoWhatsApp, parametrosWhatsApp, preencher, variante, handleInsta, limpaTrecho, TEXTO_WA, comentarioSugerido, textoEmail, ehSair, responderFaq, RESPOSTA_FALHA, OBS_NEUTRA, primeiro };
+module.exports = { _deps, CRITERIOS_PADRAO, RESUMO_PADRAO, criterios, normSite, ipPrivado, lerSite, pontuar, resumir, textoWhatsApp, parametrosWhatsApp, preencher, variante, handleInsta, limpaTrecho, TEXTO_WA, comentarioSugerido, textoEmail, ehSair, ehPedidoParar, responderFaq, RESPOSTA_FALHA, OBS_NEUTRA, primeiro };

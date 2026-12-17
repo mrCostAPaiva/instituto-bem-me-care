@@ -21,6 +21,13 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual(p.slice(-4), crc16(p.slice(0, -4))); assert(p.includes('540612.34'.replace('12.34', '123.45')) || p.includes('123.45'));
     assert(p.includes('br.gov.bcb.pix')); assert(p.includes('INSTITUTO BEM ME CARE'));
   });
+  await t('schema: versao gravada igual ou mais nova nao e refeita (producao e previa dividem o banco)', async () => {
+    const { getDb } = require('../lib/db'); const db = await getDb(); await require('../lib/schema').migrate(db);
+    await db.q(`DELETE FROM @config WHERE chave = $1`, ['schema_v']); await db.q(`INSERT INTO @config (chave, valor) VALUES ($1, $2)`, ['schema_v', '99']);
+    delete require.cache[require.resolve('../lib/schema')]; await require('../lib/schema').migrate(db);
+    assert.strictEqual((await db.q(`SELECT valor FROM @config WHERE chave = $1`, ['schema_v']))[0].valor, '99');
+    await db.q(`DELETE FROM @config WHERE chave = $1`, ['schema_v']);
+  });
   let amigoCod, adm, amigo, amigo2, camp, don1, don2, lead;
   await t('csrf: POST sem cabecalho e bloqueado', async () => { const r = await handle({ method: 'POST', path: '/api/auth/login', headers: {}, body: {}, ip: '1.1.1.1' }); assert.strictEqual(r.status, 403); });
   await t('config publica indica setup necessario', async () => { const r = await call('GET', '/api/public/config'); assert.strictEqual(r.s, 200); assert.strictEqual(r.j.setup_necessario, true); });
@@ -458,6 +465,9 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       // sem IA valida: resposta padrao e encaminha para a equipe
       const f = await AG.responderFaq([{ role: 'user', content: 'Olá' }], { campanha: null, base: 'https://x' }); assert.strictEqual(f.ia, false); assert.strictEqual(f.encaminhar, true);
       assert(AG.ehSair('Sair') && AG.ehSair('não tenho interesse') && !AG.ehSair('Quero sair em uma foto'));
+      assert(['por favor, parem de me mandar mensagens', 'Me tirem da lista', 'Não quero mais receber', 'isso é spam', 'não envie mais'].every(x => AG.ehPedidoParar(x)));
+      assert(['Quero sair em uma foto', 'podem enviar mais informações?', 'pode mandar a proposta', 'Bom dia, tudo bem?', 'isso não é spam, podem enviar', 'não quero mais receber outras ofertas, mas quero ajudar'].every(x => !AG.ehPedidoParar(x)));
+      assert(['isso é spam', 'parece spam, parem de mandar', 'Me tire da lista, mas obrigado'].every(x => AG.ehPedidoParar(x)));
     } finally { global.fetch = realFetch; delete process.env.WHATSAPP_APP_SECRET; delete process.env.WHATSAPP_VERIFY_TOKEN; delete process.env.WHATSAPP_TOKEN; delete process.env.WHATSAPP_PHONE_ID; }
   });
   await t('agente: Amigo indica empresa e compartilha convite; a empresa autoriza pelo convite; consentimento da equipe exige evidencia; anonimizar apaga', async () => {

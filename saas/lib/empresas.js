@@ -353,24 +353,25 @@ function register(c) {
     return { ok: true };
   });
   route('GET', '/api/admin/agente/metricas', adminOnly, async ({ db }) => {
-    const n = async (sql, p) => num((await db.q(sql, p || []))[0].c), d30 = new Date(Date.now() - 30 * 864e5).toISOString();
+    const n = (sql, p) => db.q(sql, p || []).then(r => num(r[0].c)), d30 = new Date(Date.now() - 30 * 864e5).toISOString();
     const base0 = `FROM @empresas WHERE anonimizada = 0`;
     const m = {
-      cadastradas: await n(`SELECT COUNT(*) AS c ${base0}`),
-      autorizaram: await n(`SELECT COUNT(*) AS c ${base0} AND (cons_email_at IS NOT NULL OR cons_whatsapp_at IS NOT NULL)`),
-      autorizaram_whatsapp: await n(`SELECT COUNT(*) AS c ${base0} AND cons_whatsapp_at IS NOT NULL`),
-      aguardando_permissao: await n(`SELECT COUNT(*) AS c ${base0} AND cons_email_at IS NULL AND cons_whatsapp_at IS NULL AND status <> 'suprimida' AND origem <> 'whatsapp_entrada'`),
-      contatadas: await n(`SELECT COUNT(DISTINCT empresa_id) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND autor = 'agente' AND status IN ('enviada','entregue','lida')`),
-      responderam: await n(`SELECT COUNT(DISTINCT empresa_id) AS c FROM @empresa_msgs WHERE direcao = 'entrada'`),
-      interessadas: await n(`SELECT COUNT(*) AS c ${base0} AND status IN ('interessada','apoiadora')`),
-      apoiadoras: await n(`SELECT COUNT(*) AS c ${base0} AND status = 'apoiadora'`),
-      apoio_total_cent: await n(`SELECT COALESCE(SUM(valor_cent),0) AS c FROM @doacoes WHERE empresa_id IS NOT NULL AND status = 'confirmada'`),
-      pediram_para_sair: await n(`SELECT COUNT(*) AS c FROM @supressao WHERE motivo = 'respondeu SAIR'`),
-      entregues: await n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND canal = 'whatsapp' AND status IN ('entregue','lida') AND created_at > $1`, [d30]),
-      lidas: await n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND canal = 'whatsapp' AND status = 'lida' AND created_at > $1`, [d30]),
-      falhas_30d: await n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE status = 'falhou' AND created_at > $1`, [d30]),
-      primeiras_24h: await n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE canal = 'whatsapp' AND direcao = 'saida' AND autor = 'agente' AND status IN ('enviada','entregue','lida') AND enviada_em > $1`, [new Date(Date.now() - 864e5).toISOString()])
+      cadastradas: n(`SELECT COUNT(*) AS c ${base0}`),
+      autorizaram: n(`SELECT COUNT(*) AS c ${base0} AND (cons_email_at IS NOT NULL OR cons_whatsapp_at IS NOT NULL)`),
+      autorizaram_whatsapp: n(`SELECT COUNT(*) AS c ${base0} AND cons_whatsapp_at IS NOT NULL`),
+      aguardando_permissao: n(`SELECT COUNT(*) AS c ${base0} AND cons_email_at IS NULL AND cons_whatsapp_at IS NULL AND status <> 'suprimida' AND origem <> 'whatsapp_entrada'`),
+      contatadas: n(`SELECT COUNT(DISTINCT empresa_id) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND autor = 'agente' AND status IN ('enviada','entregue','lida')`),
+      responderam: n(`SELECT COUNT(DISTINCT empresa_id) AS c FROM @empresa_msgs WHERE direcao = 'entrada'`),
+      interessadas: n(`SELECT COUNT(*) AS c ${base0} AND status IN ('interessada','apoiadora')`),
+      apoiadoras: n(`SELECT COUNT(*) AS c ${base0} AND status = 'apoiadora'`),
+      apoio_total_cent: n(`SELECT COALESCE(SUM(valor_cent),0) AS c FROM @doacoes WHERE empresa_id IS NOT NULL AND status = 'confirmada'`),
+      pediram_para_sair: n(`SELECT COUNT(*) AS c FROM @supressao WHERE motivo IN ('respondeu SAIR','pediu para parar')`),
+      entregues: n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND canal = 'whatsapp' AND status IN ('entregue','lida') AND created_at > $1`, [d30]),
+      lidas: n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND canal = 'whatsapp' AND status = 'lida' AND created_at > $1`, [d30]),
+      falhas_30d: n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE status = 'falhou' AND created_at > $1`, [d30]),
+      primeiras_24h: n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE canal = 'whatsapp' AND direcao = 'saida' AND autor = 'agente' AND status IN ('enviada','entregue','lida') AND enviada_em > $1`, [new Date(Date.now() - 864e5).toISOString()])
     };
+    { const ks = Object.keys(m), vs = await Promise.all(ks.map(k => m[k])); ks.forEach((k, i) => { m[k] = vs[i]; }); } // consultas independentes: rodam juntas
     m.taxa_saida = m.contatadas ? Math.round(1000 * m.pediram_para_sair / m.contatadas) / 10 : null;
     m.taxa_resposta = m.contatadas ? Math.round(1000 * m.responderam / m.contatadas) / 10 : null;
     return { metricas: m };
@@ -732,8 +733,9 @@ async function processarEntrada(db, payload, deps = {}) {
       try { const r = await wa.enviarTexto(tel, texto); await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, status, autor, wa_id, created_at, enviada_em) VALUES ($1,$2,'whatsapp','saida',$3,'enviada',$4,$5,$6,$6)`, [uid(), e.id, texto, autor, r.id || null, nowIso()]); return true; }
       catch (err) { await audit('wa_falha', e.id, { erro: err.message }); await db.q(`UPDATE @empresas SET precisa_humano = 1, updated_at = $1 WHERE id = $2`, [nowIso(), e.id]); return false; }
     };
-    if (ag.ehSair(m.texto)) {
-      await suprimir(db, 'whatsapp', tel, 'respondeu SAIR'); if (e.cons_whatsapp_numero) await suprimir(db, 'whatsapp', e.cons_whatsapp_numero, 'respondeu SAIR');
+    if (ag.ehPedidoParar(m.texto)) {
+      const motivoParar = ag.ehSair(m.texto) ? 'respondeu SAIR' : 'pediu para parar';
+      await suprimir(db, 'whatsapp', tel, motivoParar); if (e.cons_whatsapp_numero) await suprimir(db, 'whatsapp', e.cons_whatsapp_numero, motivoParar);
       await db.q(`UPDATE @empresas SET cons_whatsapp_at = NULL, precisa_humano = 0, status = CASE WHEN cons_email_at IS NULL THEN 'suprimida' ELSE status END, updated_at = $1 WHERE id = $2`, [nowIso(), e.id]);
       await audit('sair', e.id, { canal: 'whatsapp' });
       await responder('Tudo certo. Você não receberá mais mensagens do Instituto Bem Me Care por aqui. Obrigado pela atenção!', 'sistema');

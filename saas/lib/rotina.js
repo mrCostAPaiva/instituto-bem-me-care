@@ -20,17 +20,32 @@ async function executar(db, origem) {
 }
 async function pendencias(db) {
   const n = async (sql, p) => Number((await db.q(sql, p || []))[0].c || 0);
+  const d7 = new Date(Date.now() - 7 * 864e5).toISOString();
+  // as consultas sao independentes: rodam juntas (um unico tempo de ida e volta ao banco em vez de onze em fila)
+  const [humano, aprovar, whats, fila, inter, semTel, redesAprovar, redesHumano, redesFila, falhasRedes, falhasEmp] = await Promise.all([
+    n(`SELECT COUNT(*) AS c FROM @empresas WHERE anonimizada = 0 AND precisa_humano = 1`),
+    n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'rascunho'`),
+    n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'aprovada' AND canal = 'whatsapp'`),
+    n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'aprovada'`),
+    n(`SELECT COUNT(*) AS c FROM @empresa_interacoes i JOIN @empresas e ON e.id = i.empresa_id WHERE i.status = 'pendente' AND e.anonimizada = 0`),
+    n(`SELECT COUNT(*) AS c FROM @empresas WHERE anonimizada = 0 AND telefone IS NULL AND cons_whatsapp_numero IS NULL AND status NOT IN ('suprimida','recusada') AND origem <> 'whatsapp_entrada'`),
+    n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE status = 'analisada' AND origem = 'meta'`),
+    n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE precisa_humano = 1 AND status IN ('analisada','aprovada')`),
+    n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE status = 'aprovada'`),
+    n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE status = 'falhou' AND updated_at > $1`, [d7]),
+    n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE status = 'falhou' AND created_at > $1`, [d7])
+  ]);
   return {
-    empresas_precisam_de_pessoa: await n(`SELECT COUNT(*) AS c FROM @empresas WHERE anonimizada = 0 AND precisa_humano = 1`),
-    mensagens_empresas_para_aprovar: await n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'rascunho'`),
-    envios_whatsapp: await n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'aprovada' AND canal = 'whatsapp'`),
-    mensagens_empresas_aprovadas_na_fila: await n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'aprovada'`),
-    interacoes_pendentes: await n(`SELECT COUNT(*) AS c FROM @empresa_interacoes i JOIN @empresas e ON e.id = i.empresa_id WHERE i.status = 'pendente' AND e.anonimizada = 0`),
-    empresas_sem_telefone: await n(`SELECT COUNT(*) AS c FROM @empresas WHERE anonimizada = 0 AND telefone IS NULL AND cons_whatsapp_numero IS NULL AND status NOT IN ('suprimida','recusada') AND origem <> 'whatsapp_entrada'`),
-    redes_para_aprovar: await n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE status = 'analisada' AND origem = 'meta'`),
-    redes_precisam_de_pessoa: await n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE precisa_humano = 1 AND status IN ('analisada','aprovada')`),
-    redes_aprovadas_na_fila: await n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE status = 'aprovada'`),
-    falhas_7d: await n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE status = 'falhou' AND updated_at > $1`, [new Date(Date.now() - 7 * 864e5).toISOString()]) + await n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE status = 'falhou' AND created_at > $1`, [new Date(Date.now() - 7 * 864e5).toISOString()])
+    empresas_precisam_de_pessoa: humano,
+    mensagens_empresas_para_aprovar: aprovar,
+    envios_whatsapp: whats,
+    mensagens_empresas_aprovadas_na_fila: fila,
+    interacoes_pendentes: inter,
+    empresas_sem_telefone: semTel,
+    redes_para_aprovar: redesAprovar,
+    redes_precisam_de_pessoa: redesHumano,
+    redes_aprovadas_na_fila: redesFila,
+    falhas_7d: falhasRedes + falhasEmp
   };
 }
 async function ultima(db) {
