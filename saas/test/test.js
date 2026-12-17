@@ -710,6 +710,16 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
   });
 
   /* ---------- Busca assistida (Google Places API New) ---------- */
+  await t('places: paginacao ate 60, busca ampla com variacoes e deduplicacao por place_id', async () => {
+    const PL = require('../lib/places'); const real = PL._deps.fetch; const corpos = [];
+    const pg = (ini, n, prox) => ({ ok: true, json: async () => ({ places: Array.from({ length: n }, (_, i) => ({ id: 'P' + (ini + i), displayName: { text: 'Rest ' + (ini + i) } })), nextPageToken: prox || undefined }) });
+    PL._deps.fetch = async (u, o) => { const b = JSON.parse(o.body); corpos.push(b); if (!b.pageToken) return pg(0, 20, 't1'); if (b.pageToken === 't1') return pg(20, 20, 't2'); return pg(40, 20, null); };
+    try {
+      const r = await PL.buscar({ consulta: 'restaurante', cidade: 'Mooca' }); assert.strictEqual(r.lista.length, 60); assert.strictEqual(corpos.length, 3); assert(corpos.every(b => b.pageSize === 20)); assert.strictEqual(corpos[1].pageToken, 't1');
+      corpos.length = 0; const a = await PL.buscar({ consulta: 'restaurante', cidade: 'Mooca', amplo: true }); assert.strictEqual(a.variacoes, PL.variacoes('restaurante', true).length); assert(a.variacoes >= 5); assert.strictEqual(a.lista.length, 60, 'mesmos ids repetidos nao duplicam'); assert.strictEqual(corpos.length, a.variacoes * 3);
+      assert.deepStrictEqual(PL.variacoes('xyz', false), ['xyz']);
+    } finally { PL._deps.fetch = real; }
+  });
   await t('places: busca oficial com campos minimos, limites, duplicidade por place_id e entrada sem consentimento', async () => {
     const PL = require('../lib/places'); const real = PL._deps.fetch; const chamadas = [];
     assert.strictEqual((await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', cidade: 'Mooca' }, adm)).s, 400);
