@@ -64,7 +64,7 @@ function publicShell(inner, back) {
 }
 function amigoShell(tab, inner) {
   const T = [['inicio', 'Início', 'home'], ['contatos', 'Contatos', 'users'], ['agenda', 'Agenda', 'cal'], ['doacoes', 'Doações', 'heart'], ['mais', 'Mais', 'user']];
-  app.innerHTML = `<div class="shell"><header class="bar"><div class="wrap">${brand('#/painel/inicio')}<span class="small muted">${esc(first(me.nome))}</span></div></header>
+  app.innerHTML = `<div class="shell"><header class="topbar"><div class="wrap">${brand('#/painel/inicio')}<span class="small muted">${esc(first(me.nome))}</span></div></header>
   <main class="page wrap">${inner}</main><nav class="nav" aria-label="Painel do Amigo">${T.map(t => `<a href="#/painel/${t[0]}" class="${tab === t[0] ? 'on' : ''}" ${tab === t[0] ? 'aria-current="page"' : ''}>${ic(t[2])}${t[1]}</a>`).join('')}</nav></div>`;
 }
 /* Trilha do fluxo com empresas: aparece em Empresas, na ficha da empresa, em Interagir, Enviar WhatsApp e na caixa das Redes,
@@ -90,7 +90,7 @@ function adminShell(tab, inner) {
   if (skel && mesma && m0) { m0.style.minHeight = m0.offsetHeight + 'px'; m0.innerHTML = inner; return; }
   const y = mesma ? window.scrollY : 0; adminShell._h = location.hash;
   const trilha = ['agente', 'redes'].includes(tab) ? subnavHtml() : '';
-  app.innerHTML = `<div class="shell" style="padding-bottom:30px"><header class="bar"><div class="wrap">${brand('#/admin/resumo')}<button class="btn btn-ghost btn-sm" id="sair">Sair</button></div><nav class="tabs" aria-label="Administração">${T.map((t, i) => `<a href="#/admin/${t[0]}" class="${tab === t[0] ? 'on' : ''}"><span class="tn">${i + 1}</span> ${t[1]}</a>`).join('')}</nav></header><main class="page wrap">${trilha}${inner}</main></div>`;
+  app.innerHTML = `<div class="shell" style="padding-bottom:30px"><header class="topbar"><div class="wrap">${brand('#/admin/resumo')}<button class="btn btn-ghost btn-sm" id="sair">Sair</button></div><nav class="tabs" aria-label="Administração">${T.map((t, i) => `<a href="#/admin/${t[0]}" class="${tab === t[0] ? 'on' : ''}"><span class="tn">${i + 1}</span> ${t[1]}</a>`).join('')}</nav></header><main class="page wrap">${trilha}${inner}</main></div>`;
   $('#sair').onclick = logout;
   const on = app.querySelector('.tabs a.on'); if (on && on.scrollIntoView) { try { on.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* navegador antigo */ } }
   window.scrollTo(0, y);
@@ -347,7 +347,7 @@ function jornadaHtml(j) {
   const pr = j.prontidao, nx = j.proximo, f3 = j.fases.find(f => f.n === 3);
   const lote = `<button class="btn btn-green btn-block" id="lote" style="margin-top:10px">Aprovar em lote o que é seguro</button>`;
   return `<h2>Hoje</h2><p class="small muted">Tudo na ordem em que acontece. Faça de cima para baixo. O sistema marca sozinho o que consegue conferir.</p>
-  <div class="card"><div class="row between"><b>Sistema pronto</b><span class="pill ${pr.percentual === 100 ? 'green' : 'gold'}">${pr.feitos} de ${pr.total}</span></div><div class="bar"><i style="width:${pr.percentual}%"></i></div>
+  <div class="card"><div class="row between"><b>Sistema pronto</b><span class="pill ${pr.percentual === 100 ? 'green' : 'gold'}">${pr.feitos} de ${pr.total}</span></div><div class="prog"><i style="width:${pr.percentual}%"></i></div>
   ${nx ? `<p class="small" style="margin-top:8px"><b>Próximo passo (fase ${nx.fase}):</b> ${esc(nx.titulo)}${nx.onde ? '<br><span class="muted">Onde: ' + esc(nx.onde) + '</span>' : ''}</p>${nx.link ? `<a class="btn btn-dark btn-sm" href="${esc(nx.link)}" style="margin-top:6px">Abrir</a>` : ''}` : '<p class="small" style="margin-top:8px">Tudo pronto. Só falta a rotina do dia.</p>'}
   <p class="small muted" style="margin-top:8px">Última rotina automática: ${j.rotina.ultima ? dt(j.rotina.ultima) : 'ainda não rodou (a primeira roda às 08:30)'}</p>${lote}</div>
   ${j.fases.map(f => { const aberto = f.n === 3 || f.passos.some(p => p.status !== 'ok'); const pend = f.passos.filter(p => p.status !== 'ok').length; return `<details class="fase" ${aberto ? 'open' : ''}><summary><span class="fn">${f.n}</span><span><b>${esc(f.titulo)}</b><br><small class="muted">${esc(f.quando)}${f.n === 3 ? '' : ' · ' + (pend ? pend + ' pendente' + (pend > 1 ? 's' : '') : 'completa')}</small></span></summary>${f.passos.map(p => passoHtml(p, f.n)).join('')}</details>`; }).join('')}`;

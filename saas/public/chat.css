@@ -1,20 +1,22 @@
-.bmc-fab{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;align-items:center;gap:10px;font-family:inherit}
-.bmc-fab .bmc-tip{background:#fff;color:#0f2438;border-radius:16px;padding:9px 13px;font-size:14px;font-weight:600;box-shadow:0 8px 26px rgba(15,36,56,.18);border:1px solid #dce8f3;max-width:190px;line-height:1.25}
-.bmc-fab button.bmc-open{width:150px;border:0;padding:0;background:transparent;cursor:pointer;flex:none;filter:drop-shadow(0 10px 18px rgba(46,78,117,.35));transition:transform .25s}
+.bmc-fab{position:fixed;right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));pointer-events:none;z-index:60;display:flex;align-items:center;gap:10px;font-family:inherit}
+.bmc-fab .bmc-tip{pointer-events:auto;background:#fff;color:#0f2438;border-radius:16px;padding:9px 13px;font-size:14px;font-weight:600;box-shadow:0 8px 26px rgba(15,36,56,.18);border:1px solid #dce8f3;max-width:190px;line-height:1.25}
+.bmc-fab button.bmc-open{width:150px;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;border:0;padding:0;background:transparent;cursor:pointer;flex:none;filter:drop-shadow(0 10px 18px rgba(46,78,117,.35));transition:transform .25s}
 .bmc-fab button.bmc-open:hover{transform:translateY(-3px) scale(1.03)}
 .bmc-fab button.bmc-open img{width:100%;height:auto;display:block}
 .bmc-fab button.bmc-open:focus-visible{outline:3px solid #2E4E75;outline-offset:3px}
-.bmc-with-nav .bmc-fab{bottom:80px}
+.bmc-with-nav .bmc-fab,body:has(.nav) .bmc-fab{bottom:calc(72px + env(safe-area-inset-bottom))}
+/* o botao + do painel (.fab) ocupa o canto direito: o atendimento vai para o esquerdo */
+body:has(.fab) .bmc-fab{right:auto;left:calc(8px + env(safe-area-inset-left))}
 @media(min-width:900px){.bmc-fab button.bmc-open{width:190px}}
-.bmc-panel{padding:0;margin:0;position:fixed;right:16px;bottom:16px;z-index:100;width:min(392px,calc(100vw - 24px));height:min(620px,calc(100dvh - 32px));background:#fff;border-radius:24px;box-shadow:0 24px 70px rgba(15,36,56,.35);display:none;flex-direction:column;overflow:hidden;font-family:inherit;color:#0f2438}
+.bmc-panel{padding:0;margin:0;position:fixed;right:16px;bottom:16px;z-index:100;width:min(392px,calc(100vw - 24px));height:min(620px,calc(100dvh - 32px));max-height:calc(100dvh - 16px);background:#fff;border-radius:24px;box-shadow:0 24px 70px rgba(15,36,56,.35);display:none;flex-direction:column;overflow:hidden;font-family:inherit;color:#0f2438}
 .bmc-panel.on{display:flex}
 .bmc-hd{display:flex;align-items:center;gap:12px;padding:14px 14px 12px;background:linear-gradient(135deg,#2E4E75,#2a5578);color:#fff}
 .bmc-hd img{width:56px;height:auto;flex:none;background:#fff;border-radius:14px;padding:3px;box-sizing:content-box}
-.bmc-hero{display:block;width:min(200px,62%);height:auto;margin:0 auto 2px;flex:none}
+.bmc-hero{display:block;width:min(200px,62%);height:auto;max-height:24dvh;object-fit:contain;margin:0 auto 2px;flex:none}
 .bmc-hd b{display:block;font-size:16px;line-height:1.15}.bmc-hd small{opacity:.88;font-size:12.5px}
 .bmc-hd button{margin-left:auto;background:rgba(255,255,255,.16);border:0;color:#fff;width:36px;height:36px;border-radius:50%;font-size:22px;line-height:1;cursor:pointer}
 .bmc-hd button:focus-visible{outline:2px solid #fff}
-.bmc-msgs{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:#f3f8fd;-webkit-overflow-scrolling:touch}
+.bmc-msgs{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px;display:flex;flex-direction:column;gap:10px;background:#f3f8fd;-webkit-overflow-scrolling:touch}
 .bmc-m{max-width:86%;padding:10px 13px;border-radius:18px;font-size:15px;line-height:1.42;white-space:pre-wrap;word-wrap:break-word}
 .bmc-m.bot{background:#fff;border:1px solid #dce8f3;border-bottom-left-radius:6px;align-self:flex-start}
 .bmc-m.me{background:#2E4E75;color:#fff;border-bottom-right-radius:6px;align-self:flex-end}
@@ -25,7 +27,7 @@
 .bmc-chips{display:flex;flex-wrap:wrap;gap:8px;align-self:flex-start}
 .bmc-chips button{background:#fff;border:1.5px solid #82B9FB;color:#2a5578;border-radius:999px;padding:8px 13px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .bmc-chips button:focus-visible{outline:2px solid #2E4E75}
-.bmc-ft{padding:10px;border-top:1px solid #e3edf6;background:#fff}
+.bmc-ft{padding:10px 10px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #e3edf6;background:#fff}
 .bmc-row{display:flex;gap:8px;align-items:flex-end}
 .bmc-row textarea{flex:1;resize:none;border:1.5px solid #cfdeec;border-radius:16px;padding:10px 12px;font:inherit;font-size:16px;line-height:1.3;max-height:96px;min-height:44px;color:#0f2438}
 .bmc-row textarea:focus{outline:none;border-color:#2E4E75}
@@ -40,5 +42,8 @@
 .bmc-form .chk input{margin-top:2px;width:18px;height:18px;flex:none}
 .bmc-form .bmc-send{width:100%;height:46px}
 .bmc-err{color:#b3261e;font-size:13px;min-height:0}
-@media(max-width:560px){.bmc-panel{right:0;bottom:0;width:100vw;height:86dvh;border-radius:24px 24px 0 0}.bmc-fab .bmc-tip{display:none}}
+@media(max-width:560px){.bmc-panel{right:0;left:0;bottom:var(--bmc-kb,0px);width:100%;height:min(86dvh,calc(100dvh - var(--bmc-kb,0px) - 8px));border-radius:24px 24px 0 0}.bmc-fab .bmc-tip{display:none}.bmc-fab button.bmc-open{width:104px}}
+@media(max-width:560px) and (max-height:700px){.bmc-hero{max-height:16dvh}.bmc-note{display:none}}
+html.bmc-lock,html.bmc-lock body{overflow:hidden}
+.bmc-send,.bmc-chips button,.bmc-link,.bmc-hd button{touch-action:manipulation}
 @media(prefers-reduced-motion:reduce){.bmc-typing i{animation:none}}

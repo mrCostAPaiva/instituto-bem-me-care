@@ -3,6 +3,8 @@
 --serif:"Montserrat",system-ui,-apple-system,"Segoe UI",sans-serif;--sans:"Open Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--r:20px}
 *{box-sizing:border-box;margin:0;padding:0}
 html{-webkit-text-size-adjust:100%;overflow-x:clip}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;color-scheme:light}
+a,button,summary,[role=button]{touch-action:manipulation}
 body{font:16px/1.55 var(--sans);color:var(--ink);background:var(--mist);-webkit-font-smoothing:antialiased;min-height:100svh;overflow-x:clip}
 img,svg{max-width:100%;display:block}
 a{color:var(--blue)}
@@ -53,9 +55,11 @@ input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--blue);m
 .tile b{display:block;font:700 16.1px var(--serif)}
 /* app logado */
 .shell{min-height:100svh;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
-.bar{position:sticky;top:0;z-index:20;background:rgba(242,247,252,.9);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
-.bar .wrap{display:flex;align-items:center;justify-content:space-between;min-height:58px;gap:10px}
-.bar .brand img{width:36px;height:36px}
+/* o botao do atendimento flutua no canto: reserva espaco no fim para nada ficar escondido atras dele */
+@media(max-width:560px){body:not(:has(.nav)) #app{padding-bottom:calc(124px + env(safe-area-inset-bottom))}.shell{padding-bottom:calc(190px + env(safe-area-inset-bottom))}}
+.topbar{position:sticky;top:0;z-index:20;background:rgba(242,247,252,.9);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.topbar .wrap{display:flex;align-items:center;justify-content:space-between;min-height:58px;gap:10px}
+.topbar .brand img{width:36px;height:36px}
 .tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:0 18px 10px;max-width:1100px;margin:0 auto}
 .tabs::-webkit-scrollbar{display:none}
 .tabs a{flex:none;text-decoration:none;color:var(--muted);font:700 13.5px var(--sans);padding:9px 14px;border-radius:999px;border:1px solid var(--line);background:#fff}
@@ -175,7 +179,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 
 /* Hoje: jornada em ordem cronologica */
 .tabs a .tn{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--mist);color:var(--ink);font-size:11px;margin-right:4px}.tabs a.on .tn{background:#fff}
-.bar{height:10px;background:var(--mist);border-radius:99px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--green);border-radius:99px}
+.prog{height:10px;background:var(--mist);border-radius:99px;margin-top:8px;overflow:hidden}.prog i{display:block;height:100%;background:var(--green);border-radius:99px}
 .fase{margin-top:12px;background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .fase>summary{list-style:none;display:flex;gap:12px;align-items:center;padding:14px 16px;cursor:pointer;min-height:48px}.fase>summary::-webkit-details-marker{display:none}
 .fn{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;font-weight:800}

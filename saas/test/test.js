@@ -28,6 +28,14 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual((await db.q(`SELECT valor FROM @config WHERE chave = $1`, ['schema_v']))[0].valor, '99');
     await db.q(`DELETE FROM @config WHERE chave = $1`, ['schema_v']);
   });
+  await t('layout: cabecalho usa .topbar e nenhuma classe generica .bar volta a colidir com a barra de progresso', async () => {
+    const fs = require('fs'), css = fs.readFileSync(__dirname + '/../public/style.css', 'utf8'), js = fs.readFileSync(__dirname + '/../public/app.js', 'utf8');
+    assert(!/\.bar\b/.test(css), 'style.css nao deve definir .bar');
+    assert.strictEqual((css.match(/\.topbar\{position:sticky/g) || []).length, 1);
+    assert.strictEqual((js.match(/<header class="topbar">/g) || []).length, 2);
+    assert(!/class="bar[" ]/.test(js), 'app.js nao deve usar class="bar"');
+    assert(/\.prog\{height:10px/.test(css) && js.includes('<div class="prog">'));
+  });
   let amigoCod, adm, amigo, amigo2, camp, don1, don2, lead;
   await t('csrf: POST sem cabecalho e bloqueado', async () => { const r = await handle({ method: 'POST', path: '/api/auth/login', headers: {}, body: {}, ip: '1.1.1.1' }); assert.strictEqual(r.status, 403); });
   await t('config publica indica setup necessario', async () => { const r = await call('GET', '/api/public/config'); assert.strictEqual(r.s, 200); assert.strictEqual(r.j.setup_necessario, true); });
