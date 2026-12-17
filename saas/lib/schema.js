@@ -1,4 +1,4 @@
-const SCHEMA_V = '14';
+const SCHEMA_V = '15';
 const DDL = [
 `CREATE TABLE IF NOT EXISTS @config (chave TEXT PRIMARY KEY, valor TEXT)`,
 `CREATE TABLE IF NOT EXISTS @users (
@@ -103,7 +103,7 @@ async function migrate(db) {
     // colunas acrescentadas depois da v8 (agente de empresas); ignora quando ja existem
     for (const alt of [`ALTER TABLE @empresas ADD COLUMN campanha TEXT`, `ALTER TABLE @empresas ADD COLUMN site_host TEXT`, `ALTER TABLE @empresas ADD COLUMN cnpj TEXT`,
       `ALTER TABLE @empresas ADD COLUMN permissao_via TEXT`, `ALTER TABLE @empresas ADD COLUMN instagram TEXT`, `ALTER TABLE @empresas ADD COLUMN facebook TEXT`, `ALTER TABLE @empresas ADD COLUMN permissao_em TEXT`, `ALTER TABLE @doacoes ADD COLUMN empresa_id TEXT`, `ALTER TABLE @doacoes ADD COLUMN assinatura_id TEXT`,
-      `ALTER TABLE @empresa_interacoes ADD COLUMN publicacao TEXT`, `ALTER TABLE @empresa_interacoes ADD COLUMN post_url TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN variante TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN params TEXT`]) { try { await db.exec(alt); } catch (e) { /* ja existe */ } }
+      `ALTER TABLE @empresa_interacoes ADD COLUMN publicacao TEXT`, `ALTER TABLE @empresa_interacoes ADD COLUMN post_url TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN variante TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN params TEXT`, `ALTER TABLE @social_msgs ADD COLUMN via TEXT`]) { try { await db.exec(alt); } catch (e) { /* ja existe */ } }
     for (const ix of IDX) { try { await db.exec(ix); } catch (e) { /* indice e so otimizacao */ } }
     // rascunhos de WhatsApp no modelo antigo (com oferta de apoio) nao devem sair: sao cancelados e refeitos no modelo novo
     try { await db.exec(`UPDATE @empresa_msgs SET status = 'cancelada', autor = 'agente_antigo' WHERE canal = 'whatsapp' AND direcao = 'saida' AND autor = 'agente' AND status IN ('rascunho','aprovada') AND variante IS NULL`); } catch (e) { /* tabela nova */ }

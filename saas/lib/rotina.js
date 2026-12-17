@@ -22,7 +22,8 @@ async function pendencias(db) {
   const n = async (sql, p) => Number((await db.q(sql, p || []))[0].c || 0);
   const d7 = new Date(Date.now() - 7 * 864e5).toISOString();
   // as consultas sao independentes: rodam juntas (um unico tempo de ida e volta ao banco em vez de onze em fila)
-  const [humano, aprovar, whats, fila, inter, semTel, redesAprovar, redesHumano, redesFila, falhasRedes, falhasEmp] = await Promise.all([
+  const d18 = new Date(Date.now() - 18 * 36e5).toISOString(), d24 = new Date(Date.now() - 864e5).toISOString();
+  const [humano, aprovar, whats, fila, inter, semTel, redesAprovar, redesHumano, redesFila, falhasRedes, falhasEmp, dmJanela] = await Promise.all([
     n(`SELECT COUNT(*) AS c FROM @empresas WHERE anonimizada = 0 AND precisa_humano = 1`),
     n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'rascunho'`),
     n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'aprovada' AND canal = 'whatsapp'`),
@@ -33,7 +34,9 @@ async function pendencias(db) {
     n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE precisa_humano = 1 AND status IN ('analisada','aprovada')`),
     n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE status = 'aprovada'`),
     n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE status = 'falhou' AND updated_at > $1`, [d7]),
-    n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE status = 'falhou' AND created_at > $1`, [d7])
+    n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE status = 'falhou' AND created_at > $1`, [d7]),
+    // mensagem direta sem resposta ha 18 h a 24 h: a Meta fecha a janela de resposta em 24 h
+    n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE tipo = 'dm' AND origem = 'meta' AND status IN ('analisada','aprovada') AND recebido_em < $1 AND recebido_em >= $2`, [d18, d24])
   ]);
   return {
     empresas_precisam_de_pessoa: humano,
@@ -45,7 +48,8 @@ async function pendencias(db) {
     redes_para_aprovar: redesAprovar,
     redes_precisam_de_pessoa: redesHumano,
     redes_aprovadas_na_fila: redesFila,
-    falhas_7d: falhasRedes + falhasEmp
+    falhas_7d: falhasRedes + falhasEmp,
+    dm_janela_fechando: dmJanela
   };
 }
 async function ultima(db) {
