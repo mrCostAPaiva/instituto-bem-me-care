@@ -868,6 +868,32 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual(graph, 0, 'nenhuma chamada a API da Meta');
     } finally { global.fetch = realFetch; await call('PUT', '/api/admin/agente/config', { limite_dia: 20 }, adm); }
   });
+  await t('regra do fluxo: WhatsApp so depois da interacao nas redes; Interagir conclui a empresa com um toque', async () => {
+    const db = await getDb(), uid = () => require('crypto').randomUUID();
+    await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50 }, adm);
+    const c = await call('POST', '/api/admin/empresas', { nome: 'Floricultura Fluxo', telefone: '11 94444-3322', cidade: 'São Paulo', origem: 'manual' }, adm); assert.strictEqual(c.s, 200);
+    const id = c.j.empresa ? c.j.empresa.id : c.j.id;
+    for (const tipo of ['curtir', 'comentar']) await db.q(`INSERT INTO @empresa_interacoes (id, empresa_id, rede, tipo, alvo_url, texto, status, created_at) VALUES ($1,$2,'instagram',$3,$4,$5,'pendente',$6)`, [uid(), id, tipo, 'https://www.instagram.com/floricultura.fluxo/', tipo === 'comentar' ? 'Parabéns!' : null, new Date().toISOString()]);
+    // com interacao pendente, o rascunho de WhatsApp nao e criado nem aprovado
+    const r0 = await call('POST', `/api/admin/empresas/${id}/rascunho`, { canal: 'whatsapp' }, adm); assert.strictEqual(r0.s, 409); assert(/interação nas redes/i.test(r0.j.erro), JSON.stringify(r0.j));
+    const fila = (await call('GET', '/api/admin/interagir/fila', null, adm)).j; const g = fila.itens.find(x => x.empresa_id === id); assert(g && g.rede === 'instagram' && g.tipos.includes('curtir') && g.tipos.includes('comentar'));
+    // exige o detalhe real da publicacao
+    assert.strictEqual((await call('POST', `/api/admin/interagir/${id}/instagram/concluir`, { texto: 'Lindo!' }, adm)).s, 400);
+    assert.strictEqual((await call('POST', `/api/admin/interagir/${id}/instagram/concluir`, { publicacao: 'a nova linha de arranjos', texto: 'Adoramos a publicação!' }, adm)).s, 200);
+    assert.strictEqual((await call('POST', `/api/admin/interagir/${id}/instagram/concluir`, { publicacao: 'a nova linha de arranjos' }, adm)).s, 409, 'nao registra duas vezes');
+    assert(!(await call('GET', '/api/admin/interagir/fila', null, adm)).j.itens.some(x => x.empresa_id === id));
+    // liberado: o rascunho agora cita a interacao (recente) e entra na fila de envio
+    const r1 = await call('POST', `/api/admin/empresas/${id}/rascunho`, { canal: 'whatsapp' }, adm); assert.strictEqual(r1.s, 200, JSON.stringify(r1.j));
+    const m = (await db.q(`SELECT variante, texto FROM @empresa_msgs WHERE id = $1`, [r1.j.id]))[0]; assert.strictEqual(m.variante, 'recente'); assert(/acabamos de passar/i.test(m.texto) && /a nova linha de arranjos/.test(m.texto));
+    assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${r1.j.id}/aprovar`, {}, adm)).s, 200);
+    // pular tambem libera, sem alegar interacao
+    const c2 = await call('POST', '/api/admin/empresas', { nome: 'Livraria Pulo', telefone: '11 94444-3300', cidade: 'São Paulo', origem: 'manual' }, adm); const id2 = c2.j.empresa ? c2.j.empresa.id : c2.j.id;
+    await db.q(`INSERT INTO @empresa_interacoes (id, empresa_id, rede, tipo, alvo_url, status, created_at) VALUES ($1,$2,'instagram','curtir',$3,'pendente',$4)`, [uid(), id2, 'https://www.instagram.com/livraria.pulo/', new Date().toISOString()]);
+    assert.strictEqual((await call('POST', `/api/admin/interagir/${id2}/instagram/pular`, {}, adm)).s, 200);
+    const r2 = await call('POST', `/api/admin/empresas/${id2}/rascunho`, { canal: 'whatsapp' }, adm); assert.strictEqual(r2.s, 200);
+    assert.strictEqual((await db.q(`SELECT variante FROM @empresa_msgs WHERE id = $1`, [r2.j.id]))[0].variante, 'sem');
+    await call('PUT', '/api/admin/agente/config', { limite_dia: 20 }, adm);
+  });
   await t('jornada em ordem cronologica; passos manuais; lote mostra o que sera enviado e revalida', async () => {
     const db = await getDb(), realFetch = global.fetch;
     await call('PUT', '/api/admin/agente/config', { wa_modo: 'api', limite_dia: 50 }, adm);

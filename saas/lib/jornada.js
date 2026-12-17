@@ -57,7 +57,7 @@ async function montar(db) {
     D('1º', 'doacoes', 'Conferir doações aguardando confirmação', doaAg, 'Pix manual precisa de conferência; cartão confirma sozinho.', '#/admin/doacoes'),
     D('2º', 'amigos', 'Aprovar cadastros de Amigos', amPend, 'Cadastro novo só entra depois da sua aprovação.', '#/admin/amigos'),
     D('3º', 'respostas_redes', 'Responder comentários e mensagens das redes', pend.redes_para_aprovar, 'Use "Aprovar em lote" no Resumo para as respostas seguras.', '#/admin/redes'),
-    D('4º', 'interacoes', 'Fazer as interações nas redes das empresas', pend.interacoes_pendentes, 'Curtir e comentar no aplicativo, uma a uma. Depois toque em "Já fiz".', '#/admin/redes'),
+    D('4º', 'interacoes', 'Interagir nas redes das empresas (antes do WhatsApp)', pend.interacoes_pendentes, 'Uma empresa por vez: curtir e comentar, depois um toque para registrar. O WhatsApp só libera depois desta etapa.', '#/admin/interagir'),
     D('5º', 'msgs_empresas', 'Aprovar mensagens para empresas', pend.mensagens_empresas_para_aprovar, 'Use "Aprovar em lote" no Resumo.', '#/admin/agente'),
     D('6º', 'envios_whatsapp', 'Enviar as mensagens de WhatsApp aprovadas', pend.envios_whatsapp, 'Um toque abre o WhatsApp com a mensagem pronta; depois toque em "Já enviei".', '#/admin/envio'),
     D('7º', 'empresas_humano', 'Atender empresas que pediram uma pessoa', pend.empresas_precisam_de_pessoa, 'Respostas que a IA não pode dar sozinha.', '#/admin/agente'),

@@ -376,7 +376,7 @@ function cartaoRotina(ro) {
   const u = ro.ultima, p = ro.pendencias, quando = u.quando ? new Date(u.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null;
   const r = u.resultado || {}, e = r.empresas || {}, rd = r.redes || {};
   const item = (n, t, go) => n ? `<li><b>${n}</b> ${t}${go ? ` — <a href="#" data-go="${go}"><b>abrir</b></a>` : ''}</li>` : '';
-  const lista = [item(p.envios_whatsapp, 'mensagens de WhatsApp aprovadas para enviar', 'envio'), item(p.mensagens_empresas_para_aprovar, 'mensagens para empresas aguardando a sua aprovação', 'rascunho'), item(p.empresas_precisam_de_pessoa, 'empresas que pedem atendimento humano', 'humano'), item(p.interacoes_pendentes, 'interações pendentes nas redes das empresas', 'redes'), item(p.empresas_sem_telefone, 'empresas sem telefone para o WhatsApp'), item(p.redes_para_aprovar, 'respostas das redes aguardando aprovação', 'redes'), item(p.redes_precisam_de_pessoa, 'conversas das redes que exigem a equipe', 'redes'), item(p.mensagens_empresas_aprovadas_na_fila + p.redes_aprovadas_na_fila, 'respostas já aprovadas esperando horário ou limite (' + p.mensagens_empresas_aprovadas_na_fila + ' de empresas, ' + p.redes_aprovadas_na_fila + ' das redes)', p.mensagens_empresas_aprovadas_na_fila ? 'fila' : 'redes'), item(p.falhas_7d, 'falhas de envio nos últimos 7 dias')].join('');
+  const lista = [item(p.envios_whatsapp, 'mensagens de WhatsApp aprovadas para enviar', 'envio'), item(p.mensagens_empresas_para_aprovar, 'mensagens para empresas aguardando a sua aprovação', 'rascunho'), item(p.empresas_precisam_de_pessoa, 'empresas que pedem atendimento humano', 'humano'), item(p.interacoes_pendentes, 'interações pendentes nas redes das empresas (antes do WhatsApp)', 'interagir'), item(p.empresas_sem_telefone, 'empresas sem telefone para o WhatsApp'), item(p.redes_para_aprovar, 'respostas das redes aguardando aprovação', 'redes'), item(p.redes_precisam_de_pessoa, 'conversas das redes que exigem a equipe', 'redes'), item(p.mensagens_empresas_aprovadas_na_fila + p.redes_aprovadas_na_fila, 'respostas já aprovadas esperando horário ou limite (' + p.mensagens_empresas_aprovadas_na_fila + ' de empresas, ' + p.redes_aprovadas_na_fila + ' das redes)', p.mensagens_empresas_aprovadas_na_fila ? 'fila' : 'redes'), item(p.falhas_7d, 'falhas de envio nos últimos 7 dias')].join('');
   return `<div class="card" style="margin-top:12px"><div class="row between" style="flex-wrap:wrap;gap:6px"><b>Automação</b><span class="pill ${ro.agendador ? 'green' : 'gold'}">Agendador ${ro.agendador ? 'ligado (1 vez por dia)' : 'não configurado'}</span></div>
   <p class="small muted" style="margin-top:6px">A rotina lê os sites das empresas, monta os rascunhos de WhatsApp (depois da análise do site e das interações nas redes) e reanalisa mensagens. O <b>envio do WhatsApp é assistido</b>: a equipe aprova e envia com um toque em <a href="#/admin/envio"><b>Enviar WhatsApp</b></a>. Ela não aprova nada e passa pelas mesmas travas.</p>
   <p class="small" style="margin-top:6px">${quando ? `Última rotina: <b>${quando}</b> (${esc(r.origem || '')}) · sites lidos: <b>${e.lidas || 0}</b> · rascunhos: <b>${e.rascunhos || 0}</b> · enviadas: <b>${(e.enviadas || 0) + (rd.enviadas || 0)}</b> · erros: <b>${e.erros || 0}</b>${rd.barrada ? ' · ' + esc(rd.barrada) : ''}` : 'A rotina ainda não rodou.'}</p>
@@ -385,7 +385,7 @@ function cartaoRotina(ro) {
   <div class="row" style="margin-top:10px"><button class="btn btn-ghost btn-sm" id="rot_go">Rodar a rotina agora</button></div></div>`;
 }
 function ligaRotina(recarrega) {
-  $$('[data-go]').forEach(a => a.onclick = ev => { ev.preventDefault(); const g = a.dataset.go; if (g === 'envio') { location.hash = '#/admin/envio'; return; } if (g === 'redes') { if (location.hash === '#/admin/redes') recarrega(); else location.hash = '#/admin/redes'; return; } agFiltro = g; if (location.hash === '#/admin/agente') vAdmAgente(); else location.hash = '#/admin/agente'; window.scrollTo(0, 0); });
+  $$('[data-go]').forEach(a => a.onclick = ev => { ev.preventDefault(); const g = a.dataset.go; if (g === 'envio' || g === 'interagir') { location.hash = '#/admin/' + g; return; } if (g === 'redes') { if (location.hash === '#/admin/redes') recarrega(); else location.hash = '#/admin/redes'; return; } agFiltro = g; if (location.hash === '#/admin/agente') vAdmAgente(); else location.hash = '#/admin/agente'; window.scrollTo(0, 0); });
   const b = $('#rot_go'); if (!b) return;
   b.onclick = () => run(b, async () => { const r = await api('POST', '/api/admin/rotina/executar', {}); const e = r.empresas || {}, rd = r.redes || {}; toast(`Rotina concluída: ${e.lidas || 0} sites, ${e.rascunhos || 0} rascunhos, ${(e.enviadas || 0) + (rd.enviadas || 0)} envios`); recarrega(); });
 }
@@ -521,6 +521,31 @@ async function vAdmMensagens() {
   ${mensagens.map(m => { const w = dig(m.contato); const isMail = m.contato.includes('@'); return `<div class="card"><div class="row between"><b>${esc(m.nome)}</b><span class="small muted">${dtt(m.created_at)}</span></div><div class="small muted">${esc(m.contato)} · ${esc(m.origem || '')}</div><p style="margin-top:8px;white-space:pre-wrap">${esc(m.mensagem)}</p><div class="row wrap-r" style="margin-top:10px">${!isMail && w.length >= 10 ? `<a class="btn btn-green btn-sm" target="_blank" rel="noopener" href="${waLink(w, 'Olá, ' + first(m.nome) + '! Aqui é da equipe do Instituto Bem Me Care, sobre a sua mensagem.')}">Responder no WhatsApp</a>` : ''}${isMail ? `<a class="btn btn-blue btn-sm" href="mailto:${esc(m.contato)}">Responder por e-mail</a>` : ''}${m.status === 'nova' ? `<button class="btn btn-ghost btn-sm" data-r="${m.id}">Marcar como respondida</button>` : ''}</div></div>`; }).join('') || '<div class="card" style="margin-top:12px"><p class="muted">Nenhuma mensagem aqui.</p></div>'}`);
   $$('.chip').forEach(c => c.onclick = () => { msgFiltro = c.dataset.s; vAdmMensagens(); });
   $$('[data-r]').forEach(b => b.onclick = () => run(b, async () => { await api('POST', `/api/admin/mensagens/${b.dataset.r}/responder`, {}); toast('Marcada como respondida'); vAdmMensagens(); }));
+}
+async function vAdmInteragir() {
+  adminShell('redes', '<div class="sk"></div>');
+  const carrega = async () => desenha(await api('GET', '/api/admin/interagir/fila'));
+  const desenha = f => {
+    const L = f.itens, cur = L[0];
+    const cab = `<h2>Interagir nas redes</h2><p class="small muted">Etapa antes do WhatsApp: curta e comente uma publicação real de cada empresa. Depois de registrar, a mensagem de WhatsApp da empresa é liberada.</p><div class="card"><div class="row between" style="flex-wrap:wrap;gap:6px"><b>Fila</b><span class="pill ${L.length ? 'gold' : 'green'}">${L.length} empresa(s)</span></div><p class="small muted" style="margin-top:6px">${f.feitas_24h} empresa(s) concluídas nas últimas 24 h</p></div>`;
+    const corpo = cur ? `<div class="card" style="margin-top:12px"><div class="row between" style="gap:6px"><b>${esc(cur.empresa)}</b><span class="pill">${cur.rede === 'instagram' ? 'Instagram' : 'Facebook'}</span></div><p class="small muted" style="margin-top:2px">${esc(cur.cidade || '')}</p>
+      <a class="btn btn-green btn-block" id="ab" href="${esc(cur.post_url || cur.alvo_url)}" target="_blank" rel="noopener" style="margin-top:10px">1. ${cur.post_url ? 'Abrir a publicação' : 'Abrir o perfil'}</a>
+      <p class="small muted" style="margin-top:6px">Curta${cur.tipos.includes('comentar') ? ' e comente' : ''} uma publicação recente, com a conta oficial do Instituto.</p>
+      ${cur.rede === 'instagram' ? `<label class="f" for="pu">Sobre o que é a publicação? (um detalhe real)</label><input id="pu" maxlength="120" value="${esc(cur.publicacao)}" placeholder="ex.: a inauguração da nova unidade"><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn btn-ghost btn-sm" id="bu">Buscar publicação recente</button></div>` : ''}
+      ${cur.tipos.includes('comentar') ? `<label class="f" for="co">Comentário (edite se quiser)</label><textarea id="co" rows="3" maxlength="400">${esc(cur.comentario)}</textarea><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn btn-ghost btn-sm" id="cc">Copiar comentário</button><button class="btn btn-ghost btn-sm" id="cm">Montar com o detalhe acima</button></div>` : ''}
+      <p class="err" id="er" role="alert"></p>
+      <button class="btn btn-dark btn-block" id="ok" style="margin-top:10px">2. Já curti${cur.tipos.includes('comentar') ? ' e comentei' : ''} ✓ (próxima)</button>
+      <button class="btn btn-ghost btn-sm" id="pu2" style="margin-top:8px">Pular esta empresa</button></div>` : `<div class="card" style="margin-top:12px"><b>Nada na fila</b><p class="small muted" style="margin-top:6px">Quando a rotina das 08:30 ou uma busca no Google criar novas interações, elas aparecem aqui. Depois siga para <a href="#/admin/envio">Enviar WhatsApp</a>.</p></div>`;
+    adminShell('redes', cab + corpo + '<p class="small muted" style="margin-top:12px">O sistema não consegue confirmar que a curtida e o comentário foram publicados: ele confia no seu "Já curti". Só registre depois de fazer.</p><div style="height:110px"></div>');
+    if (!cur) return;
+    const base = `/api/admin/interagir/${cur.empresa_id}/${cur.rede}`;
+    if ($('#bu')) $('#bu').onclick = () => run($('#bu'), async () => { const r = await api('POST', `/api/admin/interacoes/${cur.task_id}/publicacao`, {}); cur.post_url = r.post_url; cur.publicacao = r.publicacao; await carrega(); toast('Publicação encontrada'); }, $('#er'));
+    if ($('#cm')) $('#cm').onclick = () => { const d = ($('#pu').value || '').trim().replace(/[.!?\s]+$/, ''); if (d.length < 8) { toast('Escreva antes o detalhe da publicação (mínimo 8 letras).'); return; } $('#co').value = `Adoramos a publicação sobre ${d}! Parabéns pelo trabalho de vocês. Um abraço do Instituto Bem Me Care.`; };
+    if ($('#cc')) $('#cc').onclick = () => copy($('#co').value, 'Comentário copiado');
+    $('#ok').onclick = () => run($('#ok'), async () => { await api('POST', base + '/concluir', { publicacao: $('#pu') ? $('#pu').value : '', texto: $('#co') ? $('#co').value : '' }); toast('Registrado. Próxima!'); await carrega(); window.scrollTo(0, 0); }, $('#er'));
+    $('#pu2').onclick = () => { if (confirm('Pular esta empresa? O WhatsApp dela será liberado sem mencionar interação.')) run($('#pu2'), async () => { await api('POST', base + '/pular', {}); await carrega(); window.scrollTo(0, 0); }, $('#er')); };
+  };
+  try { await carrega(); } catch (e) { adminShell('redes', `<p class="err">${esc(e.message || 'Erro ao carregar')}</p>`); }
 }
 async function vAdmEnvio() {
   adminShell('agente', '<div class="sk"></div>');
@@ -876,7 +901,7 @@ async function route() {
     }
     if (p[0] === 'admin') {
       if (!need('admin')) return;
-      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, redes: vAdmRedes, envio: vAdmEnvio };
+      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir };
       return await (V[t] || vAdmResumo)(p[2]);
     }
     vHome();
