@@ -18,7 +18,7 @@ const ALFA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const rcode = n => { const b = crypto.randomBytes(n); let s = ''; for (let i = 0; i < n; i++) s += ALFA[b[i] % ALFA.length]; return s; };
 const num = v => Number(v || 0);
 const hostDe = s => { try { return new URL(s).hostname.replace(/^www\./, ''); } catch (e) { return null; } };
-const AG_DEF = { ag_fase: 'piloto', ag_limite_dia: '20', ag_faq_auto: '1', ag_retencao_dias: '365', ag_auto: '1', ag_retencao_auto: '0', ag_exige_permissao: '0', ag_espera_h: '2', ag_recente_h: '12', ag_insta_instituto: '', ag_interacoes_dia: '8', ag_resumo_projeto: ag.RESUMO_PADRAO, ag_criterios: '' };
+const AG_DEF = { ag_fase: 'piloto', ag_limite_dia: '20', ag_faq_auto: '1', ag_retencao_dias: '365', ag_auto: '1', ag_retencao_auto: '0', ag_exige_permissao: '0', ag_espera_h: '2', ag_recente_h: '12', ag_wa_modo: 'assistido', ag_insta_instituto: '', ag_interacoes_dia: '8', ag_resumo_projeto: ag.RESUMO_PADRAO, ag_criterios: '' };
 async function cfgAg(db) {
   const c = Object.assign({}, AG_DEF);
   (await db.q(`SELECT chave, valor FROM @config`)).forEach(r => { if (r.chave in AG_DEF) c[r.chave] = r.valor; });
@@ -26,6 +26,7 @@ async function cfgAg(db) {
 }
 const _rot = {};
 const parseResumo = e => { try { return e.resumo ? JSON.parse(e.resumo) : null; } catch (x) { return null; } };
+const modoWa = cg => (cg && cg.ag_wa_modo === 'api' && wa.configurado()) ? 'api' : 'assistido';
 const comObs = e => Object.assign({}, e, { resumo_obs: (parseResumo(e) || {}).observacao || '' });
 // o que de fato foi feito no Instagram da empresa (atestado pela equipe ao tocar em "Ja fiz") e dados do Instituto
 async function ctxWa(db, e) {
@@ -224,7 +225,7 @@ function register(c) {
     return {
       fase: cgA.ag_fase, limite_dia: num(cgA.ag_limite_dia), exige_permissao: cgA.ag_exige_permissao === '1', interacoes_pendentes: await q(`SELECT COUNT(*) AS c FROM @empresa_interacoes WHERE status = 'pendente'`),
       ia: String(process.env.ANTHROPIC_API_KEY || '').trim().length > 10,
-      whatsapp: { configurado: wa.configurado(), template: wa.templateNome('sem'), webhook: base() + '/api/webhook/whatsapp', verify_token: !!String(process.env.WHATSAPP_VERIFY_TOKEN || '').trim(), app_secret: !!String(process.env.WHATSAPP_APP_SECRET || '').trim() },
+      whatsapp: { modo: modoWa(cgA), configurado: wa.configurado(), template: wa.templateNome('sem'), webhook: base() + '/api/webhook/whatsapp', verify_token: !!String(process.env.WHATSAPP_VERIFY_TOKEN || '').trim(), app_secret: !!String(process.env.WHATSAPP_APP_SECRET || '').trim() },
       templates: wa.VARIANTES.map(v => ({ variante: v, nome: wa.templateNome(v), texto: ag.TEXTO_WA[v] })),
       contagem: cont, precisa_humano: await q(`SELECT COUNT(*) AS c FROM @empresas WHERE precisa_humano = 1 AND anonimizada = 0`),
       rascunhos: await q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE status = 'rascunho'`), suprimidos: await q(`SELECT COUNT(*) AS c FROM @supressao`)
@@ -330,6 +331,7 @@ function register(c) {
     if (body.auto !== undefined) out.ag_auto = body.auto ? '1' : '0';
     if (body.exige_permissao !== undefined) out.ag_exige_permissao = body.exige_permissao ? '1' : '0';
     if (body.espera_h !== undefined) { const n = Number(body.espera_h); if (!Number.isInteger(n) || n < 0 || n > 720) throw bad('A espera deve estar entre 0 e 720 horas.'); out.ag_espera_h = String(n); }
+    if (body.wa_modo !== undefined) { if (!['assistido', 'api'].includes(body.wa_modo)) throw bad('Modo inválido.'); out.ag_wa_modo = body.wa_modo; }
     if (body.recente_h !== undefined) { const n = Number(body.recente_h); if (!Number.isInteger(n) || n < 1 || n > 168) throw bad('"Recente" deve estar entre 1 e 168 horas.'); out.ag_recente_h = String(n); }
     if (body.insta_instituto !== undefined) { const h = ag.handleInsta(body.insta_instituto); if (body.insta_instituto && !h) throw bad('Informe o @ do Instagram oficial do Instituto (letras, números, ponto e sublinhado).'); out.ag_insta_instituto = h || ''; }
     if (body.interacoes_dia !== undefined) { const n = Number(body.interacoes_dia); if (!Number.isInteger(n) || n < 1 || n > 100) throw bad('O limite de empresas novas por dia deve estar entre 1 e 100.'); out.ag_interacoes_dia = String(n); }
@@ -447,12 +449,59 @@ function register(c) {
     if (['nova', 'em_analise', 'aprovada'].includes(e.status)) await toca(db, e.id, `status = 'contatada'`, []);
     await evento(db, user, 'wa_enviada', e.id, { msg: m.id });
   }
+  /* ---------- envio assistido: o sistema prepara, a equipe envia pelo proprio WhatsApp do Instituto ---------- */
+  const horaSP = () => Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
+  const enviadasHoje = async db => num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE canal = 'whatsapp' AND direcao = 'saida' AND autor = 'agente' AND status IN ('enviada','entregue','lida') AND enviada_em > $1`, [new Date(Date.now() - 864e5).toISOString()]))[0].c);
+  route('GET', '/api/admin/envio/fila', adminOnly, async ({ db }) => {
+    const cg = await cfgAg(db), limite = num(cg.ag_limite_dia), usadas = await enviadasHoje(db), restante = Math.max(0, limite - usadas);
+    const rows = await db.q(`SELECT m.* FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.canal = 'whatsapp' AND m.direcao = 'saida' AND m.status = 'aprovada' AND m.autor = 'agente' AND e.anonimizada = 0 ORDER BY m.created_at LIMIT 100`);
+    const itens = []; let livres = 0;
+    for (const m of rows) {
+      const e = await get(db, m.empresa_id), numero = numeroWa(e), p = await podeContatar(db, e, 'whatsapp');
+      const base = { id: m.id, empresa_id: e.id, empresa: e.nome, telefone: numero ? '+' + numero : '' };
+      if (!p.ok) { itens.push({ ...base, ok: false, motivo: p.motivo }); continue; }
+      if (!m.variante || !m.params) { itens.push({ ...base, ok: false, motivo: 'Rascunho de modelo antigo. Descarte e gere outro.' }); continue; }
+      let params; try { params = JSON.parse(m.params); } catch (er) { params = []; }
+      if (!params.every(x => String(x || '').trim())) { itens.push({ ...base, ok: false, motivo: 'Faltam dados da mensagem (perfil, publicação ou @ do Instituto). Descarte e gere outro.' }); continue; }
+      let variante = m.variante;
+      if (variante === 'recente' && ag.variante(await ctxWa(db, e)) !== 'recente') variante = 'anterior';
+      const texto = ag.preencher(variante, params);
+      if (variante !== m.variante || texto !== m.texto) await db.q(`UPDATE @empresa_msgs SET variante = $1, texto = $2 WHERE id = $3`, [variante, texto, m.id]);
+      const liberado = livres < restante; livres++;
+      itens.push({ ...base, ok: true, liberado, texto, link: `https://wa.me/${numero}?text=${encodeURIComponent(texto)}` });
+    }
+    return { modo: modoWa(cg), itens, enviadas_hoje: usadas, limite, restante, horario_ok: horaSP() >= 8 && horaSP() < 20 };
+  });
+  route('POST', '/api/admin/envio/:id/enviei', adminOnly, async ({ db, user, params }) => {
+    const m = await getMsg(db, params.id);
+    if (m.canal !== 'whatsapp' || m.direcao !== 'saida' || m.status !== 'aprovada') throw new HttpError(409, 'Esta mensagem não está na fila de envio.');
+    const e = await get(db, m.empresa_id), p = await podeContatar(db, e, 'whatsapp'); if (!p.ok) throw new HttpError(409, p.motivo);
+    await db.q(`UPDATE @empresa_msgs SET status = 'enviada', enviada_em = $1, erro = NULL WHERE id = $2 AND status = 'aprovada'`, [nowIso(), m.id]);
+    if (['nova', 'em_analise', 'aprovada'].includes(e.status)) await toca(db, e.id, `status = 'contatada'`, []);
+    await evento(db, user, 'wa_enviada_assistida', e.id, { msg: m.id });
+    return { ok: true };
+  });
+  route('POST', '/api/admin/envio/:id/parar', adminOnly, async ({ db, user, params }) => {
+    const m = await getMsg(db, params.id), e = await get(db, m.empresa_id), numero = numeroWa(e);
+    await suprimir(db, 'whatsapp', numero, 'respondeu SAIR'); if (e.cons_whatsapp_numero) await suprimir(db, 'whatsapp', e.cons_whatsapp_numero, 'respondeu SAIR');
+    await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE empresa_id = $1 AND canal = 'whatsapp' AND direcao = 'saida' AND status IN ('rascunho','aprovada')`, [e.id]);
+    await db.q(`UPDATE @empresas SET cons_whatsapp_at = NULL, precisa_humano = 0, status = CASE WHEN cons_email_at IS NULL THEN 'suprimida' ELSE status END, updated_at = $1 WHERE id = $2`, [nowIso(), e.id]);
+    await evento(db, user, 'sair_registrado', e.id, { canal: 'whatsapp' });
+    return { ok: true };
+  });
   route('POST', '/api/admin/empresa-msgs/:id/aprovar', adminOnly, async ({ db, user, params, body }) => {
     const m = await getMsg(db, params.id), e = await get(db, m.empresa_id);
     if (m.direcao !== 'saida' || !['rascunho', 'aprovada'].includes(m.status)) throw new HttpError(409, 'Esta mensagem não está na fila.');
     await db.q(`UPDATE @empresa_msgs SET status = 'aprovada', aprovado_por = $1 WHERE id = $2`, [user.id, m.id]);
     await evento(db, user, 'aprovar', e.id, { msg: m.id, canal: m.canal });
-    if (m.canal === 'whatsapp' && body.enviar !== false) { await enviarWhatsApp(db, e, m, user); return { ok: true, enviada: true }; }
+    if (m.canal === 'whatsapp' && body.enviar !== false) {
+      if (modoWa(await cfgAg(db)) === 'assistido') {
+        const p = await podeContatar(db, e, 'whatsapp');
+        if (!p.ok) { await db.q(`UPDATE @empresa_msgs SET status = 'rascunho', aprovado_por = NULL WHERE id = $1`, [m.id]); throw new HttpError(409, p.motivo); }
+        return { ok: true, enviada: false, assistido: true };
+      }
+      await enviarWhatsApp(db, e, m, user); return { ok: true, enviada: true };
+    }
     return { ok: true, enviada: false };
   });
   /* ---- aprovar em lote: a equipe vê exatamente o que será enviado e confirma com um toque ---- */
@@ -484,7 +533,7 @@ function register(c) {
           const m = await getMsg(db, it.id), e = await get(db, m.empresa_id);
           await db.q(`UPDATE @empresa_msgs SET status = 'aprovada', aprovado_por = $1 WHERE id = $2`, [user.id, m.id]);
           await evento(db, user, 'aprovar', e.id, { msg: m.id, canal: m.canal, lote: true });
-          await enviarWhatsApp(db, e, m, user);
+          if (modoWa(await cfgAg(db)) !== 'assistido') await enviarWhatsApp(db, e, m, user);
         } else {
           await db.q(`UPDATE @social_msgs SET status = 'aprovada', aprovada_por = $1, updated_at = $2 WHERE id = $3 AND status = 'analisada'`, [user && user.email || null, nowIso(), it.id]);
           await audit(db, user, 'social.aprovar', it.id, { lote: true });
@@ -494,7 +543,7 @@ function register(c) {
       } catch (err) { if (err && err.status === 429) paraEmpresas = false; out.push({ ...it, ok: false, erro: String(err && err.message || err).slice(0, 200) }); }
     }
     await audit(db, user, 'lote.aprovar', String(pedidos.length), { enviadas: out.filter(x => x.ok).length });
-    return { resultado: out.map(x => ({ tipo: x.tipo, id: x.id, ok: x.ok, erro: x.erro || null })) };
+    return { assistido: modoWa(await cfgAg(db)) === 'assistido', resultado: out.map(x => ({ tipo: x.tipo, id: x.id, ok: x.ok, erro: x.erro || null })) };
   });
   route('POST', '/api/admin/empresa-msgs/:id/marcar-enviada', adminOnly, async ({ db, user, params }) => {
     const m = await getMsg(db, params.id), e = await get(db, m.empresa_id);
@@ -590,7 +639,7 @@ function register(c) {
     }
     // 4) envia as mensagens JA APROVADAS pela equipe que ficaram esperando limite diario ou configuracao (so em horario comercial)
     const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
-    if (h >= 8 && h < 20 && wa.configurado()) {
+    if (h >= 8 && h < 20 && wa.configurado() && modoWa(cg) === 'api') {
       const aprov = await db.q(`SELECT * FROM @empresa_msgs WHERE canal = 'whatsapp' AND direcao = 'saida' AND status = 'aprovada' ORDER BY created_at LIMIT 5`);
       for (const m of aprov) {
         const e = (await db.q(`SELECT * FROM @empresas WHERE id = $1`, [m.empresa_id]))[0]; if (!e) continue;

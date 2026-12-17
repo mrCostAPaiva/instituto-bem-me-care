@@ -401,11 +401,12 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const d = (await call('GET', `/api/admin/empresas/${emp1}`, null, adm)).j; assert.strictEqual(d.msgs.find(x => x.id === r.j.id).status, 'enviada'); assert.strictEqual(d.empresa.status, 'contatada');
     assert(d.historico.some(h => h.acao === 'empresa.aprovar'));
   });
+  assert.strictEqual((await call('PUT', '/api/admin/agente/config', { wa_modo: 'api' }, adm)).s, 200);
   await t('agente: envio de WhatsApp so com credenciais, usa o modelo aprovado e confere consentimento e lista de saida na hora', async () => {
     const realFetch = global.fetch;
     try {
       const r = await call('POST', `/api/admin/empresas/${emp1}/rascunho`, { canal: 'whatsapp' }, adm);
-      const sem = await call('POST', `/api/admin/empresa-msgs/${r.j.id}/aprovar`, {}, adm); assert.strictEqual(sem.s, 503);
+      const sem = await call('POST', `/api/admin/empresa-msgs/${r.j.id}/aprovar`, {}, adm); assert.strictEqual(sem.s, 200); assert.strictEqual(sem.j.enviada, false); assert.strictEqual(sem.j.assistido, true); // sem credenciais cai no modo assistido, sem falhar
       process.env.WHATSAPP_TOKEN = 'EAAG-token-de-teste-1234567890'; process.env.WHATSAPP_PHONE_ID = '12345'; process.env.WHATSAPP_TEMPLATE_PREFIXO = 'convite_empresa_amiga';
       let env = null; global.fetch = async (url, o) => { env = { url, body: JSON.parse(o.body), auth: o.headers.authorization }; return { ok: true, json: async () => ({ messages: [{ id: 'wamid.ENVIO1' }] }) }; };
       const ok1 = await call('POST', `/api/admin/empresa-msgs/${r.j.id}/aprovar`, {}, adm); assert.strictEqual(ok1.s, 200); assert.strictEqual(ok1.j.enviada, true);
@@ -841,14 +842,41 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual(dois.s, 409, 'o mesmo telefone nao gera segundo cadastro');
     } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; delete process.env.CRON_SECRET; delete process.env.WHATSAPP_TOKEN; delete process.env.WHATSAPP_PHONE_ID; }
   });
+  await t('envio assistido: fila com link wa.me, sem API; Ja enviei registra; Pediu para parar suprime; limite respeitado', async () => {
+    const realFetch = global.fetch, db = await getDb(); let graph = 0;
+    global.fetch = async (u, o) => { if (String(u).includes('graph.facebook.com')) { graph++; throw new Error('a API nao deve ser chamada no modo assistido'); } return realFetch(u, o); };
+    try {
+      await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, fase: 'piloto' }, adm);
+      await db.q(`UPDATE @empresa_msgs SET enviada_em = '2000-01-01T00:00:00.000Z' WHERE canal = 'whatsapp' AND direcao = 'saida' AND autor = 'agente' AND status IN ('enviada','entregue','lida')`);
+      const mk = async (nome, tel) => { const c = await call('POST', '/api/admin/empresas', { nome, telefone: tel, cidade: 'São Paulo', origem: 'manual' }, adm); assert.strictEqual(c.s, 200); const id = c.j.empresa ? c.j.empresa.id : c.j.id; const rd = await call('POST', `/api/admin/empresas/${id}/rascunho`, { canal: 'whatsapp' }, adm); assert.strictEqual(rd.s, 200, JSON.stringify(rd.j)); const ap = await call('POST', `/api/admin/empresa-msgs/${rd.j.id}/aprovar`, {}, adm); assert.strictEqual(ap.s, 200); assert.strictEqual(ap.j.enviada, false); assert.strictEqual(ap.j.assistido, true); return { id, m: rd.j.id }; };
+      const a = await mk('Padaria Assistida', '11 95555-4433'), b = await mk('Oficina Assistida', '11 95555-4400');
+      let f = (await call('GET', '/api/admin/envio/fila', null, adm)).j; assert.strictEqual(f.modo, 'assistido');
+      const ia = f.itens.find(x => x.id === a.m); assert(ia && ia.ok && ia.liberado, JSON.stringify(ia));
+      assert(ia.link.startsWith('https://wa.me/5511955554433?text='), ia.link); const txt = decodeURIComponent(ia.link.split('text=')[1]);
+      assert(/SAIR/.test(txt) && /Instituto Bem Me Care/.test(txt) && !/doa[çc]|PIX|apoio/i.test(txt) && txt === ia.texto);
+      assert.strictEqual((await call('POST', `/api/admin/envio/${a.m}/enviei`, {}, adm)).s, 200);
+      assert.strictEqual((await call('POST', `/api/admin/envio/${a.m}/enviei`, {}, adm)).s, 409, 'nao registra duas vezes');
+      assert.strictEqual((await call('GET', `/api/admin/empresas/${a.id}`, null, adm)).j.msgs.find(m => m.id === a.m).status, 'enviada');
+      f = (await call('GET', '/api/admin/envio/fila', null, adm)).j; assert(!f.itens.some(x => x.id === a.m) && f.enviadas_hoje >= 1);
+      // pediu para parar: suprime, cancela a mensagem e barra novo rascunho
+      assert.strictEqual((await call('POST', `/api/admin/envio/${b.m}/parar`, {}, adm)).s, 200);
+      f = (await call('GET', '/api/admin/envio/fila', null, adm)).j; assert(!f.itens.some(x => x.id === b.m));
+      assert.strictEqual((await call('POST', `/api/admin/empresas/${b.id}/rascunho`, { canal: 'whatsapp' }, adm)).s, 409);
+      // limite: com limite 1 e 1 ja enviada hoje, o proximo fica para amanha
+      const c2 = await mk('Mercado Limite', '11 95555-4411'); await call('PUT', '/api/admin/agente/config', { limite_dia: 1 }, adm);
+      f = (await call('GET', '/api/admin/envio/fila', null, adm)).j; const il = f.itens.find(x => x.id === c2.m); assert(il && il.ok && il.liberado === false && f.restante === 0, JSON.stringify(f));
+      assert.strictEqual(graph, 0, 'nenhuma chamada a API da Meta');
+    } finally { global.fetch = realFetch; await call('PUT', '/api/admin/agente/config', { limite_dia: 20 }, adm); }
+  });
   await t('jornada em ordem cronologica; passos manuais; lote mostra o que sera enviado e revalida', async () => {
     const db = await getDb(), realFetch = global.fetch;
+    await call('PUT', '/api/admin/agente/config', { wa_modo: 'api', limite_dia: 50 }, adm);
     process.env.WHATSAPP_TOKEN = 'EAAG-token-de-teste-1234567890'; process.env.WHATSAPP_PHONE_ID = '12345';
     let env2 = []; global.fetch = async (u, o) => String(u).includes('graph.facebook.com') ? (env2.push(1), { ok: true, json: async () => ({ messages: [{ id: 'wamid.LOTE' + env2.length }] }) }) : realFetch(u, o);
     try {
       const j = await call('GET', '/api/admin/jornada', null, adm); assert.strictEqual(j.s, 200);
       assert.deepStrictEqual(j.j.fases.map(f => f.n), [1, 2, 3, 4], 'fases em ordem');
-      assert(j.j.fases[2].passos[0].hora === '08:30' && j.j.fases[2].passos.map(p => p.hora).join() === ['08:30', '1º', '2º', '3º', '4º', '5º', '6º', '7º', '8º', '9º'].join(), 'rotina do dia numerada');
+      assert(j.j.fases[2].passos[0].hora === '08:30' && j.j.fases[2].passos.map(p => p.hora).join() === ['08:30', '1º', '2º', '3º', '4º', '5º', '6º', '7º', '8º', '9º', '10º'].join(), 'rotina do dia numerada');
       assert(j.j.prontidao.total > 5 && j.j.proximo, 'tem proximo passo');
       assert(!JSON.stringify(j.j).includes('EAAG-token'), 'nenhum segredo na resposta');
       assert.strictEqual((await call('POST', '/api/admin/jornada/marcar', { id: 'inventado', feito: true }, adm)).s, 400);

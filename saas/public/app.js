@@ -316,7 +316,7 @@ function passoHtml(p, fase) {
   const acao = p.testar ? `<button class="btn btn-ghost btn-sm" data-jt="${p.testar}">Testar agora</button>` : '';
   const man = p.manual ? `<button class="btn btn-ghost btn-sm" data-jm="${p.id}" data-f="${feito ? '0' : '1'}">${feito ? 'Desmarcar' : 'Marcar como feito'}</button>` : '';
   const ir = p.link ? `<a class="btn btn-ghost btn-sm" href="${esc(p.link)}">${feito ? 'Abrir mesmo assim' : 'Abrir'}</a>` : '';
-  const q = fase === 3 ? (p.id === 'rotina' ? '<span class="pill green">automático</span>' : `<span class="pill ${p.qtd ? 'gold' : 'green'}">${p.qtd ? p.qtd + ' a fazer' : 'em dia'}</span>`) : `<span class="pill ${feito ? 'green' : 'gold'}">${feito ? 'feito' : 'falta'}</span>`;
+  const q = p.opcional && !feito ? '<span class="pill">opcional</span>' : fase === 3 ? (p.id === 'rotina' ? '<span class="pill green">automático</span>' : `<span class="pill ${p.qtd ? 'gold' : 'green'}">${p.qtd ? p.qtd + ' a fazer' : 'em dia'}</span>`) : `<span class="pill ${feito ? 'green' : 'gold'}">${feito ? 'feito' : 'falta'}</span>`;
   return `<div class="passo ${feito ? 'ok' : ''}"><div class="pn">${fase === 3 ? esc(p.hora) : ICO[p.status] || '•'}</div><div class="pc"><div class="row between" style="gap:8px;align-items:flex-start"><b>${esc(p.titulo)}</b>${q}</div><div class="small muted" style="margin-top:2px">${esc(p.detalhe || '')}</div>${p.ultimo ? `<div class="small" style="margin-top:2px">${esc(p.ultimo)}</div>` : ''}${rodape}<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${ir}${acao}${man}</div></div></div>`;
 }
 function jornadaHtml(j) {
@@ -339,7 +339,7 @@ function ligaJornada(recarrega) {
       const sel = $$('[data-li]', d).filter(c => c.checked).map(c => ({ tipo: itens[Number(c.dataset.li)].tipo, id: itens[Number(c.dataset.li)].id }));
       if (!sel.length) { $('#er').textContent = 'Marque ao menos um item.'; return; }
       const r = await api('POST', '/api/admin/lote/aprovar', { itens: sel }); const ok = r.resultado.filter(x => x.ok).length, no = r.resultado.filter(x => !x.ok);
-      closeSheet(); toast(`${ok} enviada(s)` + (no.length ? `, ${no.length} não saiu: ${no[0].erro}` : '')); recarrega();
+      closeSheet(); toast(`${ok} ${r.assistido ? 'aprovada(s). Envie em "Enviar WhatsApp"' : 'enviada(s)'}` + (no.length ? `, ${no.length} não saiu: ${no[0].erro}` : '')); recarrega();
     }, $('#er'));
   });
 }
@@ -376,16 +376,16 @@ function cartaoRotina(ro) {
   const u = ro.ultima, p = ro.pendencias, quando = u.quando ? new Date(u.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null;
   const r = u.resultado || {}, e = r.empresas || {}, rd = r.redes || {};
   const item = (n, t, go) => n ? `<li><b>${n}</b> ${t}${go ? ` — <a href="#" data-go="${go}"><b>abrir</b></a>` : ''}</li>` : '';
-  const lista = [item(p.mensagens_empresas_para_aprovar, 'mensagens para empresas aguardando a sua aprovação', 'rascunho'), item(p.empresas_precisam_de_pessoa, 'empresas que pedem atendimento humano', 'humano'), item(p.interacoes_pendentes, 'interações pendentes nas redes das empresas', 'redes'), item(p.empresas_sem_telefone, 'empresas sem telefone para o WhatsApp'), item(p.redes_para_aprovar, 'respostas das redes aguardando aprovação', 'redes'), item(p.redes_precisam_de_pessoa, 'conversas das redes que exigem a equipe', 'redes'), item(p.mensagens_empresas_aprovadas_na_fila + p.redes_aprovadas_na_fila, 'respostas já aprovadas esperando horário ou limite (' + p.mensagens_empresas_aprovadas_na_fila + ' de empresas, ' + p.redes_aprovadas_na_fila + ' das redes)', p.mensagens_empresas_aprovadas_na_fila ? 'fila' : 'redes'), item(p.falhas_7d, 'falhas de envio nos últimos 7 dias')].join('');
+  const lista = [item(p.envios_whatsapp, 'mensagens de WhatsApp aprovadas para enviar', 'envio'), item(p.mensagens_empresas_para_aprovar, 'mensagens para empresas aguardando a sua aprovação', 'rascunho'), item(p.empresas_precisam_de_pessoa, 'empresas que pedem atendimento humano', 'humano'), item(p.interacoes_pendentes, 'interações pendentes nas redes das empresas', 'redes'), item(p.empresas_sem_telefone, 'empresas sem telefone para o WhatsApp'), item(p.redes_para_aprovar, 'respostas das redes aguardando aprovação', 'redes'), item(p.redes_precisam_de_pessoa, 'conversas das redes que exigem a equipe', 'redes'), item(p.mensagens_empresas_aprovadas_na_fila + p.redes_aprovadas_na_fila, 'respostas já aprovadas esperando horário ou limite (' + p.mensagens_empresas_aprovadas_na_fila + ' de empresas, ' + p.redes_aprovadas_na_fila + ' das redes)', p.mensagens_empresas_aprovadas_na_fila ? 'fila' : 'redes'), item(p.falhas_7d, 'falhas de envio nos últimos 7 dias')].join('');
   return `<div class="card" style="margin-top:12px"><div class="row between" style="flex-wrap:wrap;gap:6px"><b>Automação</b><span class="pill ${ro.agendador ? 'green' : 'gold'}">Agendador ${ro.agendador ? 'ligado (1 vez por dia)' : 'não configurado'}</span></div>
-  <p class="small muted" style="margin-top:6px">A rotina lê os sites das empresas, monta os rascunhos de WhatsApp (depois da análise do site e das interações nas redes), reanalisa mensagens e envia o que a equipe <b>já aprovou</b> e ficou esperando horário ou limite. Ela não aprova nada e passa pelas mesmas travas do envio manual.</p>
+  <p class="small muted" style="margin-top:6px">A rotina lê os sites das empresas, monta os rascunhos de WhatsApp (depois da análise do site e das interações nas redes) e reanalisa mensagens. O <b>envio do WhatsApp é assistido</b>: a equipe aprova e envia com um toque em <a href="#/admin/envio"><b>Enviar WhatsApp</b></a>. Ela não aprova nada e passa pelas mesmas travas.</p>
   <p class="small" style="margin-top:6px">${quando ? `Última rotina: <b>${quando}</b> (${esc(r.origem || '')}) · sites lidos: <b>${e.lidas || 0}</b> · rascunhos: <b>${e.rascunhos || 0}</b> · enviadas: <b>${(e.enviadas || 0) + (rd.enviadas || 0)}</b> · erros: <b>${e.erros || 0}</b>${rd.barrada ? ' · ' + esc(rd.barrada) : ''}` : 'A rotina ainda não rodou.'}</p>
   ${e.sem_insta_instituto ? `<p class="small" style="margin-top:8px;color:var(--red)"><b>${e.sem_insta_instituto} empresa(s) prontas para o WhatsApp, mas falta o @ oficial do Instagram do Instituto.</b> Cadastre em <a href="#/admin/ajustes">Ajustes</a>.</p>` : ''}
   ${lista ? `<p class="small" style="margin-top:8px"><b>Depende de pessoas agora:</b></p><ul class="small" style="margin:4px 0 0 18px;line-height:1.6">${lista}</ul>` : '<p class="small" style="margin-top:8px">Nada pendente com a equipe.</p>'}
   <div class="row" style="margin-top:10px"><button class="btn btn-ghost btn-sm" id="rot_go">Rodar a rotina agora</button></div></div>`;
 }
 function ligaRotina(recarrega) {
-  $$('[data-go]').forEach(a => a.onclick = ev => { ev.preventDefault(); const g = a.dataset.go; if (g === 'redes') { if (location.hash === '#/admin/redes') recarrega(); else location.hash = '#/admin/redes'; return; } agFiltro = g; if (location.hash === '#/admin/agente') vAdmAgente(); else location.hash = '#/admin/agente'; window.scrollTo(0, 0); });
+  $$('[data-go]').forEach(a => a.onclick = ev => { ev.preventDefault(); const g = a.dataset.go; if (g === 'envio') { location.hash = '#/admin/envio'; return; } if (g === 'redes') { if (location.hash === '#/admin/redes') recarrega(); else location.hash = '#/admin/redes'; return; } agFiltro = g; if (location.hash === '#/admin/agente') vAdmAgente(); else location.hash = '#/admin/agente'; window.scrollTo(0, 0); });
   const b = $('#rot_go'); if (!b) return;
   b.onclick = () => run(b, async () => { const r = await api('POST', '/api/admin/rotina/executar', {}); const e = r.empresas || {}, rd = r.redes || {}; toast(`Rotina concluída: ${e.lidas || 0} sites, ${e.rascunhos || 0} rascunhos, ${(e.enviadas || 0) + (rd.enviadas || 0)} envios`); recarrega(); });
 }
@@ -521,6 +521,34 @@ async function vAdmMensagens() {
   ${mensagens.map(m => { const w = dig(m.contato); const isMail = m.contato.includes('@'); return `<div class="card"><div class="row between"><b>${esc(m.nome)}</b><span class="small muted">${dtt(m.created_at)}</span></div><div class="small muted">${esc(m.contato)} · ${esc(m.origem || '')}</div><p style="margin-top:8px;white-space:pre-wrap">${esc(m.mensagem)}</p><div class="row wrap-r" style="margin-top:10px">${!isMail && w.length >= 10 ? `<a class="btn btn-green btn-sm" target="_blank" rel="noopener" href="${waLink(w, 'Olá, ' + first(m.nome) + '! Aqui é da equipe do Instituto Bem Me Care, sobre a sua mensagem.')}">Responder no WhatsApp</a>` : ''}${isMail ? `<a class="btn btn-blue btn-sm" href="mailto:${esc(m.contato)}">Responder por e-mail</a>` : ''}${m.status === 'nova' ? `<button class="btn btn-ghost btn-sm" data-r="${m.id}">Marcar como respondida</button>` : ''}</div></div>`; }).join('') || '<div class="card" style="margin-top:12px"><p class="muted">Nenhuma mensagem aqui.</p></div>'}`);
   $$('.chip').forEach(c => c.onclick = () => { msgFiltro = c.dataset.s; vAdmMensagens(); });
   $$('[data-r]').forEach(b => b.onclick = () => run(b, async () => { await api('POST', `/api/admin/mensagens/${b.dataset.r}/responder`, {}); toast('Marcada como respondida'); vAdmMensagens(); }));
+}
+async function vAdmEnvio() {
+  adminShell('agente', '<div class="sk"></div>');
+  const carrega = async () => desenha(await api('GET', '/api/admin/envio/fila'));
+  const desenha = f => {
+    const L = f.itens, prontos = L.filter(x => x.ok && x.liberado), cur = prontos[0], aten = L.filter(x => !x.ok), esperando = L.filter(x => x.ok && !x.liberado).length;
+    const cabeca = `<h2>Enviar WhatsApp</h2><p class="small muted">O sistema já montou e você aprovou. Aqui você só abre o WhatsApp, envia e confirma.</p>
+    <div class="card"><div class="row between" style="flex-wrap:wrap;gap:6px"><b>Hoje</b><span class="pill ${f.restante ? 'green' : 'gold'}">${f.restante} podem sair agora</span></div><p class="small muted" style="margin-top:6px">${f.enviadas_hoje} enviadas nas últimas 24 h · limite ${f.limite} (ajuste em Empresas → Ajustes do agente)</p>${f.horario_ok ? '' : '<p class="small" style="margin-top:6px"><b>Fora do horário comercial (8h às 20h).</b> Prefira enviar dentro dele.</p>'}</div>`;
+    const atual = cur ? `<div class="card" style="margin-top:12px"><div class="row between" style="gap:6px"><b>${esc(cur.empresa)}</b><span class="pill gold">${prontos.length} na vez${esperando ? ' + ' + esperando + ' amanhã' : ''}</span></div><p class="small muted" style="margin-top:2px">${esc(cur.telefone)}</p>
+      <div class="code" style="font-size:13px;text-align:left;white-space:pre-wrap;margin-top:8px">${esc(cur.texto)}</div>
+      <a class="btn btn-green btn-block" href="${esc(cur.link)}" target="_blank" rel="noopener" style="margin-top:10px">1. Abrir no WhatsApp</a>
+      <p class="small muted" style="margin-top:6px">O WhatsApp abre com a mensagem pronta. Toque em enviar lá e volte aqui.</p>
+      <button class="btn btn-dark btn-block" data-a="enviei" data-id="${cur.id}" style="margin-top:8px">2. Já enviei ✓ (próxima)</button>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-ghost btn-sm" data-a="copiar" data-id="${cur.id}">Copiar texto</button><button class="btn btn-ghost btn-sm" data-a="descartar" data-id="${cur.id}">Descartar</button><button class="btn btn-ghost btn-sm" data-a="parar" data-id="${cur.id}">Pediu para parar</button></div></div>`
+      : `<div class="card" style="margin-top:12px"><b>${esperando ? 'Limite diário atingido' : 'Nada na fila'}</b><p class="small muted" style="margin-top:6px">${esperando ? `${esperando} mensagem(ns) ficam para amanhã.` : 'Aprove mensagens em <a href="#/admin/agente">Empresas</a> ou use "Aprovar em lote" na tela <a href="#/admin/resumo">Hoje</a>.'}</p></div>`;
+    const atenc = aten.length ? `<div class="card" style="margin-top:12px"><b>Precisam de atenção</b>${aten.map(x => `<div style="margin-top:8px"><b>${esc(x.empresa)}</b><div class="small muted">${esc(x.motivo)}</div><button class="btn btn-ghost btn-sm" data-a="descartar" data-id="${x.id}" style="margin-top:4px">Descartar</button></div>`).join('')}</div>` : '';
+    adminShell('agente', cabeca + atual + atenc + `<p class="small muted" style="margin-top:12px">As respostas chegam no WhatsApp do Instituto. Se alguém pedir para parar, toque em "Pediu para parar". O número entra na lista de saída.</p><div style="height:110px"></div>`);
+    const txt = id => (L.find(x => x.id === id) || {}).texto || '';
+    $$('[data-a]').forEach(b => b.onclick = () => {
+      const a = b.dataset.a, id = b.dataset.id;
+      if (a === 'copiar') { copy(txt(id), 'Mensagem copiada'); return; }
+      if (a === 'parar' && !confirm('Registrar que esta empresa pediu para parar? O número entra na lista de saída.')) return;
+      if (a === 'descartar' && !confirm('Descartar esta mensagem? Ela não será enviada.')) return;
+      const rota = { enviei: 'envio/' + id + '/enviei', parar: 'envio/' + id + '/parar', descartar: 'empresa-msgs/' + id + '/descartar' }[a];
+      run(b, async () => { await api('POST', '/api/admin/' + rota, {}); toast(a === 'enviei' ? 'Registrado. Próxima!' : 'Feito'); await carrega(); window.scrollTo(0, 0); });
+    });
+  };
+  try { await carrega(); } catch (e) { adminShell('agente', `<p class="err">${esc(e.message || 'Erro ao carregar')}</p>`); }
 }
 async function vAdmAjustes() {
   adminShell('ajustes', '<div class="sk"></div>');
@@ -752,6 +780,7 @@ async function vAdmAgente(id) {
     sheet('Ajustes do agente', `<form id="fc" novalidate><label class="f" for="a_f">Fase</label><select id="a_f">${[['piloto', 'Piloto (poucas empresas, tudo revisado)'], ['gradual', 'Gradual'], ['expansao', 'Expansão']].map(o => `<option value="${o[0]}" ${cf.ag_fase === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>
     <label class="f" for="a_l">Limite diário de primeiros contatos no WhatsApp</label><input id="a_l" type="number" min="1" max="500" value="${esc(cf.ag_limite_dia || '20')}">
     <label class="chk" style="margin-top:10px"><input type="checkbox" id="a_q" ${cf.ag_faq_auto === '0' ? '' : 'checked'}><span>A IA responde dúvidas frequentes sozinha (desmarcado: tudo vai para a equipe)</span></label>
+    <label class="f" for="a_wm">Envio de WhatsApp</label><select id="a_wm"><option value="assistido" ${(cf.ag_wa_modo || 'assistido') !== 'api' ? 'selected' : ''}>Assistido: a equipe envia com um toque (não precisa de API)</option><option value="api" ${cf.ag_wa_modo === 'api' ? 'selected' : ''}>Automático pela API da Meta (exige token e modelos aprovados)</option></select>
     <label class="f" for="a_ii">@ oficial do Instagram do Instituto (citado na mensagem)</label><input id="a_ii" maxlength="31" placeholder="@institutobemmecare" value="${esc(cf.ag_insta_instituto || '')}">
     <label class="f" for="a_rh">"Acabamos de passar" só vale até quantas horas depois da interação</label><input id="a_rh" type="number" min="1" max="168" value="${esc(cf.ag_recente_h || '12')}">
     <label class="f" for="a_id">Empresas novas por dia na etapa de redes</label><input id="a_id" type="number" min="1" max="100" value="${esc(cf.ag_interacoes_dia || '8')}">
@@ -764,7 +793,7 @@ async function vAdmAgente(id) {
     <label class="f" for="a_d">Retenção de cadastros que saíram ou recusaram (dias)</label><input id="a_d" type="number" min="30" max="3650" value="${esc(cf.ag_retencao_dias || '365')}">
     <p class="err" id="er" role="alert"></p><button class="btn btn-green btn-block" id="go" type="submit" style="margin-top:12px">Salvar ajustes</button></form>
     <div class="card" style="margin-top:14px"><p class="small"><b>Retenção:</b> ${rt.elegiveis} cadastro(s) elegível(is) para anonimização. A lista de saída é preservada.</p><button class="btn btn-ghost btn-sm" id="rr" ${rt.elegiveis ? '' : 'disabled'}>Anonimizar agora</button></div>`);
-    $('#fc').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => { await api('PUT', '/api/admin/agente/config', { fase: $('#a_f').value, limite_dia: Number($('#a_l').value), faq_auto: $('#a_q').checked, auto: $('#a_au').checked, exige_permissao: $('#a_ep').checked, insta_instituto: $('#a_ii').value, recente_h: Number($('#a_rh').value), espera_h: Number($('#a_eh').value), interacoes_dia: Number($('#a_id').value), retencao_auto: $('#a_ra').checked, resumo_projeto: $('#a_r').value, retencao_dias: Number($('#a_d').value), criterios: { ...cr, palavras: $('#a_k').value } }); closeSheet(); toast('Ajustes salvos'); vAdmAgente(); }, $('#er')); };
+    $('#fc').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => { await api('PUT', '/api/admin/agente/config', { fase: $('#a_f').value, limite_dia: Number($('#a_l').value), faq_auto: $('#a_q').checked, auto: $('#a_au').checked, exige_permissao: $('#a_ep').checked, insta_instituto: $('#a_ii').value, wa_modo: $('#a_wm').value, recente_h: Number($('#a_rh').value), espera_h: Number($('#a_eh').value), interacoes_dia: Number($('#a_id').value), retencao_auto: $('#a_ra').checked, resumo_projeto: $('#a_r').value, retencao_dias: Number($('#a_d').value), criterios: { ...cr, palavras: $('#a_k').value } }); closeSheet(); toast('Ajustes salvos'); vAdmAgente(); }, $('#er')); };
     $('#rr').onclick = () => run($('#rr'), async () => { const r = await api('POST', '/api/admin/agente/retencao', {}); closeSheet(); toast(r.anonimizadas + ' cadastro(s) anonimizado(s)'); vAdmAgente(); });
   };
 }
@@ -847,7 +876,7 @@ async function route() {
     }
     if (p[0] === 'admin') {
       if (!need('admin')) return;
-      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, redes: vAdmRedes };
+      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, redes: vAdmRedes, envio: vAdmEnvio };
       return await (V[t] || vAdmResumo)(p[2]);
     }
     vHome();

@@ -23,6 +23,7 @@ async function pendencias(db) {
   return {
     empresas_precisam_de_pessoa: await n(`SELECT COUNT(*) AS c FROM @empresas WHERE anonimizada = 0 AND precisa_humano = 1`),
     mensagens_empresas_para_aprovar: await n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'rascunho'`),
+    envios_whatsapp: await n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'aprovada' AND canal = 'whatsapp'`),
     mensagens_empresas_aprovadas_na_fila: await n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'aprovada'`),
     interacoes_pendentes: await n(`SELECT COUNT(*) AS c FROM @empresa_interacoes i JOIN @empresas e ON e.id = i.empresa_id WHERE i.status = 'pendente' AND e.anonimizada = 0`),
     empresas_sem_telefone: await n(`SELECT COUNT(*) AS c FROM @empresas WHERE anonimizada = 0 AND telefone IS NULL AND cons_whatsapp_numero IS NULL AND status NOT IN ('suprimida','recusada') AND origem <> 'whatsapp_entrada'`),
