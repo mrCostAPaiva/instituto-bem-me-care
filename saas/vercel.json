@@ -13,6 +13,10 @@
       "destination": "/api/social?cb=1"
     },
     {
+      "source": "/api/social/deauthorize",
+      "destination": "/api/social?deauth=1"
+    },
+    {
       "source": "/api/:p*",
       "destination": "/api/index?__p=:p*"
     },

@@ -152,4 +152,4 @@ async function diagnostico(db, segredos) {
   return { conectado, legado, usuario: cx.user, ig_id: cx.ig, expira_em: cx.exp || null, dias, conectar_url: urlConectar(), webhook: mp.baseUrl() + '/api/webhook/social', verify_token: verify, checks, proximo: pend ? pend.detalhe : 'Tudo certo. Falta só colar a URL e o token no painel da Meta, se ainda não fez.', resultado: cx.resultado ? { em: cx.resultado.split('|')[0], msg: cx.resultado.split('|').slice(1).join('|') } : null };
 }
 
-module.exports = { cx, carregar, concluir, desconectar, diagnostico, testar, urlConectar, stateOk, novoState, cifrar, decifrar, garantirVerify, renovarSeprecisa, IGV, SCOPES };
+module.exports = { cx, resultado, carregar, concluir, desconectar, diagnostico, testar, urlConectar, stateOk, novoState, cifrar, decifrar, garantirVerify, renovarSeprecisa, IGV, SCOPES };
