@@ -466,7 +466,8 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       const f = await AG.responderFaq([{ role: 'user', content: 'Olá' }], { campanha: null, base: 'https://x' }); assert.strictEqual(f.ia, false); assert.strictEqual(f.encaminhar, true);
       assert(AG.ehSair('Sair') && AG.ehSair('não tenho interesse') && !AG.ehSair('Quero sair em uma foto'));
       assert(['por favor, parem de me mandar mensagens', 'Me tirem da lista', 'Não quero mais receber', 'isso é spam', 'não envie mais'].every(x => AG.ehPedidoParar(x)));
-      assert(['Quero sair em uma foto', 'podem enviar mais informações?', 'pode mandar a proposta', 'Bom dia, tudo bem?'].every(x => !AG.ehPedidoParar(x)));
+      assert(['Quero sair em uma foto', 'podem enviar mais informações?', 'pode mandar a proposta', 'Bom dia, tudo bem?', 'isso não é spam, podem enviar', 'não quero mais receber outras ofertas, mas quero ajudar'].every(x => !AG.ehPedidoParar(x)));
+      assert(['isso é spam', 'parece spam, parem de mandar', 'Me tire da lista, mas obrigado'].every(x => AG.ehPedidoParar(x)));
     } finally { global.fetch = realFetch; delete process.env.WHATSAPP_APP_SECRET; delete process.env.WHATSAPP_VERIFY_TOKEN; delete process.env.WHATSAPP_TOKEN; delete process.env.WHATSAPP_PHONE_ID; }
   });
   await t('agente: Amigo indica empresa e compartilha convite; a empresa autoriza pelo convite; consentimento da equipe exige evidencia; anonimizar apaga', async () => {
