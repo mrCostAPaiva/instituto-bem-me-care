@@ -710,6 +710,14 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
   });
 
   /* ---------- Busca assistida (Google Places API New) ---------- */
+  await t('places: cadastro do Google nao falha por telefone invalido nem por site/telefone de filial; mesmo place_id continua barrado', async () => {
+    const base = { cidade: 'São Paulo', origem: 'google_places' };
+    const a = await call('POST', '/api/admin/empresas', Object.assign({ nome: 'Rede Unidade 1', telefone: '11 3000-1111', site: 'https://redeunidade.com.br', place_id: 'PLX1' }, base), adm); assert.strictEqual(a.s, 200);
+    const b = await call('POST', '/api/admin/empresas', Object.assign({ nome: 'Rede Unidade 2', telefone: '11 3000-1111', site: 'https://redeunidade.com.br/mooca', place_id: 'PLX2' }, base), adm); assert.strictEqual(b.s, 200, 'filial com mesmo site/telefone entra');
+    const c = await call('POST', '/api/admin/empresas', Object.assign({ nome: 'Disque Pizza', telefone: '0800 123', site: 'sem ponto', place_id: 'PLX3' }, base), adm); assert.strictEqual(c.s, 200); assert(/sem telefone e site/.test(c.j.aviso));
+    const d = await call('POST', '/api/admin/empresas', Object.assign({ nome: 'Rede Unidade 1', place_id: 'PLX1' }, base), adm); assert.strictEqual(d.s, 409);
+    const m = await call('POST', '/api/admin/empresas', { nome: 'Manual Dup', telefone: '11 3000-1111' }, adm); assert.strictEqual(m.s, 409, 'cadastro manual segue com a checagem de duplicidade');
+  });
   await t('places: paginacao ate 60, busca ampla com variacoes e deduplicacao por place_id', async () => {
     const PL = require('../lib/places'); const real = PL._deps.fetch; const corpos = [];
     const pg = (ini, n, prox) => ({ ok: true, json: async () => ({ places: Array.from({ length: n }, (_, i) => ({ id: 'P' + (ini + i), displayName: { text: 'Rest ' + (ini + i) } })), nextPageToken: prox || undefined }) });

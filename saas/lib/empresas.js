@@ -247,15 +247,23 @@ function register(c) {
       campanhas: (await db.q(`SELECT DISTINCT campanha FROM @empresas WHERE campanha IS NOT NULL AND anonimizada = 0 ORDER BY campanha LIMIT 50`)).map(r => r.campanha) };
   });
   route('POST', '/api/admin/empresas', adminOnly, async ({ db, user, body }) => {
-    const v = validaCampos(body, { exigeContato: false });
-    const pid = str(body.place_id, 200); const dupP = pid ? (await db.q(`SELECT id, nome FROM @empresas WHERE anonimizada = 0 AND place_id = $1`, [pid]))[0] : null;
-    const dup = dupP || await achaDuplicada(db, v, null); if (dup) throw new HttpError(409, 'Já existe cadastro desta empresa: ' + dup.nome, { id: dup.id });
+    const pid = str(body.place_id, 200), doGoogle = body.origem === 'google_places' && !!pid;
+    /* vindo do Google, a identidade e o place_id: telefone ou site fora do padrao nao barram o cadastro (so deixam de ser gravados) */
+    const bruto = Object.assign({}, body), descartados = [];
+    if (doGoogle) {
+      if (bruto.telefone && !wa.normTel(bruto.telefone)) { descartados.push('telefone'); bruto.telefone = ''; }
+      if (bruto.site && !ag.normSite(bruto.site)) { descartados.push('site'); bruto.site = ''; }
+    }
+    const v = validaCampos(bruto, { exigeContato: false });
+    const dupP = pid ? (await db.q(`SELECT id, nome FROM @empresas WHERE anonimizada = 0 AND place_id = $1`, [pid]))[0] : null;
+    /* unidades de uma mesma rede compartilham site e telefone: com place_id proprio nao contam como duplicadas */
+    const dup = dupP || (doGoogle ? null : await achaDuplicada(db, v, null)); if (dup) throw new HttpError(409, 'Já existe cadastro desta empresa: ' + dup.nome, { id: dup.id });
     const rIg = redeUrl(body.instagram, 'instagram') || redeUrl(v.site, 'instagram'), rFb = redeUrl(body.facebook, 'facebook') || redeUrl(v.site, 'facebook');
     if (v.site && (redeUrl(v.site, 'instagram') || redeUrl(v.site, 'facebook'))) { v.site = null; }
     const r = await criar(db, Object.assign({ origem: body.origem === 'google_places' && body.place_id ? 'google_places' : 'manual', place_id: str(body.place_id, 200) || null, nota: str(body.nota, 600) || null }, v));
     if (rIg || rFb) await toca(db, r.id, 'instagram = $1, facebook = $2', [rIg, rFb]);
-    await evento(db, user, 'cadastro_manual', r.id, {});
-    return r;
+    await evento(db, user, 'cadastro_manual', r.id, descartados.length ? { descartados } : {});
+    return Object.assign({}, r, descartados.length ? { aviso: 'Cadastrada sem ' + descartados.join(' e ') + ' (o dado do Google não tinha formato válido).' } : {});
   });
   route('GET', '/api/admin/empresas/:id', adminOnly, async ({ db, params }) => {
     const e = await get(db, params.id);
