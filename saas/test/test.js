@@ -1074,6 +1074,15 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual((await db.q(`SELECT chave FROM @config WHERE chave IN ('ig_token_enc','ig_user_id')`)).length, 0); assert.strictEqual(IG.cx.token, '');
     } finally { global.fetch = realFetch; delete process.env.IG_APP_ID; delete process.env.IG_APP_SECRET; delete process.env.META_APP_SECRET; Object.keys(saved).forEach(k => { if (saved[k] !== undefined) process.env[k] = saved[k]; }); }
   });
+  await t('instagram: ultima publicacao de outro perfil so com token do Facebook (Business Discovery); sem ele devolve aviso claro e nao chama a Meta', async () => {
+    const SOC = require('../lib/social'), real = global.fetch, urls = [], sv = { SOCIAL_TOKEN: process.env.SOCIAL_TOKEN, IG_USER_ID: process.env.IG_USER_ID };
+    try {
+      delete process.env.SOCIAL_TOKEN; delete process.env.IG_USER_ID; global.fetch = async (u, o) => { urls.push([String(u), o]); return { ok: true, json: async () => ({ business_discovery: { media: { data: [{ permalink: 'https://instagram.com/p/x', caption: 'oi', timestamp: '2026-12-01' }] } } }) }; };
+      let r = await SOC.ultimaPublicacao('empresa.x'); assert.strictEqual(r.ok, false); assert(/Login do Facebook/.test(r.msg)); assert.strictEqual(urls.length, 0);
+      process.env.SOCIAL_TOKEN = 'token-facebook-de-teste-123456'; process.env.IG_USER_ID = '1784'; r = await SOC.ultimaPublicacao('empresa.x');
+      assert.strictEqual(r.ok, true); assert(urls[0][0].startsWith('https://graph.facebook.com/v21.0/1784?fields=') && urls[0][0].includes('business_discovery.username')); assert.strictEqual(urls[0][1].headers.authorization, 'Bearer token-facebook-de-teste-123456');
+    } finally { global.fetch = real; Object.keys(sv).forEach(k => { if (sv[k] === undefined) delete process.env[k]; else process.env[k] = sv[k]; }); }
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();
 
