@@ -607,15 +607,17 @@ function register(c) {
   });
   /* ---------- Interagir nas redes: uma empresa por vez, um toque por empresa ---------- */
   route('GET', '/api/admin/interagir/fila', adminOnly, async ({ db }) => {
-    const rows = await db.q(`SELECT i.id, i.empresa_id, i.rede, i.tipo, i.alvo_url, i.texto, i.publicacao, i.post_url, e.nome AS empresa, e.cidade FROM @empresa_interacoes i JOIN @empresas e ON e.id = i.empresa_id WHERE i.status = 'pendente' AND e.anonimizada = 0 ORDER BY i.created_at LIMIT 200`);
+    const rows = await db.q(`SELECT i.id, i.empresa_id, i.rede, i.tipo, i.alvo_url, i.texto, i.publicacao, i.post_url, e.nome AS empresa, e.cidade, e.afinidade FROM @empresa_interacoes i JOIN @empresas e ON e.id = i.empresa_id WHERE i.status = 'pendente' AND e.anonimizada = 0 ORDER BY i.created_at LIMIT 200`);
     const mapa = new Map();
     for (const r of rows) {
       const k = r.empresa_id + '|' + r.rede;
-      if (!mapa.has(k)) mapa.set(k, { empresa_id: r.empresa_id, rede: r.rede, empresa: r.empresa, cidade: r.cidade, alvo_url: r.alvo_url, post_url: r.post_url || '', publicacao: r.publicacao || '', comentario: '', task_id: r.id, tipos: [] });
+      if (!mapa.has(k)) mapa.set(k, { empresa_id: r.empresa_id, rede: r.rede, empresa: r.empresa, cidade: r.cidade, afinidade: r.afinidade == null ? null : Number(r.afinidade), alvo_url: r.alvo_url, post_url: r.post_url || '', publicacao: r.publicacao || '', comentario: '', task_id: r.id, tipos: [] });
       const g = mapa.get(k); g.tipos.push(r.tipo); if (r.tipo === 'comentar') g.comentario = r.texto || ''; if (!g.post_url && r.post_url) g.post_url = r.post_url; if (!g.publicacao && r.publicacao) g.publicacao = r.publicacao;
     }
     const jaFeitas = num((await db.q(`SELECT COUNT(DISTINCT empresa_id) AS c FROM @empresa_interacoes WHERE status = 'feita' AND feita_em > $1`, [new Date(Date.now() - 864e5).toISOString()]))[0].c);
-    return { itens: [...mapa.values()].filter(g => g.rede === 'instagram').concat([...mapa.values()].filter(g => g.rede !== 'instagram')), feitas_24h: jaFeitas };
+    /* ordem inteligente: com publicacao real primeiro (o comentario fica mais verdadeiro), depois maior afinidade, depois Instagram, depois a mais antiga */
+    const pts = g => (g.post_url ? 1000 : 0) + (g.afinidade == null ? 0 : g.afinidade) + (g.rede === 'instagram' ? 50 : 0);
+    return { itens: [...mapa.values()].sort((a, b) => pts(b) - pts(a)), feitas_24h: jaFeitas };
   });
   const encerraGrupo = async (db, user, empresaId, rede, status, body) => {
     const ts = await db.q(`SELECT * FROM @empresa_interacoes WHERE empresa_id = $1 AND rede = $2 AND status = 'pendente'`, [empresaId, rede]);

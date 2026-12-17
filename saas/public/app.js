@@ -67,10 +67,34 @@ function amigoShell(tab, inner) {
   app.innerHTML = `<div class="shell"><header class="bar"><div class="wrap">${brand('#/painel/inicio')}<span class="small muted">${esc(first(me.nome))}</span></div></header>
   <main class="page wrap">${inner}</main><nav class="nav" aria-label="Painel do Amigo">${T.map(t => `<a href="#/painel/${t[0]}" class="${tab === t[0] ? 'on' : ''}" ${tab === t[0] ? 'aria-current="page"' : ''}>${ic(t[2])}${t[1]}</a>`).join('')}</nav></div>`;
 }
+/* Trilha do fluxo com empresas: aparece em Empresas, na ficha da empresa, em Interagir, Enviar WhatsApp e na caixa das Redes,
+   para voltar a qualquer etapa com um toque. Os numeros vem da rotina (carregados em segundo plano). */
+let _snCache = null;
+function subnavHtml() {
+  const h = (location.hash || '').split('?')[0], at = /^#\/admin\/interagir/.test(h) ? 'i' : /^#\/admin\/envio/.test(h) ? 'e' : /^#\/admin\/redes/.test(h) ? 'r' : 'm';
+  const c = _snCache || {}, b = (k) => c[k] ? ` <span class="pill gold" style="padding:1px 7px">${c[k]}</span>` : '';
+  const L = [['m', '#/admin/agente', 'Empresas', ''], ['i', '#/admin/interagir', '1. Interagir nas redes', b('i')], ['e', '#/admin/envio', '2. Enviar WhatsApp', b('e')], ['r', '#/admin/redes', 'Caixa das redes', b('r')]];
+  return `<nav class="subnav" aria-label="Fluxo com empresas" style="display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding-bottom:2px">${L.map(x => `<a class="chip ${at === x[0] ? 'on' : ''}" href="${x[1]}" style="text-decoration:none;flex:none">${x[2]}${x[3]}</a>`).join('')}</nav>`;
+}
+async function subnavContagens() {
+  try {
+    const r = await api('GET', '/api/admin/rotina'), p = r.pendencias || {};
+    _snCache = { i: p.interacoes_pendentes || 0, e: p.envios_whatsapp || 0, r: (p.redes_para_aprovar || 0) + (p.redes_precisam_de_pessoa || 0) };
+    const n = document.querySelector('nav.subnav'); if (n) n.outerHTML = subnavHtml();
+  } catch (e) { /* sem numeros: a trilha continua funcionando */ }
+}
 function adminShell(tab, inner) {
   const T = [['resumo', 'Hoje'], ['amigos', 'Amigos'], ['agente', 'Empresas'], ['redes', 'Redes'], ['mensagens', 'Mensagens'], ['doacoes', 'Doações'], ['bens', 'Bens'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões'], ['auditoria', 'Auditoria'], ['ajustes', 'Ajustes']];
-  app.innerHTML = `<div class="shell" style="padding-bottom:30px"><header class="bar"><div class="wrap">${brand('#/admin/resumo')}<button class="btn btn-ghost btn-sm" id="sair">Sair</button></div><nav class="tabs" aria-label="Administração">${T.map((t, i) => `<a href="#/admin/${t[0]}" class="${tab === t[0] ? 'on' : ''}"><span class="tn">${i + 1}</span> ${t[1]}</a>`).join('')}</nav></header><main class="page wrap">${inner}</main></div>`;
+  const skel = inner.startsWith('<div class="sk"'), mesma = adminShell._h === location.hash, m0 = document.querySelector('main.page');
+  /* atualizar a mesma tela nao joga o painel para o topo: mantem a moldura e a rolagem */
+  if (skel && mesma && m0) { m0.style.minHeight = m0.offsetHeight + 'px'; m0.innerHTML = inner; return; }
+  const y = mesma ? window.scrollY : 0; adminShell._h = location.hash;
+  const trilha = ['agente', 'redes'].includes(tab) ? subnavHtml() : '';
+  app.innerHTML = `<div class="shell" style="padding-bottom:30px"><header class="bar"><div class="wrap">${brand('#/admin/resumo')}<button class="btn btn-ghost btn-sm" id="sair">Sair</button></div><nav class="tabs" aria-label="Administração">${T.map((t, i) => `<a href="#/admin/${t[0]}" class="${tab === t[0] ? 'on' : ''}"><span class="tn">${i + 1}</span> ${t[1]}</a>`).join('')}</nav></header><main class="page wrap">${trilha}${inner}</main></div>`;
   $('#sair').onclick = logout;
+  const on = app.querySelector('.tabs a.on'); if (on && on.scrollIntoView) { try { on.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* navegador antigo */ } }
+  window.scrollTo(0, y);
+  if (trilha && !skel) subnavContagens();
 }
 async function logout() { try { await api('POST', '/api/auth/logout', {}); } catch (e) { /* ok */ } me = null; location.hash = '#/'; route(); }
 const loading = () => { const m = $('main.page'); if (m) m.innerHTML = '<div class="sk"></div><div class="sk" style="margin-top:12px"></div>'; };
@@ -369,7 +393,7 @@ function vAssinaturaRetorno(cod) {
   publicShell(`<div class="card" style="margin-top:8px;text-align:center"><p class="kicker">Apoio recorrente</p><h2>Obrigado pela sua <em>generosidade</em>.</h2><p class="muted" style="margin-top:8px">Se você concluiu a autorização no Mercado Pago, o apoio fica registrado como <b>${esc(cod)}</b>. O recibo de cada cobrança chega pelo WhatsApp e pelo e-mail informados, depois que o Mercado Pago confirmar o pagamento.</p><p class="small muted" style="margin-top:10px">Para pausar ou cancelar, use sua conta no Mercado Pago ou fale com o Instituto.</p><a class="btn btn-green" style="margin-top:14px" href="#/">Voltar ao início</a></div>`);
 }
 let rdFiltro = 'analisada';
-const CAT_RD = { duvida: 'Dúvida', interesse_doacao: 'Quer doar', empresa: 'Empresa', voluntario: 'Voluntário', critica_suporte: 'Crítica ou suporte', elogio: 'Elogio', spam: 'Spam', outro: 'Outro' };
+const CAT_RD = { duvida: 'Dúvida', interesse_doacao: 'Quer doar', empresa: 'Empresa', voluntario: 'Voluntário', critica_suporte: 'Crítica ou suporte', elogio: 'Elogio', spam: 'Spam', outro: 'Outro', pedido_ajuda: 'Pede ajuda', doacao_bens: 'Doação de bens', imprensa: 'Imprensa' };
 const ST_RD = { novo: 'Novo', analisada: 'Aguardando', aprovada: 'Aprovada, na fila', enviada: 'Enviada', descartada: 'Descartada', ignorada: 'Ignorada', falhou: 'Falhou', respondida_manual: 'Respondida no app' };
 /* ---- Automação: última rotina, pendências que dependem de pessoas e botão para rodar agora ---- */
 function cartaoRotina(ro) {
@@ -423,7 +447,7 @@ async function vAdmRedes() {
   ${msgs.length ? msgs.map(m => { const aberta = ['analisada', 'aprovada', 'falhou'].includes(m.status); return `<div class="card" data-id="${m.id}"><div class="row between"><b>${esc(m.autor_nome || (m.tipo === 'dm' ? 'Mensagem direta' : 'Comentário'))}</b><span class="pill ${m.status === 'enviada' ? 'green' : m.status === 'falhou' ? 'red' : ''}">${ST_RD[m.status] || esc(m.status)}</span></div>
   <div class="small muted">${m.plataforma === 'instagram' ? 'Instagram' : 'Facebook'} · ${m.tipo === 'dm' ? 'mensagem direta' : 'comentário'} · ${dtt(m.recebido_em)}${m.origem === 'manual' ? ' · lançado à mão' : ''}</div>
   <p style="margin-top:8px;white-space:pre-wrap;font-size:14px">${esc(m.texto)}</p>
-  <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${m.categoria ? `<span class="pill">${esc(CAT_RD[m.categoria] || m.categoria)}</span>` : ''}${m.prioridade === 'alta' ? '<span class="pill gold">Prioridade alta</span>' : ''}${m.sentimento === 'negativo' ? '<span class="pill red">Negativo</span>' : ''}${m.precisa_humano ? '<span class="pill red">Equipe responde</span>' : ''}${m.modo ? `<span class="pill">${{ ia: 'sugestão da IA', regras: 'modelo padrão', equipe: 'editada pela equipe' }[m.modo] || ''}</span>` : ''}${m.motivo ? `<span class="pill">${esc(m.motivo)}</span>` : ''}</div>
+  <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${m.categoria ? `<span class="pill">${esc(CAT_RD[m.categoria] || m.categoria)}</span>` : ''}${m.prioridade === 'alta' ? '<span class="pill gold">Prioridade alta</span>' : ''}${m.autor_n > 1 ? `<span class="pill">Já escreveu ${m.autor_n}x${m.autor_resp ? ' · respondida ' + m.autor_resp + 'x' : ''}</span>` : ''}${m.sentimento === 'negativo' ? '<span class="pill red">Negativo</span>' : ''}${m.precisa_humano ? '<span class="pill red">Equipe responde</span>' : ''}${m.modo ? `<span class="pill">${{ ia: 'sugestão da IA', regras: 'modelo padrão', equipe: 'editada pela equipe' }[m.modo] || ''}</span>` : ''}${m.motivo ? `<span class="pill">${esc(m.motivo)}</span>` : ''}</div>
   ${m.erro ? `<p class="small" style="color:#a33;margin-top:6px">${esc(m.erro)}</p>` : ''}
   ${aberta ? `<label class="f" for="r_${m.id}">Resposta</label><textarea id="r_${m.id}" rows="3" maxlength="500">${esc(m.resposta || '')}</textarea><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-green btn-sm" data-a="aprovar" data-i="${m.id}">${m.origem === 'manual' ? 'Salvar resposta' : 'Aprovar e enviar'}</button><button class="btn btn-ghost btn-sm" data-a="analisar" data-i="${m.id}">Gerar de novo</button>${m.origem === 'manual' ? `<button class="btn btn-ghost btn-sm" data-cp="${m.id}">Copiar</button><button class="btn btn-ghost btn-sm" data-a="respondida" data-i="${m.id}">Já respondi no app</button>` : ''}<button class="btn btn-ghost btn-sm" data-a="descartar" data-i="${m.id}">Descartar</button></div>` : m.resposta ? `<p class="small" style="margin-top:8px"><b>Resposta:</b> ${esc(m.resposta)}</p>` : ''}</div>`; }).join('') : '<div class="card muted" style="margin-top:12px">Nada nesta fila.</div>'}`);
   const re = () => vAdmRedes();
@@ -522,13 +546,13 @@ async function vAdmMensagens() {
   $$('.chip').forEach(c => c.onclick = () => { msgFiltro = c.dataset.s; vAdmMensagens(); });
   $$('[data-r]').forEach(b => b.onclick = () => run(b, async () => { await api('POST', `/api/admin/mensagens/${b.dataset.r}/responder`, {}); toast('Marcada como respondida'); vAdmMensagens(); }));
 }
-async function vAdmInteragir() {
+async function vAdmInteragir(foco) {
   adminShell('redes', '<div class="sk"></div>');
   const carrega = async () => desenha(await api('GET', '/api/admin/interagir/fila'));
   const desenha = f => {
-    const L = f.itens, cur = L[0];
+    const L = f.itens, cur = (foco && L.find(x => x.empresa_id === foco)) || L[0];
     const cab = `<h2>Interagir nas redes</h2><p class="small muted">Etapa antes do WhatsApp: curta e comente uma publicação real de cada empresa. Depois de registrar, a mensagem de WhatsApp da empresa é liberada.</p><div class="card"><div class="row between" style="flex-wrap:wrap;gap:6px"><b>Fila</b><span class="pill ${L.length ? 'gold' : 'green'}">${L.length} empresa(s)</span></div><p class="small muted" style="margin-top:6px">${f.feitas_24h} empresa(s) concluídas nas últimas 24 h</p></div>`;
-    const corpo = cur ? `<div class="card" style="margin-top:12px"><div class="row between" style="gap:6px"><b>${esc(cur.empresa)}</b><span class="pill">${cur.rede === 'instagram' ? 'Instagram' : 'Facebook'}</span></div><p class="small muted" style="margin-top:2px">${esc(cur.cidade || '')}</p>
+    const corpo = cur ? `<div class="card" style="margin-top:12px"><div class="row between" style="gap:6px"><a href="#/admin/agente/${cur.empresa_id}?de=interagir" style="font-weight:700;color:inherit">${esc(cur.empresa)} ›</a><span class="pill">${cur.rede === 'instagram' ? 'Instagram' : 'Facebook'}</span></div>${cur.afinidade != null ? `<p class="small muted" style="margin-top:2px">Afinidade com o Instituto: <b>${cur.afinidade}</b>/100 · ${cur.post_url ? 'publicação real encontrada' : 'sem publicação encontrada: abra o perfil'}</p>` : ''}<p class="small muted" style="margin-top:2px">${esc(cur.cidade || '')}</p>
       <a class="btn btn-green btn-block" id="ab" href="${esc(cur.post_url || cur.alvo_url)}" target="_blank" rel="noopener" style="margin-top:10px">1. ${cur.post_url ? 'Abrir a publicação' : 'Abrir o perfil'}</a>
       <p class="small muted" style="margin-top:6px">Curta${cur.tipos.includes('comentar') ? ' e comente' : ''} uma publicação recente, com a conta oficial do Instituto.</p>
       ${cur.rede === 'instagram' ? `<label class="f" for="pu">Sobre o que é a publicação? (um detalhe real)</label><input id="pu" maxlength="120" value="${esc(cur.publicacao)}" placeholder="ex.: a inauguração da nova unidade"><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn btn-ghost btn-sm" id="bu">Buscar publicação recente</button></div>` : ''}
@@ -547,14 +571,14 @@ async function vAdmInteragir() {
   };
   try { await carrega(); } catch (e) { adminShell('redes', `<p class="err">${esc(e.message || 'Erro ao carregar')}</p>`); }
 }
-async function vAdmEnvio() {
+async function vAdmEnvio(foco) {
   adminShell('agente', '<div class="sk"></div>');
   const carrega = async () => desenha(await api('GET', '/api/admin/envio/fila'));
   const desenha = f => {
-    const L = f.itens, prontos = L.filter(x => x.ok && x.liberado), cur = prontos[0], aten = L.filter(x => !x.ok), esperando = L.filter(x => x.ok && !x.liberado).length;
+    const L = f.itens, prontos = L.filter(x => x.ok && x.liberado), cur = (foco && prontos.find(x => x.empresa_id === foco)) || prontos[0], aten = L.filter(x => !x.ok), esperando = L.filter(x => x.ok && !x.liberado).length;
     const cabeca = `<h2>Enviar WhatsApp</h2><p class="small muted">O sistema já montou e você aprovou. Aqui você só abre o WhatsApp, envia e confirma.</p>
     <div class="card"><div class="row between" style="flex-wrap:wrap;gap:6px"><b>Hoje</b><span class="pill ${f.restante ? 'green' : 'gold'}">${f.restante} podem sair agora</span></div><p class="small muted" style="margin-top:6px">${f.enviadas_hoje} enviadas nas últimas 24 h · limite ${f.limite} (ajuste em Empresas → Ajustes do agente)</p>${f.horario_ok ? '' : '<p class="small" style="margin-top:6px"><b>Fora do horário comercial (8h às 20h).</b> Prefira enviar dentro dele.</p>'}</div>`;
-    const atual = cur ? `<div class="card" style="margin-top:12px"><div class="row between" style="gap:6px"><b>${esc(cur.empresa)}</b><span class="pill gold">${prontos.length} na vez${esperando ? ' + ' + esperando + ' amanhã' : ''}</span></div><p class="small muted" style="margin-top:2px">${esc(cur.telefone)}</p>
+    const atual = cur ? `<div class="card" style="margin-top:12px"><div class="row between" style="gap:6px"><a href="#/admin/agente/${cur.empresa_id}?de=envio" style="font-weight:700;color:inherit">${esc(cur.empresa)} ›</a><span class="pill gold">${prontos.length} na vez${esperando ? ' + ' + esperando + ' amanhã' : ''}</span></div><p class="small muted" style="margin-top:2px">${esc(cur.telefone)}</p>
       <div class="code" style="font-size:13px;text-align:left;white-space:pre-wrap;margin-top:8px">${esc(cur.texto)}</div>
       <a class="btn btn-green btn-block" href="${esc(cur.link)}" target="_blank" rel="noopener" style="margin-top:10px">1. Abrir no WhatsApp</a>
       <p class="small muted" style="margin-top:6px">O WhatsApp abre com a mensagem pronta. Toque em enviar lá e volte aqui.</p>
@@ -846,13 +870,15 @@ async function vAdmEmpresa(id) {
   const d = await api('GET', '/api/admin/empresas/' + id), e = d.empresa, r = e.resumo || {};
   const fila = d.msgs.filter(m => m.direcao === 'saida' && ['rascunho', 'aprovada'].includes(m.status));
   const conv = d.msgs.filter(m => !['rascunho', 'aprovada', 'cancelada'].includes(m.status) || m.direcao === 'entrada');
-  adminShell('agente', `<a class="btn btn-ghost btn-sm" href="#/admin/agente">← Empresas</a>
+  const de = (location.hash.match(/[?&]de=(\w+)/) || [])[1], DE = { interagir: ['#/admin/interagir', 'Interagir nas redes'], envio: ['#/admin/envio', 'Enviar WhatsApp'], redes: ['#/admin/redes', 'Caixa das redes'] }[de] || ['#/admin/agente', 'Empresas'];
+  const pend = (d.interacoes || []).some(x => x.status === 'pendente');
+  adminShell('agente', `<div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn btn-ghost btn-sm" href="${DE[0]}">← ${DE[1]}</a>${pend ? `<a class="btn btn-dark btn-sm" href="#/admin/interagir/${e.id}">Interagir nas redes desta empresa</a>` : ''}${d.pode && d.pode.whatsapp && d.pode.whatsapp.ok && e.telefone ? `<a class="btn btn-green btn-sm" href="#/admin/envio/${e.id}">Enviar WhatsApp</a>` : ''}</div>
   <div class="card" style="margin-top:10px"><div class="row between"><h2 style="margin:0">${esc(e.nome)}</h2>${epill(e.status)}</div><div class="small muted" style="margin-top:4px">${esc([e.contato_nome, e.contato_cargo].filter(Boolean).join(' · '))}</div>
   <div class="small" style="margin-top:8px;line-height:1.7">${e.email ? `E-mail: <b>${esc(e.email)}</b><br>` : ''}${e.telefone ? `Telefone: <b>${esc(phone(e.telefone.replace(/^55/, '')))}</b><br>` : ''}${e.site ? `Site: <a href="${esc(e.site)}" target="_blank" rel="noopener">${esc(e.site)}</a><br>` : ''}${e.cidade ? `Cidade: ${esc(e.cidade)}<br>` : ''}${e.amigo ? `Indicada por: ${esc(e.amigo)}<br>` : ''}${d.maps ? `<a href="${esc(d.maps)}" target="_blank" rel="noopener">Ver no Google Maps</a><br>` : ''}${e.nota ? `<span class="muted">${esc(e.nota)}</span>` : ''}</div>
   <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><span class="pill ${d.pode.whatsapp.ok ? 'green' : ''}" title="${esc(d.pode.whatsapp.motivo || '')}">WhatsApp ${d.pode.whatsapp.ok ? (d.exige_permissao ? 'autorizado' : 'liberado') : 'bloqueado'}</span><span class="pill gold">${{ analise: 'Etapa: análise', interacao: 'Etapa: interação nas redes', espera: 'Etapa: aguardando prazo', pronta: 'Etapa: pronta para mensagem', sem_telefone: 'Etapa: sem telefone', contatada: 'Etapa: contatada', encerrada: 'Encerrada' }[d.etapa] || ''}</span>${e.instagram ? `<a class="pill" href="${esc(e.instagram)}" target="_blank" rel="noopener">Instagram ↗</a>` : ''}${e.facebook ? `<a class="pill" href="${esc(e.facebook)}" target="_blank" rel="noopener">Facebook ↗</a>` : ''}<span class="pill ${d.pode.email.ok ? 'green' : ''}" title="${esc(d.pode.email.motivo || '')}">E-mail ${d.pode.email.ok ? 'autorizado' : 'sem autorização'}</span>${e.precisa_humano ? '<span class="pill red">Aguardando a equipe</span>' : ''}</div>
   ${!d.pode.whatsapp.ok && d.pode.whatsapp.motivo ? `<p class="small muted" style="margin-top:6px">${esc(d.pode.whatsapp.motivo)}</p>` : ''}
   ${d.apoio && d.apoio.doacoes ? `<p class="small" style="margin-top:8px">Apoio confirmado: <b>${brl(d.apoio.total_cent)}</b> em ${d.apoio.doacoes} doação(ões)</p>` : ''}
-  ${(d.interacoes || []).length ? `<div class="notice" style="margin-top:10px"><b>Interação nas redes</b><div class="small" style="margin-top:6px;line-height:1.7">${d.interacoes.map(x => `${x.tipo === 'curtir' ? 'Curtir' : 'Comentar'} no ${x.rede === 'instagram' ? 'Instagram' : 'Facebook'}: <b>${{ pendente: 'pendente (na aba Redes)', feita: 'feita', pulada: 'pulada' }[x.status]}</b>`).join('<br>')}</div></div>` : ''}
+  ${(d.interacoes || []).length ? `<div class="notice" style="margin-top:10px"><b>Interação nas redes</b><div class="small" style="margin-top:6px;line-height:1.7">${d.interacoes.map(x => `${x.tipo === 'curtir' ? 'Curtir' : 'Comentar'} no ${x.rede === 'instagram' ? 'Instagram' : 'Facebook'}: <b>${{ pendente: 'pendente (use o botão Interagir nas redes desta empresa)', feita: 'feita', pulada: 'pulada' }[x.status]}</b>`).join('<br>')}</div></div>` : ''}
   ${d.exige_permissao && !e.cons_email_at && !e.cons_whatsapp_at && e.status !== 'suprimida' ? `<div class="notice" style="margin-top:10px"><b>Obter permissão</b><p class="small" style="margin-top:4px">${e.permissao_via ? 'Convite entregue por: <b>' + esc({ apresentacao_amigo: 'apresentação por um Amigo', evento: 'evento', pagina_campanha: 'página da campanha', formulario: 'formulário', parceiro: 'parceiro', ligacao_humana: 'ligação da equipe' }[e.permissao_via] || e.permissao_via) + '</b>. ' : 'Ainda sem autorização. '}A empresa só entra na fila de envio depois de autorizar.</p>${d.convite ? `<p class="small" style="margin-top:6px"><a href="#" id="cv">Copiar link do convite</a></p>` : ''}<div class="row" style="gap:8px;margin-top:8px"><select id="pv" aria-label="Como o convite foi entregue"><option value="">Como entregou o convite?</option><option value="apresentacao_amigo">Apresentação por um Amigo</option><option value="evento">Evento</option><option value="pagina_campanha">Página da campanha</option><option value="formulario">Formulário</option><option value="parceiro">Parceiro</option><option value="ligacao_humana">Ligação da equipe</option></select><button class="btn btn-ghost btn-sm" id="pvb">Registrar</button></div></div>` : ''}
   <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-ghost btn-sm" id="ed">Editar dados</button><select id="st" aria-label="Status">${Object.keys(EST_EMP).map(k => `<option value="${k}" ${k === e.status ? 'selected' : ''}>${EST_EMP[k][0]}</option>`).join('')}</select></div></div>
   <div class="card"><div class="row between"><h3 style="margin:0">Resumo e afinidade</h3>${e.afinidade != null ? `<span class="pill green">Afinidade ${e.afinidade}/100</span>` : ''}</div>

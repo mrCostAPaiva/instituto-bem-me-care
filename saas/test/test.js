@@ -644,7 +644,8 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     await reg({ id: 'r1', text: 'Obrigado a todos!', from: { id: 'IGID', username: 'bemmecare' } });
     await reg({ id: 'r2', text: 'Ganhe dinheiro rápido, chama no DM' }); await reg({ id: 'r3', text: 'veja https://golpe.exemplo.com/x' }); await reg({ id: 'r4', text: '🙏🙏🙏' });
     await call('PUT', '/api/admin/social/config', { bloqueadas: 'palavraoproibida, outra' }, adm); await reg({ id: 'r5', text: 'isso é uma PalavraoProibida qualquer' });
-    for (const id of ['r1', 'r2', 'r3', 'r4', 'r5']) { const m = (await db.q(`SELECT status, motivo FROM @social_msgs WHERE ext_id = $1`, [id]))[0]; assert.strictEqual(m.status, 'ignorada', id + ' ' + m.motivo); }
+    for (const id of ['r1', 'r2', 'r4', 'r5']) { const m = (await db.q(`SELECT status, motivo FROM @social_msgs WHERE ext_id = $1`, [id]))[0]; assert.strictEqual(m.status, 'ignorada', id + ' ' + m.motivo); }
+    { const m = (await db.q(`SELECT status, precisa_humano FROM @social_msgs WHERE ext_id = 'r3'`))[0]; assert.strictEqual(m.status, 'analisada', 'link externo nao descarta mais'); assert.strictEqual(Number(m.precisa_humano), 1, 'mas a equipe confere'); }
     const dm = async (mid, texto) => SOC.processarEntrada(db, { object: 'instagram', entry: [{ messaging: [{ sender: { id: 'u77' }, message: { mid, text: texto } }] }] });
     await dm('dm1', 'Quero saber como funciona a doação mensal?'); assert.strictEqual((await db.q(`SELECT status FROM @social_msgs WHERE ext_id = 'dm1'`))[0].status, 'analisada');
     await dm('dm2', 'SAIR'); assert.strictEqual((await db.q(`SELECT motivo FROM @social_msgs WHERE ext_id = 'dm2'`))[0].motivo, 'pediu para sair');
@@ -710,6 +711,16 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
   });
 
   /* ---------- Busca assistida (Google Places API New) ---------- */
+  await t('redes: classificacao por pontuacao (ajuda, bens, imprensa, urgencia, intencao vence elogio) e fila de interacoes por afinidade', async () => {
+    const SOC = require('../lib/social'), c = t0 => SOC.classificarRegras(t0);
+    let r = c('Preciso de ajuda urgente, minha mãe idosa está doente'); assert.strictEqual(r.categoria, 'pedido_ajuda'); assert.strictEqual(r.prioridade, 'alta'); assert(r.precisa_humano);
+    r = c('Tenho roupas e móveis para doar, podem retirar?'); assert.strictEqual(r.categoria, 'doacao_bens'); assert(r.precisa_humano);
+    r = c('Sou jornalista e gostaria de uma entrevista'); assert.strictEqual(r.categoria, 'imprensa');
+    r = c('Parabéns pelo trabalho! Quero doar, como faço?'); assert.strictEqual(r.categoria, 'interesse_doacao'); assert.strictEqual(r.sentimento, 'positivo');
+    r = c('Isso é um absurdo, não recebi meu recibo'); assert.strictEqual(r.categoria, 'critica_suporte'); assert.strictEqual(r.sentimento, 'negativo');
+    r = c('Aposto no trabalho de vocês, lindo'); assert.notStrictEqual(r.categoria, 'spam');
+    assert(SOC.classificarRegras('Ganhe dinheiro').categoria !== undefined);
+  });
   await t('places: cadastro do Google nao falha por telefone invalido nem por site/telefone de filial; mesmo place_id continua barrado', async () => {
     const base = { cidade: 'São Paulo', origem: 'google_places' };
     const a = await call('POST', '/api/admin/empresas', Object.assign({ nome: 'Rede Unidade 1', telefone: '11 3000-1111', site: 'https://redeunidade.com.br', place_id: 'PLX1' }, base), adm); assert.strictEqual(a.s, 200);

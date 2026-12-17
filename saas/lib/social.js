@@ -15,8 +15,8 @@ const uid = () => crypto.randomUUID();
 const nowIso = () => new Date().toISOString();
 const num = v => Number(v || 0);
 
-const CATEGORIAS = ['duvida', 'interesse_doacao', 'empresa', 'voluntario', 'critica_suporte', 'elogio', 'spam', 'outro'];
-const PRIORIDADE_PADRAO = { critica_suporte: 'alta', interesse_doacao: 'alta', empresa: 'alta', duvida: 'media', voluntario: 'media', elogio: 'baixa', spam: 'baixa', outro: 'baixa' };
+const CATEGORIAS = ['duvida', 'interesse_doacao', 'empresa', 'voluntario', 'critica_suporte', 'elogio', 'spam', 'outro', 'pedido_ajuda', 'doacao_bens', 'imprensa'];
+const PRIORIDADE_PADRAO = { pedido_ajuda: 'alta', imprensa: 'alta', doacao_bens: 'media', critica_suporte: 'alta', interesse_doacao: 'alta', empresa: 'alta', duvida: 'media', voluntario: 'media', elogio: 'baixa', spam: 'baixa', outro: 'baixa' };
 const SO_DEF = { so_ativo: '1', so_limite_dia: '15', so_hora_ini: '8', so_hora_fim: '22', so_intervalo_seg: '60', so_bloqueadas: '', so_auto_faq: '0', so_pausa_ate: '', so_pausa_motivo: '' };
 async function cfgSo(db) {
   const c = Object.assign({}, SO_DEF);
@@ -88,7 +88,7 @@ function parseEntrada(body) {
 /* ---------- regras duras ---------- */
 const semAcento = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const URL_RE = /(https?:\/\/|www\.)\S+/gi;
-const SPAM_RE = /(ganhe dinheiro|renda extra|siga de volta|segue de volta|chama no (dm|direct|inbox)|link na bio|cassino|bet365|aposta|sorteio gratis|compre seguidores|vendo seguidores|ganhe seguidores)/i;
+const SPAM_RE = /(ganhe dinheiro|renda extra|siga de volta|segue de volta|chama no (dm|direct|inbox)|link na bio|cassino|bet365|apostas? (online|esportivas?)|tigrinho|sorteio gratis|compre seguidores|vendo seguidores|ganhe seguidores|emagre[cç]a|lucro garantido|investimento com retorno)/i;
 const hostBase = () => { try { return new URL(mp.baseUrl()).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
 function urlsForaDoSite(t) {
   const ok = hostBase(); return (String(t).match(URL_RE) || []).filter(u => { try { return new URL(/^https?:/i.test(u) ? u : 'https://' + u).hostname.replace(/^www\./, '') !== ok; } catch (e) { return true; } });
@@ -97,17 +97,37 @@ function soEmoji(t) { return !/[a-z0-9À-ÿ]/i.test(String(t || '')); }
 function pareceSair(t) { return /^\s*(sair|parar|pare|cancelar|n[aã]o quero (mais )?receber)\b/i.test(String(t || '').trim()); }
 
 /* ---------- classificacao ---------- */
-const RE_CAT = [
-  ['critica_suporte', /(reclam|n[aã]o consegui|nao consegui|erro|problema|golpe|fraude|cad[eê] (o )?(recibo|meu)|estorn|cobran[cç]a (indevida|duplicada)|enganad|vergonha|absurdo|p[eé]ssimo|denunc)/i],
-  ['empresa', /(empresa|parceria|patroc|cnpj|rse|responsabilidade social|corporativ|nota fiscal|dedu[cç][aã]o)/i],
-  ['interesse_doacao', /(quero (doar|ajudar|contribuir)|como (doar|ajudar|contribuir)|chave pix|doa[cç][aã]o|doar|pix|contribuir|ajudar com)/i],
-  ['voluntario', /(volunt[aá]ri|mobilizador|ser (um )?amigo|quero participar|trabalhar com voc)/i],
-  ['duvida', /(\?|como funciona|onde fica|qual (o )?(endere[cç]o|hor[aá]rio)|quando|quanto|posso)/i],
-  ['elogio', /(parab[eé]ns|lindo|linda|am[eé]m|deus aben[cç]oe|que bom|maravilh|orgulho|inspira|gratid[aã]o|admiro)/i]
-];
+/* Classificacao por pontuacao (funciona sem IA): cada categoria soma pesos pelos sinais do texto; vence a maior pontuacao.
+   Sentimento e urgencia sao medidos a parte, e o texto e comparado sem acento. */
+const SINAIS = {
+  pedido_ajuda: [[/(preciso de ajuda|precisamos de ajuda|estou precisando|estamos precisando|pass(o|amos) (por )?(necessidade|dificuldade)|fome|sem (comida|casa|emprego|dinheiro)|desempreg|cesta basica|passando mal|doente|tratamento|internad|remedio|cuidador para|vaga (no|na|para)|asilo|abrigo|idoso (precisa|sozinho|abandonad))/, 4]],
+  doacao_bens: [[/(doar|doacao de|tenho|quero doar).{0,40}(roupa|movel|moveis|cadeira de rodas|andador|cama|colchao|fralda|alimento|cesta|brinquedo|livro|eletrodomestico|cobertor|agasalho)/, 5], [/(retirar|buscar|coleta).{0,30}(doacao|doacoes|roupa|moveis)/, 3]],
+  imprensa: [[/(imprensa|jornalista|reportagem|entrevista|assessoria|pauta|materia sobre|midia)/, 5]],
+  critica_suporte: [[/(reclam|nao consegui|erro|problema|golpe|fraude|cade (o )?(recibo|meu)|estorn|cobranca (indevida|duplicada)|enganad|vergonha|absurdo|pessimo|denunc|descaso|ninguem responde|nao recebi)/, 4], [/(nao (chegou|funciona|abre|aparece)|travou|cobraram|cobrado (duas|2) vezes)/, 3]],
+  empresa: [[/(minha empresa|nossa empresa|sou (dono|socio|gerente|diretor)|parceria|patroc|cnpj|rse\b|responsabilidade social|corporativ|nota fiscal|deducao|nosso negocio|nossa loja|nosso restaurante)/, 4]],
+  interesse_doacao: [[/(quero (doar|ajudar|contribuir|apoiar)|como (doar|ajudar|contribuir|apoiar)|chave pix|doacao|doar|\bpix\b|contribuir|ajudar com|posso (doar|ajudar)|cartao de credito|mensal)/, 4]],
+  voluntario: [[/(voluntari|mobilizador|ser (um )?amigo|quero participar|trabalhar com voc|fazer parte|ajudar como)/, 4]],
+  duvida: [[/(\?)/, 2], [/(como funciona|onde fica|qual (o )?(endereco|horario|telefone|site)|quando|quanto|posso|aceitam|tem como|funciona)/, 2]],
+  elogio: [[/(parabens|lindo|linda|amem|deus abencoe|que bom|maravilh|orgulho|inspira|gratidao|admiro|abencoad|top demais|excelente|lindo trabalho|continuem)/, 3]]
+};
+const NEG = /(reclam|absurdo|pessimo|vergonha|golpe|fraude|descaso|decepc|horrivel|nunca mais|enganad|mentira|lixo|ninguem responde|nao recebi|odio|revolt|triste com)/, POS = /(parabens|lindo|amei|amem|obrigad|gratidao|abencoe|maravilh|orgulho|excelente|inspira|admiro)/;
+const URGENTE = /(urgente|urgencia|hoje|agora|socorro|emergencia|o quanto antes|desespera|nao aguento|ultimo dia|amanha cedo)/;
 function classificarRegras(t) {
-  const c = (RE_CAT.find(([, re]) => re.test(t)) || ['outro'])[0];
-  return { categoria: c, prioridade: PRIORIDADE_PADRAO[c], sentimento: c === 'critica_suporte' ? 'negativo' : c === 'elogio' ? 'positivo' : 'neutro', precisa_humano: c === 'critica_suporte' };
+  const x = semAcento(t); let melhor = 'outro', pts = 0; const placar = {};
+  for (const [cat, lista] of Object.entries(SINAIS)) { const v = lista.reduce((a, [re, w]) => a + (re.test(x) ? w : 0), 0); if (v) placar[cat] = v; if (v > pts) { pts = v; melhor = cat; } }
+  /* empate: o assunto que exige mais cuidado vence */
+  const ordem = ['pedido_ajuda', 'imprensa', 'critica_suporte', 'doacao_bens', 'empresa', 'interesse_doacao', 'voluntario', 'duvida', 'elogio'];
+  for (const c of ordem) { if (placar[c] === pts && pts) { melhor = c; break; } }
+  /* elogio acompanhado de intencao concreta (doar, participar) vale pela intencao */
+  if (melhor === 'elogio' && (placar.interesse_doacao || placar.voluntario || placar.empresa)) melhor = ['interesse_doacao', 'empresa', 'voluntario'].find(c => placar[c]);
+  const neg = NEG.test(x), pos = POS.test(x), urgente = URGENTE.test(x);
+  const sentimento = melhor === 'critica_suporte' || (neg && !pos) ? 'negativo' : melhor === 'elogio' || (pos && !neg) ? 'positivo' : 'neutro';
+  let prioridade = PRIORIDADE_PADRAO[melhor];
+  if (urgente && prioridade !== 'alta') prioridade = 'alta';
+  if (sentimento === 'negativo' && prioridade === 'baixa') prioridade = 'media';
+  const humano = ['critica_suporte', 'pedido_ajuda', 'imprensa', 'doacao_bens'].includes(melhor) || (sentimento === 'negativo' && melhor !== 'elogio') || urgente;
+  const motivos = []; if (placar[melhor]) motivos.push('sinais de "' + melhor + '"'); if (urgente) motivos.push('urgência'); if (neg) motivos.push('tom negativo');
+  return { categoria: melhor, prioridade, sentimento, precisa_humano: humano, urgente, motivos: motivos.join(', ') };
 }
 function modeloResposta(cat, tipo, base) {
   const dm = tipo === 'dm', link = `${base}/#/doar`;
@@ -118,6 +138,9 @@ function modeloResposta(cat, tipo, base) {
     duvida: dm ? 'Olá! Obrigado por escrever para o Instituto Bem Me Care. Já vamos te responder com todo o cuidado. Se preferir, a nossa equipe responde por aqui mesmo.' : 'Olá! Obrigado pela pergunta. Nossa equipe vai responder em breve.',
     elogio: 'Muito obrigado pelas palavras! O bem começa com você.',
     critica_suporte: 'Sentimos muito por isso e queremos resolver. Nossa equipe vai falar com você com todo o cuidado.',
+    pedido_ajuda: dm ? 'Sentimos muito por este momento e queremos ouvir você com cuidado. Conte-nos por aqui como podemos ajudar: nossa equipe responde pessoalmente.' : 'Pode nos chamar por mensagem direta? Nossa equipe quer ouvir você com cuidado.',
+    doacao_bens: 'Obrigado pela generosidade! Nossa equipe combina com você os detalhes da doação. Pode nos chamar por mensagem direta?',
+    imprensa: 'Obrigado pelo contato! Nossa equipe de comunicação retorna em breve.',
     outro: 'Obrigado pela mensagem! Nossa equipe vai ler com atenção.'
   };
   return M[cat] || M.outro;
@@ -141,9 +164,10 @@ REGRAS DA RESPOSTA SUGERIDA
 - Nunca peça CPF, CNPJ, cartão, senha ou dados pessoais em comentário público.
 - Nunca dê parecer jurídico ou tributário, nunca prometa valores, prazos ou resultados, nunca invente informações. Se não souber, diga que a equipe responde.
 - Use no máximo um link, e somente do endereço ${base}.
+- Pedido de ajuda pessoal ou de necessidade (comida, saúde, vaga, abrigo): categoria pedido_ajuda, prioridade alta, precisa_humano = true, resposta acolhedora que convida a conversar por mensagem direta, sem prometer atendimento, vaga ou valor. Doação de objetos (roupas, móveis, equipamentos): doacao_bens. Jornalista ou assessoria: imprensa.
 - Crítica, reclamação, suspeita de golpe, imprensa ou assunto sensível: resposta curta e respeitosa, e precisa_humano = true.
 
-Responda SOMENTE com um objeto JSON, sem texto fora dele: {"categoria":"duvida|interesse_doacao|empresa|voluntario|critica_suporte|elogio|spam|outro","prioridade":"alta|media|baixa","sentimento":"positivo|neutro|negativo","resposta":"...","precisa_humano":true|false}`;
+Responda SOMENTE com um objeto JSON, sem texto fora dele: {"categoria":"duvida|interesse_doacao|empresa|voluntario|critica_suporte|elogio|spam|outro|pedido_ajuda|doacao_bens|imprensa","prioridade":"alta|media|baixa","sentimento":"positivo|neutro|negativo","resposta":"...","precisa_humano":true|false}`;
 }
 function limpaResposta(t, tipo, base) {
   let r = String(t || '').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
@@ -163,7 +187,7 @@ async function analisar(db, m) {
     if (CATEGORIAS.includes(j.categoria)) {
       const resp = limpaResposta(j.resposta, m.tipo, base);
       out = { categoria: j.categoria, prioridade: dna.temDadoSensivel(m.texto) ? 'alta' : (['alta', 'media', 'baixa'].includes(j.prioridade) ? j.prioridade : PRIORIDADE_PADRAO[j.categoria]), sentimento: ['positivo', 'neutro', 'negativo'].includes(j.sentimento) ? j.sentimento : r0.sentimento,
-        precisa_humano: !!j.precisa_humano || dna.temDadoSensivel(m.texto) || j.categoria === 'critica_suporte' || r0.categoria === 'critica_suporte', resposta: resp || modeloResposta(j.categoria, m.tipo, base), modo: resp ? 'ia' : 'regras' };
+        precisa_humano: !!j.precisa_humano || dna.temDadoSensivel(m.texto) || ['critica_suporte', 'pedido_ajuda', 'imprensa', 'doacao_bens'].includes(j.categoria) || r0.precisa_humano, resposta: resp || modeloResposta(j.categoria, m.tipo, base), modo: resp ? 'ia' : 'regras' };
     }
   } catch (e) { /* sem IA ou resposta invalida: fica com regras e modelos */ }
   return out;
@@ -189,7 +213,7 @@ async function registrar(db, it, origem) {
   else if (it.tipo === 'dm' && pareceSair(it.texto)) { status = 'ignorada'; motivo = 'pediu para sair'; if (it.autor_id) await suprimir(db, it.plataforma + ':' + it.autor_id, 'pediu para sair (' + it.tipo + ')'); }
   else if (it.autor_id && await suprimido(db, it.plataforma + ':' + it.autor_id)) { status = 'ignorada'; motivo = 'lista de saída'; }
   else if (bloq.some(w => semAcento(it.texto).includes(w))) { status = 'ignorada'; motivo = 'palavra bloqueada'; }
-  else if (SPAM_RE.test(it.texto) || urlsForaDoSite(it.texto).length) { status = 'ignorada'; motivo = 'spam provável'; }
+  else if (SPAM_RE.test(it.texto)) { status = 'ignorada'; motivo = 'spam provável'; }
   try {
     await db.q(`INSERT INTO @social_msgs (id, plataforma, tipo, origem, ext_id, post_ext, parent_ext, autor_id, autor_nome, texto, recebido_em, status, motivo, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$11,$11)`,
       [id, it.plataforma, it.tipo, origem, it.ext_id, it.post_ext || null, it.parent_ext || null, it.autor_id || null, (it.autor_nome || '').slice(0, 80) || null, String(it.texto).slice(0, 2000), agora, status, motivo]);
@@ -201,6 +225,8 @@ async function registrar(db, it, origem) {
 }
 async function aplicarAnalise(db, m) {
   const a = await analisar(db, m);
+  /* link de fora do site nao descarta mais a mensagem (pode ser uma empresa mostrando o site): a equipe confere antes de responder */
+  if (urlsForaDoSite(m.texto).length) { a.precisa_humano = true; a.alerta_link = true; }
   await db.q(`UPDATE @social_msgs SET categoria = $1, prioridade = $2, sentimento = $3, sugestao = $4, resposta = COALESCE(resposta, $4), precisa_humano = $5, modo = $6, status = CASE WHEN status IN ('novo','analisada') THEN 'analisada' ELSE status END, updated_at = $7 WHERE id = $8`,
     [a.categoria, a.prioridade, a.sentimento, a.resposta, a.precisa_humano ? 1 : 0, a.modo, nowIso(), m.id]);
   if (a.categoria === 'spam') await db.q(`UPDATE @social_msgs SET status = 'ignorada', motivo = 'classificada como spam' WHERE id = $1 AND status = 'analisada'`, [m.id]);
@@ -313,7 +339,12 @@ function register(c) {
     if (CATEGORIAS.includes(query.categoria)) { p.push(query.categoria); w += ` AND categoria = $${p.length}`; }
     if (query.humano === '1') w += ` AND precisa_humano = 1 AND status IN ('analisada','aprovada')`;
     if (query.q) { p.push('%' + String(query.q).toLowerCase().slice(0, 60) + '%'); w += ` AND (lower(texto) LIKE $${p.length} OR lower(autor_nome) LIKE $${p.length})`; }
-    return { msgs: await db.q(`SELECT * FROM @social_msgs WHERE ${w} ORDER BY CASE prioridade WHEN 'alta' THEN 0 WHEN 'media' THEN 1 ELSE 2 END, created_at DESC LIMIT 200`, p) };
+    const msgs = await db.q(`SELECT * FROM @social_msgs WHERE ${w} ORDER BY precisa_humano DESC, CASE prioridade WHEN 'alta' THEN 0 WHEN 'media' THEN 1 ELSE 2 END, created_at DESC LIMIT 200`, p);
+    /* contexto: quantas vezes a mesma pessoa ja escreveu e se ja foi respondida */
+    const ids = [...new Set(msgs.map(m => m.autor_id).filter(Boolean))];
+    const hist = ids.length ? await db.q(`SELECT autor_id, COUNT(*) AS n, SUM(CASE WHEN status = 'enviada' THEN 1 ELSE 0 END) AS resp FROM @social_msgs WHERE autor_id IN (${ids.map((_, i) => '$' + (i + 1)).join(',')}) GROUP BY autor_id`, ids) : [];
+    const h = Object.fromEntries(hist.map(x => [x.autor_id, { n: num(x.n), resp: num(x.resp) }]));
+    return { msgs: msgs.map(m => Object.assign({}, m, { autor_n: m.autor_id && h[m.autor_id] ? h[m.autor_id].n : 1, autor_resp: m.autor_id && h[m.autor_id] ? h[m.autor_id].resp : 0 })) };
   });
   R('POST', '/api/admin/social/msgs', async ({ db, user, body }) => {
     const texto = str(body.texto, 2000); if (texto.length < 2) throw bad('Cole o texto do comentário ou da mensagem.');
