@@ -99,7 +99,10 @@ function urlConectar() {
 const fbId = () => env('META_APP_ID'), fbSecret = () => env('META_APP_SECRET');
 function urlConectarFb() {
   if (!fbId() || !fbSecret() || env('SESSION_SECRET').length < 16) return '';
-  return 'https://www.facebook.com/v21.0/dialog/oauth?' + q({ client_id: fbId(), redirect_uri: redirectUri(), response_type: 'code', scope: FB_SCOPES, state: novoState('f') });
+  /* App com Login do Facebook para Empresas ("login unificado"): as permissoes vem da configuracao (META_CONFIG_ID) e o dialogo usa
+     config_id no lugar de scope. Sem META_CONFIG_ID, formato classico com scope [NC qual dos dois o app aceita]. */
+  const base = { client_id: fbId(), redirect_uri: redirectUri(), response_type: 'code', state: novoState('f') };
+  return 'https://www.facebook.com/v21.0/dialog/oauth?' + q(env('META_CONFIG_ID') ? Object.assign(base, { config_id: env('META_CONFIG_ID'), override_default_response_type: 'true' }) : Object.assign(base, { scope: FB_SCOPES }));
 }
 
 async function resultado(db, txt) { cx.resultado = nowIso() + '|' + txt; await grava(db, 'ig_resultado', cx.resultado); }
