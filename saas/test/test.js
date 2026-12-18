@@ -1136,6 +1136,11 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       let dg = await call('GET', '/api/admin/social/conexao', null, adm); assert.strictEqual(dg.s, 200);
       assert(dg.j.conectar_fb_url.startsWith('https://www.facebook.com/v21.0/dialog/oauth?') && dg.j.conectar_fb_url.includes('client_id=222') && dg.j.conectar_fb_url.includes('instagram_manage_messages') && dg.j.conectar_fb_url.includes('pages_messaging'));
       assert.strictEqual(dg.j.conectar_url, ''); assert(!JSON.stringify(dg.j).includes('seg-meta-fb-xyz'));
+      assert(!dg.j.conectar_fb_url.includes('config_id=') && dg.j.conectar_fb_url.includes('scope='), 'sem META_CONFIG_ID: formato classico com scope');
+      process.env.META_CONFIG_ID = '1684369683180213';
+      try { const uc = new URL((await call('GET', '/api/admin/social/conexao', null, adm)).j.conectar_fb_url), pc = uc.searchParams;
+        assert.strictEqual(pc.get('config_id'), '1684369683180213'); assert.strictEqual(pc.get('override_default_response_type'), 'true'); assert.strictEqual(pc.get('response_type'), 'code'); assert.strictEqual(pc.get('client_id'), '222'); assert(!pc.has('scope'), 'com config_id nao envia scope'); assert(IG.stateOk(pc.get('state')) && IG.modoDoState(pc.get('state')) === 'facebook');
+      } finally { delete process.env.META_CONFIG_ID; }
       const stF = new URL(dg.j.conectar_fb_url).searchParams.get('state'); assert(IG.stateOk(stF)); assert.strictEqual(IG.modoDoState(stF), 'facebook'); assert.strictEqual(IG.modoDoState(IG.novoState()), 'instagram');
       // paginas: so a que tem Instagram profissional e token entra; varias exigem FB_PAGE_ID
       const log = []; let paginas;
