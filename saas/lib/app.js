@@ -949,6 +949,7 @@ route('POST', '/api/admin/equipe/:id/status', 'admin', async ({ db, user, params
   await db.q(`UPDATE @users SET status = $1 WHERE id = $2`, [novo, u.id]); await audit(db, user, 'equipe.' + (novo === 'suspenso' ? 'suspender' : 'reativar'), u.id, { email: u.email });
   return { ok: true };
 });
+route('GET', '/api/admin/redes/painel', 'admin', async ({ db }) => rotina.painel(db));
 route('GET', '/api/admin/rotina', 'admin', async ({ db }) => ({ ultima: await rotina.ultima(db), pendencias: await rotina.pendencias(db), agendador: String(process.env.CRON_SECRET || '').trim().length >= 16 }));
 require('./places').register({ route, HttpError, bad, str, audit, limited, adminOnly });
 

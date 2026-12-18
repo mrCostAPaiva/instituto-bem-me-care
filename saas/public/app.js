@@ -434,13 +434,14 @@ function ligaInteracoes(recarrega) {
 function cartaoConexao(cn) {
   if (!cn) return '';
   const ok = cn.conectado || cn.legado, pend = cn.checks.filter(x => x.ok === false);
-  return `<div class="card" style="margin-top:12px" id="igc"><div class="row between"><b>Conexão com o Instagram</b><span class="pill ${ok ? 'green' : 'gold'}">${cn.conectado ? 'Conectado' + (cn.usuario ? ' · @' + esc(cn.usuario) : '') : cn.legado ? 'Conectado (variáveis antigas)' : 'Não conectado'}</span></div>
+  const cab = `<div class="row between"><b>Conexão com o Instagram</b><span class="pill ${ok ? 'green' : 'gold'}">${cn.conectado ? 'Conectado' + (cn.usuario ? ' · @' + esc(cn.usuario) : '') : cn.legado ? 'Conectado (variáveis antigas)' : 'Não conectado'}</span></div>`, tag = ok ? 'details' : 'div';
+  return `<${tag} class="card${ok ? ' pv-conn' : ''}" style="margin-top:12px" id="igc">${ok ? `<summary>${cab}<span class="small muted">${pend.length ? pend.length + ' item(ns) na lista de verificação. ' : ''}Toque para ver detalhes, testar ou reconectar.</span></summary>` : cab}
   ${cn.resultado ? `<p class="small" style="margin-top:6px">${esc(cn.resultado.msg)}</p>` : ''}
   <p class="small" style="margin-top:6px">${pend.length ? '<b>Próximo passo:</b> ' : ''}${esc(cn.proximo)}</p>
   <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">${cn.conectar_url ? `<a class="btn btn-green btn-sm" href="${esc(cn.conectar_url)}" id="igcon">${cn.conectado ? 'Reconectar' : 'Conectar Instagram'}</a>` : ''}${cn.conectar_fb_url ? `<a class="btn ${cn.conectar_url ? 'btn-ghost' : 'btn-green'} btn-sm" href="${esc(cn.conectar_fb_url)}" id="igconfb">${cn.conectado && cn.modo === 'facebook' ? 'Reconectar pelo Facebook' : 'Conectar pelo Facebook'}</a>` : ''}${ok ? '<button class="btn btn-ghost btn-sm" id="igt">Testar conexão</button>' : ''}${cn.conectado ? '<button class="btn btn-ghost btn-sm" id="igd">Desconectar</button>' : ''}</div>
   <details style="margin-top:10px"><summary class="small"><b>Lista de verificação</b>${pend.length ? ` · ${pend.length} pendente(s)` : ''}</summary><ul class="small" style="padding-left:0;list-style:none;line-height:1.6;margin-top:6px">${cn.checks.map(x => `<li>${x.ok === true ? '✅' : x.ok === false ? '⬜' : 'ℹ️'} <b>${esc(x.titulo)}</b><br><span class="muted">${esc(x.detalhe)}</span></li>`).join('')}</ul>
   <p class="small" style="margin-top:6px"><b>URL do webhook</b></p><div class="code" style="font-size:12px;word-break:break-all">${esc(cn.webhook)}</div><button class="btn btn-ghost btn-sm" id="igcu" style="margin-top:6px">Copiar URL</button>
-  ${cn.verify_token ? `<p class="small" style="margin-top:8px"><b>Token de verificação</b></p><div class="code" style="font-size:12px;word-break:break-all">${esc(cn.verify_token)}</div><button class="btn btn-ghost btn-sm" id="igct" style="margin-top:6px">Copiar token</button>` : ''}</details></div>`;
+  ${cn.verify_token ? `<p class="small" style="margin-top:8px"><b>Token de verificação</b></p><div class="code" style="font-size:12px;word-break:break-all">${esc(cn.verify_token)}</div><button class="btn btn-ghost btn-sm" id="igct" style="margin-top:6px">Copiar token</button>` : ''}</details></${tag}>`;
 }
 /* Pedidos de exclusao de dados vindos da Meta: a equipe trata conforme a orientacao do DPO e da baixa aqui */
 function cartaoExclusoes(ex) {
@@ -456,13 +457,50 @@ function ligaConexao(re) {
   const t = $('#igt'); if (t) t.onclick = () => run(t, async () => { const r = await api('POST', '/api/admin/social/conexao/testar', {}); toast(r.msg); re(); });
   const d = $('#igd'); if (d) d.onclick = () => { if (confirm('Desconectar o Instagram? O atendimento nas redes para de receber e enviar até conectar de novo.')) run(d, async () => { await api('POST', '/api/admin/social/conexao/desconectar', {}); toast('Instagram desconectado'); re(); }); };
 }
+/* ---------- painel da tela Redes: o que fazer primeiro, indicadores com tendencia e funil ---------- */
+const PN_NIVEL = { urgente: ['Urgente', 'pv-u', '!'], hoje: ['Hoje', 'pv-h', '→'], dica: ['Dica', 'pv-d', 'i'], ok: ['Em dia', 'pv-o', '✓'] };
+const PN_FILTRO = { dm_janela: 'analisada', redes_pessoa: 'humano', falhas: 'falhou', redes_aprovar: 'analisada' };
+const ddmm = d => d.slice(8, 10) + '/' + d.slice(5, 7);
+function pnSpark(serie, rotulo) {
+  const W = 132, H = 36, P = 4, tot = serie.reduce((a, x) => a + x.n, 0), max = Math.max(1, ...serie.map(x => x.n)), dx = (W - 2 * P) / (serie.length - 1);
+  const pts = serie.map((x, i) => [P + i * dx, H - P - (H - 2 * P) * x.n / max]), fim = pts[pts.length - 1];
+  return `<svg class="pv-spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(rotulo)}: ${tot} nos últimos 14 dias"><line x1="${P}" y1="${H - P}" x2="${W - P}" y2="${H - P}" class="pv-base"/>${tot ? `<polyline points="${pts.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')}" class="pv-line"/><circle cx="${fim[0].toFixed(1)}" cy="${fim[1].toFixed(1)}" r="3.5" class="pv-dot"/>` : ''}${pts.map((q, i) => `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="6" fill="transparent"><title>${ddmm(serie[i].d)}: ${serie[i].n}</title></circle>`).join('')}</svg>`;
+}
+function pnKpi(rotulo, serie) {
+  const a = serie.slice(0, 7).reduce((x, y) => x + y.n, 0), b = serie.slice(7).reduce((x, y) => x + y.n, 0), d = b - a;
+  const dt = !a && !b ? 'Sem movimento nas 2 semanas' : d > 0 ? `▲ ${d} a mais que na semana anterior` : d < 0 ? `▼ ${-d} a menos que na semana anterior` : '▬ Igual à semana anterior';
+  return `<div class="pv-kpi"><span class="pv-kl">${esc(rotulo)}</span><b class="pv-kv">${b}</b><span class="pv-kd">${dt}</span>${pnSpark(serie, rotulo)}</div>`;
+}
+const pnCor = (i, n) => { const a = [126, 160, 204], z = [46, 78, 117], t = n > 1 ? i / (n - 1) : 1; return 'rgb(' + a.map((v, k) => Math.round(v + (z[k] - v) * t)).join(',') + ')'; };
+function pnFunil(f) {
+  const E = [['Cadastradas', f.cadastradas], ['Com Instagram ou Facebook', f.com_rede], ['Site analisado', f.analisadas], ['Interação feita pela equipe', f.interagidas], ['Responderam', f.responderam], ['Autorizaram contato', f.autorizaram], ['Apoiadoras', f.apoiadoras]], base = Math.max(1, f.cadastradas);
+  const pct = v => Math.round(1000 * v / base) / 10;
+  const gar = f.cadastradas >= 20 && f.com_rede / f.cadastradas < 0.5 ? `<p class="pv-gar"><b>Maior gargalo:</b> só ${f.com_rede} de ${f.cadastradas} empresas (${pct(f.com_rede)}%) têm Instagram ou Facebook. Sem o perfil, a empresa não entra na fila de interação.</p>` : '';
+  return `<div class="pv-sec"><b>Funil das empresas</b><span class="small muted">em % das cadastradas</span></div>
+  <div class="pv-funil" role="list">${E.map((e, i) => `<div class="pv-f" role="listitem" title="${esc(e[0])}: ${e[1]} (${pct(e[1])}%)"><span class="pv-fn">${esc(e[0])}</span><span class="pv-fb"><i style="width:${Math.max(e[1] ? 2 : 0, Math.min(100, pct(e[1])))}%;background:${pnCor(i, E.length)}"></i></span><b class="pv-fv">${e[1]}<small> · ${pct(e[1])}%</small></b></div>`).join('')}</div>${gar}
+  <details class="pv-tab"><summary class="small">Ver em tabela</summary><table class="small"><tr><th>Etapa</th><th>Empresas</th><th>%</th></tr>${E.map(e => `<tr><td>${esc(e[0])}</td><td>${e[1]}</td><td>${pct(e[1])}%</td></tr>`).join('')}</table></details>`;
+}
+function cartaoPainel(pn) {
+  if (!pn) return '';
+  const pr = pn.prioridades.map(p => { const [rot, cls, ic] = PN_NIVEL[p.nivel] || PN_NIVEL.dica, corpo = `<span class="pv-ic" aria-hidden="true">${ic}</span><span class="pv-tx"><b>${esc(p.titulo)}</b><span class="small muted">${esc(p.detalhe)}</span></span><span class="pv-tag">${rot}</span>`;
+    return !p.href ? `<div class="pv-p ${cls}">${corpo}</div>` : p.href === '#/admin/redes' ? `<button type="button" class="pv-p ${cls}" data-pv-msgs="${esc(PN_FILTRO[p.id] || '')}">${corpo}</button>` : `<a class="pv-p ${cls}" href="${esc(p.href)}">${corpo}</a>`; }).join('');
+  return `<div class="card pv"><div class="row between"><h3 style="margin:0">Visão geral</h3><span class="small muted">últimos 14 dias</span></div>
+  <div class="pv-sec"><b>O que fazer agora</b></div><div class="pv-list">${pr}</div>
+  <div class="pv-kpis">${pnKpi('Recebidas nas redes', pn.series.recebidas)}${pnKpi('Respostas enviadas', pn.series.respondidas)}${pnKpi('Tarefas de interação feitas', pn.series.interacoes)}</div>
+  ${pnFunil(pn.funil)}</div>`;
+}
+function ligaPainel(re) {
+  const rola = () => { const el = $('#rmsgs'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  $$('[data-pv-msgs]').forEach(b => b.onclick = () => { const f = b.dataset.pvMsgs; if (f && f !== rdFiltro) { rdFiltro = f; re(); setTimeout(rola, 500); } else rola(); });
+}
 async function vAdmRedes() {
   adminShell('redes', '<div class="sk"></div>');
   const fq = rdFiltro === 'humano' ? '?humano=1' : rdFiltro ? '?status=' + rdFiltro : '';
-  const [st, { msgs }, ro, itr, cn, ex] = await Promise.all([api('GET', '/api/admin/social'), api('GET', '/api/admin/social/msgs' + fq), api('GET', '/api/admin/rotina'), api('GET', '/api/admin/interacoes'), api('GET', '/api/admin/social/conexao').catch(() => null), api('GET', '/api/admin/exclusoes').catch(() => null)]);
+  const [st, { msgs }, ro, itr, cn, ex, pn] = await Promise.all([api('GET', '/api/admin/social'), api('GET', '/api/admin/social/msgs' + fq), api('GET', '/api/admin/rotina'), api('GET', '/api/admin/interacoes'), api('GET', '/api/admin/social/conexao').catch(() => null), api('GET', '/api/admin/exclusoes').catch(() => null), api('GET', '/api/admin/redes/painel').catch(() => null)]);
   const c = st.config, mt = st.metricas;
   adminShell('redes', `<div class="row between"><h2>Redes do Instituto</h2><button class="btn btn-ghost btn-sm" id="rn">+ Lançar</button></div>
   <p class="small muted">Comentários e mensagens recebidos no Instagram e no Facebook oficiais do Instituto. A IA classifica e sugere a resposta, e <b>nada é publicado sem a aprovação da equipe</b>. O sistema não curte nem comenta sozinho em perfis de terceiros: essas interações são feitas pela equipe, uma a uma.</p>
+  ${cartaoPainel(pn)}
   ${cartaoConexao(cn)}
   ${cartaoExclusoes(ex)}
   ${cartaoInteracoes(itr)}
@@ -471,7 +509,7 @@ async function vAdmRedes() {
   ${st.pausa ? `<p class="small" style="margin-top:8px"><b>Pausa automática:</b> ${esc(st.pausa.motivo)}. Revise a conta no aplicativo da Meta antes de retomar.</p>` : ''}
   <div class="small" style="margin-top:8px;line-height:1.7">Recebidas (30 dias): <b>${mt.recebidas_30d}</b> · Respondidas: <b>${mt.respondidas_30d}</b> · Aguardando: <b>${mt.aguardando}</b> · Exigem a equipe: <b>${mt.exigem_equipe}</b> · Falhas: <b>${mt.falhas_30d}</b></div>
   <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-ghost btn-sm" id="rcfg">Ajustes e conexão</button>${st.pausa ? '<button class="btn btn-green btn-sm" id="rret">Retomar envios</button>' : '<button class="btn btn-ghost btn-sm" id="rpau">Pausar envios</button>'}<button class="btn btn-dark btn-sm" id="rfila">Enviar próxima aprovada</button></div></div>
-  <div class="chips" style="margin-top:10px">${[['analisada', 'Aguardando'], ['humano', 'Exigem a equipe'], ['aprovada', 'Aprovadas'], ['enviada', 'Enviadas'], ['falhou', 'Falhas'], ['ignorada', 'Ignoradas'], ['descartada', 'Descartadas'], ['', 'Todas']].map(f => `<button class="chip ${rdFiltro === f[0] ? 'on' : ''}" data-rf="${f[0]}">${f[1]}${f[0] && st.contagem[f[0]] ? ' · ' + st.contagem[f[0]] : ''}</button>`).join('')}</div>
+  <div class="chips" id="rmsgs" style="margin-top:10px;scroll-margin-top:70px">${[['analisada', 'Aguardando'], ['humano', 'Exigem a equipe'], ['aprovada', 'Aprovadas'], ['enviada', 'Enviadas'], ['falhou', 'Falhas'], ['ignorada', 'Ignoradas'], ['descartada', 'Descartadas'], ['', 'Todas']].map(f => `<button class="chip ${rdFiltro === f[0] ? 'on' : ''}" data-rf="${f[0]}">${f[1]}${f[0] && st.contagem[f[0]] ? ' · ' + st.contagem[f[0]] : ''}</button>`).join('')}</div>
   ${msgs.length ? msgs.map(m => { const aberta = ['analisada', 'aprovada', 'falhou'].includes(m.status); return `<div class="card" data-id="${m.id}"><div class="row between"><b>${esc(m.autor_nome || (m.tipo === 'dm' ? 'Mensagem direta' : 'Comentário'))}</b><span class="pill ${m.status === 'enviada' ? 'green' : m.status === 'falhou' ? 'red' : ''}">${ST_RD[m.status] || esc(m.status)}</span></div>
   <div class="small muted">${m.plataforma === 'instagram' ? 'Instagram' : 'Facebook'} · ${m.tipo === 'dm' ? 'mensagem direta' : 'comentário'} · ${dtt(m.recebido_em)}${m.origem === 'manual' ? ' · lançado à mão' : ''}</div>
   <p style="margin-top:8px;white-space:pre-wrap;font-size:14px">${esc(m.texto)}</p>
@@ -493,7 +531,7 @@ async function vAdmRedes() {
     else if (a === 'descartar') { await api('POST', `/api/admin/social/msgs/${id}/descartar`, {}); toast('Descartada'); }
     else if (a === 'respondida') { await api('POST', `/api/admin/social/msgs/${id}/respondida`, {}); toast('Registrado'); }
     re(); }); });
-  ligaRotina(vAdmRedes); ligaInteracoes(vAdmRedes); ligaConexao(vAdmRedes); ligaExclusoes(vAdmRedes);
+  ligaRotina(vAdmRedes); ligaInteracoes(vAdmRedes); ligaPainel(vAdmRedes); ligaConexao(vAdmRedes); ligaExclusoes(vAdmRedes);
   $('#rn').onclick = () => { sheet('Lançar comentário ou mensagem', `<form id="fn" novalidate><p class="small muted">Para analisar algo que chegou por outro meio. Não é enviado pela API: a resposta é copiada e publicada por você no aplicativo.</p><div class="grid2"><div><label class="f" for="n_p">Rede</label><select id="n_p"><option value="instagram">Instagram</option><option value="facebook">Facebook</option></select></div><div><label class="f" for="n_t">Tipo</label><select id="n_t"><option value="comentario">Comentário</option><option value="dm">Mensagem direta</option></select></div></div><label class="f" for="n_a">Autor (opcional)</label><input id="n_a" maxlength="80"><label class="f" for="n_x">Texto</label><textarea id="n_x" rows="4" maxlength="2000"></textarea><p class="err" id="er" role="alert"></p><button class="btn btn-dark btn-block" id="go" type="submit">Analisar</button></form>`);
     $('#fn').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => { await api('POST', '/api/admin/social/msgs', { plataforma: $('#n_p').value, tipo: $('#n_t').value, autor: $('#n_a').value, texto: $('#n_x').value }); closeSheet(); rdFiltro = 'analisada'; re(); }, $('#er')); }; };
   $('#rcfg').onclick = () => { sheet('Ajustes e conexão', `<form id="fc" novalidate><label class="chk"><input type="checkbox" id="c_a" ${c.so_ativo === '1' ? 'checked' : ''}><span>Envio de respostas liberado</span></label>
