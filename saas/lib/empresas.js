@@ -394,8 +394,8 @@ function register(c) {
     const leitura = await ag.lerSite(e.site);
     const res = await ag.resumir(e, leitura);
     const sc = ag.pontuar(e, leitura, ag.criterios((await cfgAg(db)).ag_criterios));
-    await toca(db, e.id, 'resumo = $1, resumo_fonte = $2, resumo_em = $3, resumo_modo = $4, afinidade = $5, afinidade_detalhe = $6', [JSON.stringify({ atividade: res.atividade, observacao: res.observacao, evidencia: res.evidencia || '', redes: leitura.redes }), res.fonte, nowIso(), res.modo, sc.total, JSON.stringify(sc.itens)]);
-    const ig = (leitura.redes || []).map(u => redeUrl(u, 'instagram')).find(Boolean), fb = (leitura.redes || []).map(u => redeUrl(u, 'facebook')).find(Boolean);
+    await toca(db, e.id, 'resumo = $1, resumo_fonte = $2, resumo_em = $3, resumo_modo = $4, afinidade = $5, afinidade_detalhe = $6', [JSON.stringify({ atividade: res.atividade, observacao: res.observacao, evidencia: res.evidencia || '', redes: leitura.redes, hub: leitura.hub || null }), res.fonte, nowIso(), res.modo, sc.total, JSON.stringify(sc.itens)]);
+    const ig = redeUrl(ag.escolherPerfil(leitura.redes, e, 'instagram'), 'instagram'), fb = redeUrl(ag.escolherPerfil(leitura.redes, e, 'facebook'), 'facebook');
     if (ig || fb) await toca(db, e.id, 'instagram = COALESCE(instagram, $1), facebook = COALESCE(facebook, $2)', [ig || null, fb || null]);
     await evento(db, user, 'enriquecer', e.id, { fonte: res.fonte, modo: res.modo, afinidade: sc.total });
     return { modo: res.modo, afinidade: sc.total };

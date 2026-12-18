@@ -874,6 +874,37 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert(pn.series.interacoes.reduce((a, x) => a + x.n, 0) >= 1, 'as tarefas feitas hoje aparecem na serie'); assert(Array.isArray(pn.prioridades) && pn.prioridades.length >= 1 && pn.prioridades.every(x => x.titulo && x.nivel));
     } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; delete process.env.CRON_SECRET; }
   });
+  await t('agente: acha o perfil no proprio site (JSON-LD, links de compartilhar nao ocupam vaga, link na bio), sem escolher perfil duvidoso', async () => {
+    const realFetch = global.fetch, realLookup = AG._deps.lookup; AG._deps.lookup = async () => [{ address: '93.184.216.34' }];
+    try {
+      // 1) barra escapada do JSON-LD, apelido instagr.am, link profundo do app, facebook com /pages/; compartilhar e publicacao nao contam
+      const lixo = '<a href="https://www.facebook.com/sharer/sharer.php?u=x">f</a><a href="https://www.facebook.com/plugins/like.php">f</a><a href="https://www.instagram.com/p/ABC123/">p</a><a href="https://www.instagram.com/explore/tags/x/">e</a><a href="https://www.facebook.com/tr?id=1">px</a>';
+      const ld = '<script type="application/ld+json">{"@type":"Restaurant","sameAs":["https:\\/\\/www.instagram.com\\/casa.do.bolo\\/","https:\\/\\/www.facebook.com\\/pages\\/Casa-do-Bolo\\/123456"]}<\/script>';
+      const r1 = AG.perfisDe(lixo + ld); assert.deepStrictEqual(r1, ['https://www.instagram.com/casa.do.bolo', 'https://www.facebook.com/pages/Casa-do-Bolo/123456']);
+      assert.deepStrictEqual(AG.perfisDe('<a href="https://instagr.am/Loja_X">i</a><a href="https://www.instagram.com/_u/loja_y">i</a><a href="https://m.facebook.com/lojax.oficial/">f</a><a href="https://fb.me/lojaz">f</a><a href="https://www.linkedin.com/company/loja-x/">l</a>'),
+        ['https://www.instagram.com/Loja_X', 'https://www.instagram.com/loja_y', 'https://www.facebook.com/lojax.oficial', 'https://www.facebook.com/lojaz', 'https://www.linkedin.com/company/loja-x']);
+      assert.deepStrictEqual(AG.perfisDe('<a href="https://www.instagram.com/a/">curto</a><a href="https://www.facebook.com/profile.php?id=1">sem nome</a><a href="https://www.instagram.com/accounts/login/">login</a>'), [], 'um caractere, profile.php e login nao sao perfil');
+      assert.strictEqual(AG.perfisDe(Array.from({ length: 20 }, (_, i) => `<a href="https://www.instagram.com/perfil${i}">x</a>`).join('')).length, 8, 'no maximo 8');
+      // 2) escolha prudente: um perfil so vale; varios, so o que combina com o nome ou o site; senao nenhum
+      const e = { nome: 'Padaria Boa Massa', site: 'https://boamassa.com.br/' };
+      assert.strictEqual(AG.escolherPerfil(['https://www.instagram.com/agenciaweb'], e, 'instagram'), 'https://www.instagram.com/agenciaweb');
+      assert.strictEqual(AG.escolherPerfil(['https://www.instagram.com/agenciaweb', 'https://www.instagram.com/boa_massa_oficial'], e, 'instagram'), 'https://www.instagram.com/boa_massa_oficial');
+      assert.strictEqual(AG.escolherPerfil(['https://www.instagram.com/agenciaweb', 'https://www.instagram.com/outraloja'], e, 'instagram'), null, 'duvida: nao escolhe');
+      assert.strictEqual(AG.escolherPerfil(['https://www.facebook.com/boamassa'], e, 'instagram'), null, 'rede diferente');
+      // 3) site sem Instagram, com link na bio: le UMA pagina de links, so de dominio conhecido, e junta os perfis
+      const log = []; const pagina = html => ({ status: 200, ok: true, headers: { get: k => (k.toLowerCase() === 'content-type' ? 'text/html; charset=utf-8' : null) }, arrayBuffer: async () => Buffer.from(html) });
+      global.fetch = async u => { u = String(u); log.push(u); return u.includes('linktr.ee') ? pagina('<html><script>{"links":[{"url":"https://www.instagram.com/boamassa"},{"url":"https://api.whatsapp.com/send?phone=5511"}]}</script></html>') : pagina('<html><title>Boa Massa</title><body>Padaria <a href="https://linktr.ee/boamassa">links</a> <a href="https://www.facebook.com/sharer/sharer.php">c</a></body></html>'); };
+      const l3 = await AG.lerSite('boamassa.com.br'); assert.deepStrictEqual(log, ['https://boamassa.com.br/', 'https://linktr.ee/boamassa']); assert(l3.redes.includes('https://www.instagram.com/boamassa')); assert.strictEqual(l3.hub, 'linktr.ee');
+      // com Instagram no proprio site, nao segue link na bio; e dominio desconhecido nunca e seguido
+      log.length = 0; global.fetch = async u => { log.push(String(u)); return pagina('<html><a href="https://www.instagram.com/boamassa">i</a> <a href="https://linktr.ee/boamassa">l</a></html>'); };
+      await AG.lerSite('boamassa.com.br'); assert.deepStrictEqual(log, ['https://boamassa.com.br/']);
+      log.length = 0; global.fetch = async u => { log.push(String(u)); return pagina('<html><a href="https://evil.example/boamassa">l</a></html>'); };
+      const l5 = await AG.lerSite('boamassa.com.br'); assert.deepStrictEqual(log, ['https://boamassa.com.br/']); assert.deepStrictEqual(l5.redes, []);
+      // a pagina de links bloqueia a leitura: segue sem ela, sem erro
+      global.fetch = async u => { if (String(u).includes('linktr.ee')) return { status: 403, ok: false, headers: { get: () => null }, arrayBuffer: async () => Buffer.from('') }; return pagina('<html><a href="https://linktr.ee/boamassa">l</a></html>'); };
+      const l6 = await AG.lerSite('boamassa.com.br'); assert.deepStrictEqual(l6.redes, []);
+    } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; }
+  });
   await t('painel das redes: prioridades em ordem de urgencia, serie diaria no horario de Brasilia e funil sem inventar dado', async () => {
     const ROT = require('../lib/rotina');
     const vazio = ROT.prioridades({}, { cadastradas: 5, com_rede: 0, autorizaram: 1 }); assert.deepStrictEqual(vazio.map(x => x.id), ['em_dia']); assert.strictEqual(vazio[0].nivel, 'ok');

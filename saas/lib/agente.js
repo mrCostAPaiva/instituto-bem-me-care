@@ -69,14 +69,62 @@ function extrair(html, url) {
   const sem = html.replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, ' ');
   const heads = [...sem.matchAll(/<h[12][^>]*>([\s\S]*?)<\/h[12]>/gi)].map(m => ent(m[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()).filter(x => x.length > 2).slice(0, 8);
   const texto = ent(sem.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 3000);
-  const redes = [...new Set([...html.matchAll(/https?:\/\/(?:www\.)?(?:instagram\.com|facebook\.com|linkedin\.com\/company)\/[A-Za-z0-9_.\-\/]+/gi)].map(m => m[0].replace(/[\/.]+$/, '')))].slice(0, 4);
+  const redes = perfisDe(html);
   return { url, titulo: titulo.slice(0, 160), descricao: descricao.slice(0, 400), titulos: heads, texto, redes };
+}
+/* ---- perfis de rede social no site da empresa ----
+   Le so paginas publicas da propria empresa (e, no maximo, UMA pagina de "link na bio" que o site dela indica), com a mesma
+   trava de enderecos e o mesmo identificador do agente. Nada e curtido, seguido ou comentado: so se descobre o endereco do perfil. */
+const INSTA_RESERVADOS = /^(p|reel|reels|tv|explore|accounts|stories|direct|about|legal|developer|web|share|sharer|privacy|terms|login|oauth|hashtag|locations|embed)$/i;
+const FACE_RESERVADOS = /^(sharer|sharer\.php|share|share\.php|plugins|tr|dialog|login|login\.php|policies|help|events|watch|public|people|hashtag|photo|photo\.php|permalink\.php|story\.php|l\.php|profile\.php|home\.php|tr\.php|v\d+\.\d+)$/i;
+const REDE_RE = /https?:\/\/(?:[a-z0-9-]+\.)?(instagram\.com|instagr\.am|facebook\.com|fb\.com|fb\.me|linkedin\.com\/company)\/([A-Za-z0-9_.\-\/]+)/gi;
+const HUB_RE = /https?:\/\/(?:www\.)?(?:linktr\.ee|beacons\.ai|bio\.link|campsite\.bio|lnk\.bio|taplink\.cc|linkin\.bio|allmylinks\.com|solo\.to|direct\.me)\/[A-Za-z0-9_.\-]{2,40}/i;
+function perfisDe(html) {
+  // dados estruturados (JSON-LD "sameAs") e scripts escrevem a barra como "\/" ou "/"
+  const h = String(html || '').replace(/\\u002F/gi, '/').replace(/\\\//g, '/'), vistos = new Set(), out = [];
+  for (const m of h.matchAll(REDE_RE)) {
+    let rede = m[1].toLowerCase(); const seg = m[2].replace(/[\/.]+$/, '').split('/').filter(Boolean); if (!seg.length) continue;
+    let url = null;
+    if (rede === 'instagram.com' || rede === 'instagr.am') {
+      let hd = seg[0]; if (hd === '_u' && seg[1]) hd = seg[1]; // link profundo do aplicativo: instagram.com/_u/usuario
+      if (INSTA_RESERVADOS.test(hd) || !/^[A-Za-z0-9._]{2,30}$/.test(hd) || /\.(php|html?|js|css|png|jpe?g|svg)$/i.test(hd)) continue;
+      url = 'https://www.instagram.com/' + hd;
+    } else if (rede === 'facebook.com' || rede === 'fb.com' || rede === 'fb.me') {
+      if (FACE_RESERVADOS.test(seg[0])) continue;
+      const cam = seg[0].toLowerCase() === 'pages' ? seg.slice(0, 3) : seg.slice(0, 1);
+      if (cam.join('/').length < 2 || /\.(php|html?|js|css|png|jpe?g|svg)$/i.test(cam[cam.length - 1])) continue;
+      url = 'https://www.facebook.com/' + cam.join('/');
+    } else if (seg.length >= 1) url = 'https://www.linkedin.com/company/' + seg[0];
+    if (!url) continue; const k = url.toLowerCase(); if (vistos.has(k)) continue; vistos.add(k); out.push(url);
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+const PALAVRAS_COMUNS = new Set(['restaurante', 'bar', 'ltda', 'eireli', 'epp', 'clinica', 'casa', 'grupo', 'empresa', 'comercio', 'servicos', 'padaria', 'mercado', 'loja', 'oficina', 'cafe', 'cantina', 'pizzaria', 'lanchonete', 'sao', 'paulo', 'mooca', 'brasil', 'com', 'www']);
+const tokensDe = s => semAcento(s).replace(/[^a-z0-9]+/g, ' ').split(' ').filter(t => t.length >= 4 && !PALAVRAS_COMUNS.has(t));
+function tokensEmpresa(e) {
+  const t = new Set(tokensDe(e && e.nome));
+  try { const h = new URL(/^https?:/i.test(e && e.site || '') ? e.site : 'https://' + (e && e.site || '')).hostname.replace(/^www\./, '').split('.')[0]; tokensDe(h).forEach(x => t.add(x)); if (h.length >= 4) t.add(semAcento(h).replace(/[^a-z0-9]/g, '')); } catch (x) { /* sem site */ }
+  return [...t];
+}
+/* varios perfis do mesmo tipo (parceiro, agencia que fez o site): so escolhe o que combina com o nome ou o endereco da empresa.
+   Na duvida nao escolhe: um perfil errado levaria a equipe a curtir e comentar na conta de outra empresa. */
+function escolherPerfil(urls, e, rede) {
+  const marca = rede === 'instagram' ? 'instagram.com/' : 'facebook.com/', c = (urls || []).filter(u => String(u).includes(marca));
+  if (!c.length) return null; if (c.length === 1) return c[0];
+  const tk = tokensEmpresa(e), nome = u => semAcento(u.split(marca)[1]).replace(/[^a-z0-9]/g, '');
+  return c.find(u => { const h = nome(u); return h.length >= 3 && tk.some(t => h.includes(t) || (h.length >= 5 && t.includes(h))); }) || null;
 }
 async function lerSite(site) {
   const s = normSite(site); if (!s) throw new Error('O endereço do site não é válido.');
   const nl = siteNaoLegivel(s); if (nl) throw new Error(nl);
   const { url, html } = await baixar(s);
-  return extrair(html, url);
+  const leit = extrair(html, url);
+  if (!leit.redes.some(r => r.includes('instagram.com/'))) {
+    const hub = String(html).replace(/\\\//g, '/').match(HUB_RE);
+    if (hub) { try { const b = await baixar(hub[0]); const mais = perfisDe(b.html); leit.redes = [...new Set([...leit.redes, ...mais])].slice(0, 8); if (mais.length) leit.hub = new URL(hub[0]).hostname.replace(/^www\./, ''); } catch (err) { /* a pagina de links pode bloquear leitura automatica: segue sem ela */ } }
+  }
+  return leit;
 }
 
 /* ---- afinidade: regras simples e transparentes, com pesos aprovados pela equipe; ordena a fila, nao decide quem recebe mensagem ---- */
@@ -225,4 +273,4 @@ async function responderFaq(historico, ctx) {
   if (!t) return { texto: RESPOSTA_FALHA, encaminhar: true, interesse: false, ia: false };
   return { texto: t.slice(0, 900), encaminhar: enc, interesse: int, ia: true };
 }
-module.exports = { _deps, CRITERIOS_PADRAO, RESUMO_PADRAO, criterios, normSite, siteNaoLegivel, ipPrivado, lerSite, pontuar, resumir, textoWhatsApp, parametrosWhatsApp, preencher, variante, handleInsta, limpaTrecho, TEXTO_WA, comentarioSugerido, textoEmail, ehSair, ehPedidoParar, responderFaq, RESPOSTA_FALHA, OBS_NEUTRA, primeiro };
+module.exports = { _deps, CRITERIOS_PADRAO, RESUMO_PADRAO, criterios, normSite, siteNaoLegivel, perfisDe, escolherPerfil, ipPrivado, lerSite, pontuar, resumir, textoWhatsApp, parametrosWhatsApp, preencher, variante, handleInsta, limpaTrecho, TEXTO_WA, comentarioSugerido, textoEmail, ehSair, ehPedidoParar, responderFaq, RESPOSTA_FALHA, OBS_NEUTRA, primeiro };
