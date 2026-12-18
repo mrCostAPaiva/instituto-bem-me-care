@@ -17,6 +17,22 @@
       "destination": "/api/social?deauth=1"
     },
     {
+      "source": "/api/social/exclusao",
+      "destination": "/api/social?exclusao=1"
+    },
+    {
+      "source": "/privacidade",
+      "destination": "/privacidade.html"
+    },
+    {
+      "source": "/termos",
+      "destination": "/termos.html"
+    },
+    {
+      "source": "/exclusao-de-dados",
+      "destination": "/exclusao-de-dados.html"
+    },
+    {
       "source": "/api/:p*",
       "destination": "/api/index?__p=:p*"
     },

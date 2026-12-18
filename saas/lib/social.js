@@ -57,15 +57,33 @@ function lerSignedRequest(sr, segs) {
   }
   return null;
 }
+function pedidoMeta(raw) { // corpo form com signed_request: devolve { dados } ou { erro: { status, corpo } }
+  const segs = segredos(); if (!segs.length) return { erro: { status: 503, corpo: { erro: 'Segredo do app da Meta não configurado.' } } };
+  const dados = lerSignedRequest(new URLSearchParams(Buffer.from(raw || '').toString('utf8')).get('signed_request'), segs);
+  return dados ? { dados } : { erro: { status: 401, corpo: { erro: 'Assinatura inválida.' } } };
+}
+const ehContaConectada = uid => !!uid && doBanco() && [ig.cx.ig, ig.cx.fbuser].filter(Boolean).includes(uid);
 async function desautorizar(raw) {
-  const segs = segredos(); if (!segs.length) return { status: 503, corpo: { erro: 'Segredo do app da Meta não configurado.' } };
-  const sr = new URLSearchParams(Buffer.from(raw || '').toString('utf8')).get('signed_request');
-  const dados = lerSignedRequest(sr, segs);
-  if (!dados) return { status: 401, corpo: { erro: 'Assinatura inválida.' } };
-  const db = await preparar(), uid = String(dados.user_id || '');
-  if (uid && doBanco() && [ig.cx.ig, ig.cx.fbuser].filter(Boolean).includes(uid)) { await ig.desconectar(db); await ig.resultado(db, 'A Meta avisou que o app foi removido da conta @' + (ig.cx.user || '') + '. Conexão apagada; clique em Conectar para refazer.'); return { status: 200, corpo: { ok: true, desconectado: true } }; }
+  const p = pedidoMeta(raw); if (p.erro) return p.erro;
+  const db = await preparar(), uid = String(p.dados.user_id || '');
+  if (ehContaConectada(uid)) { await ig.desconectar(db); await ig.resultado(db, 'A Meta avisou que o app foi removido da conta @' + (ig.cx.user || '') + '. Conexão apagada; clique em Conectar para refazer.'); return { status: 200, corpo: { ok: true, desconectado: true } }; }
   return { status: 200, corpo: { ok: true, desconectado: false } };
 }
+
+/* Data deletion request URL da Meta: a pessoa pediu a exclusao dos dados dela pelo painel da Meta. O sistema NAO decide nem apaga
+   sozinho: registra o pedido com um codigo de confirmacao (assinado pela Meta, nada de formulario aberto), desconecta a conta se for a
+   conectada, e deixa o pedido na tela Redes para a equipe tratar conforme a orientacao do DPO. O ID da Meta (app-scoped) nao e o mesmo
+   dos remetentes guardados em social_msgs [NC], por isso nao ha apagamento automatico por ele. A resposta segue o formato da Meta. */
+const EXCL = 'exclusao:';
+const gravaCfg = async (db, k, v) => { await db.q(`DELETE FROM @config WHERE chave = $1`, [k]); await db.q(`INSERT INTO @config (chave, valor) VALUES ($1,$2)`, [k, String(v)]); };
+async function registrarExclusao(raw) {
+  const p = pedidoMeta(raw); if (p.erro) return p.erro;
+  const db = await preparar(), uid = String(p.dados.user_id || '').slice(0, 64), codigo = crypto.randomBytes(8).toString('hex');
+  await gravaCfg(db, EXCL + codigo, JSON.stringify({ em: nowIso(), origem: 'meta', meta_user: uid, status: 'recebida' }));
+  if (ehContaConectada(uid)) { await ig.desconectar(db); await ig.resultado(db, 'Pedido de exclusão de dados recebido da Meta para a conta conectada. Conexão apagada; trate o pedido abaixo.'); }
+  return { status: 200, corpo: { url: mp.baseUrl() + '/exclusao-de-dados?codigo=' + codigo, confirmation_code: codigo } };
+}
+const lerExclusao = async (db, codigo) => { if (!/^[a-f0-9]{16}$/.test(String(codigo))) return null; const r = (await db.q(`SELECT valor FROM @config WHERE chave = $1`, [EXCL + codigo]))[0]; try { return r ? JSON.parse(r.valor) : null; } catch (e) { return null; } };
 
 function verificarDesafio(q) {
   const tk = verifyToken(), v = String(q['hub.verify_token'] || '');
@@ -446,9 +464,25 @@ function register(c) {
     await audit(db, user, 'social.config', null, Object.keys(out)); return { ok: true };
   });
   R('GET', '/api/admin/social/conexao', async ({ db }) => ig.diagnostico(db, segredos().length));
+  // pedidos de exclusao de dados (Meta): lista para a equipe e baixa manual; a pagina publica so mostra o status do proprio codigo
+  route('GET', '/api/public/exclusao/:codigo', null, async ({ db, params }) => {
+    const x = await lerExclusao(db, params.codigo); if (!x) throw new HttpError(404, 'Código não encontrado.');
+    return { codigo: params.codigo, status: x.status, recebida_em: x.em, atendida_em: x.atendida_em || null };
+  });
+  R('GET', '/api/admin/exclusoes', async ({ db }) => {
+    const rows = await db.q(`SELECT chave, valor FROM @config WHERE chave LIKE $1`, [EXCL + '%']), itens = [];
+    for (const r of rows) { try { itens.push(Object.assign({ codigo: r.chave.slice(EXCL.length) }, JSON.parse(r.valor))); } catch (e) { /* ignora linha invalida */ } }
+    itens.sort((a, b) => String(b.em).localeCompare(String(a.em)));
+    return { pendentes: itens.filter(i => i.status !== 'atendida').length, itens: itens.slice(0, 50) };
+  });
+  R('POST', '/api/admin/exclusoes/:codigo/atendida', async ({ db, user, params }) => {
+    const x = await lerExclusao(db, params.codigo); if (!x) throw new HttpError(404, 'Pedido não encontrado.');
+    x.status = 'atendida'; x.atendida_em = nowIso(); await gravaCfg(db, EXCL + params.codigo, JSON.stringify(x));
+    await audit(db, user, 'exclusao.atendida', params.codigo, null); return { ok: true };
+  });
   R('POST', '/api/admin/social/conexao/testar', async ({ db }) => ig.testar(db));
   R('POST', '/api/admin/social/conexao/desconectar', async ({ db, user }) => { await ig.desconectar(db); await audit(db, user, 'social.desconectar', null, {}); return { ok: true }; });
   R('POST', '/api/admin/social/pausar', async ({ db, user, body }) => { await grava(db, 'so_pausa_ate', new Date(Date.now() + 7 * 864e5).toISOString()); await grava(db, 'so_pausa_motivo', str(body.motivo, 120) || 'pausa manual da equipe'); await audit(db, user, 'social.pausar', null, {}); return { ok: true }; });
   R('POST', '/api/admin/social/retomar', async ({ db, user }) => { await grava(db, 'so_pausa_ate', ''); await grava(db, 'so_pausa_motivo', ''); await audit(db, user, 'social.retomar', null, {}); return { ok: true }; });
 }
-module.exports = { preparar, segredos, podePrivada, ehStoryMention, ultimaPublicacao, rotina: rotinaSocial, register, webhook, desautorizar, verificarDesafio, processarEntrada, parseEntrada, enviar, analisar, classificarRegras, configurado, urlsForaDoSite };
+module.exports = { preparar, segredos, podePrivada, ehStoryMention, ultimaPublicacao, rotina: rotinaSocial, register, webhook, desautorizar, registrarExclusao, verificarDesafio, processarEntrada, parseEntrada, enviar, analisar, classificarRegras, configurado, urlsForaDoSite };

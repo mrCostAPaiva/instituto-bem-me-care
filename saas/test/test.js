@@ -1185,6 +1185,32 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual((await db.q(`SELECT chave FROM @config WHERE chave IN ('ig_token_enc','ig_user_id','ig_modo','ig_page_id','ig_fb_user')`)).length, 0);
     } finally { global.fetch = realFetch; delete process.env.META_APP_ID; delete process.env.META_APP_SECRET; delete process.env.FB_PAGE_ID; Object.keys(saved).forEach(k => { if (saved[k] !== undefined) process.env[k] = saved[k]; }); await limpa(); }
   });
+  await t('exclusao de dados (Meta): so com signed_request valido, registra pedido com codigo, status publico sem dados, equipe da baixa, paginas existem', async () => {
+    const SOC = require('../lib/social'), IG = require('../lib/ig'), { getDb } = require('../lib/db'), db = await getDb(), C = require('crypto'), fs = require('fs');
+    process.env.META_APP_SECRET = 'seg-meta-excl-xyz';
+    try {
+      const mk = (o, sg) => { const b = Buffer.from(JSON.stringify(o)).toString('base64url'); return C.createHmac('sha256', sg).update(b).digest('base64url') + '.' + b; }, form = sr => Buffer.from('signed_request=' + encodeURIComponent(sr));
+      await db.q(`DELETE FROM @config WHERE chave LIKE 'exclusao:%'`);
+      assert.strictEqual((await SOC.registrarExclusao(form(mk({ user_id: '123' }, 'outro')))).status, 401); assert.strictEqual((await SOC.registrarExclusao(Buffer.from('x=1'))).status, 401);
+      assert.strictEqual((await db.q(`SELECT chave FROM @config WHERE chave LIKE 'exclusao:%'`)).length, 0, 'assinatura invalida nao registra nada');
+      const r = await SOC.registrarExclusao(form(mk({ user_id: '123456' }, 'seg-meta-excl-xyz'))); assert.strictEqual(r.status, 200);
+      assert(/^[a-f0-9]{16}$/.test(r.corpo.confirmation_code)); assert(r.corpo.url.endsWith('/exclusao-de-dados?codigo=' + r.corpo.confirmation_code));
+      // status publico: sem login, sem expor o ID da Meta; codigo invalido ou desconhecido = 404
+      let st = await call('GET', '/api/public/exclusao/' + r.corpo.confirmation_code, null, null); assert.strictEqual(st.s, 200); assert.strictEqual(st.j.status, 'recebida'); assert(!JSON.stringify(st.j).includes('123456'));
+      assert.strictEqual((await call('GET', '/api/public/exclusao/0000000000000000', null, null)).s, 404); assert.strictEqual((await call('GET', '/api/public/exclusao/x', null, null)).s, 404);
+      // equipe: so admin lista e da baixa
+      assert.notStrictEqual((await call('GET', '/api/admin/exclusoes', null, null)).s, 200);
+      let ls = await call('GET', '/api/admin/exclusoes', null, adm); assert.strictEqual(ls.s, 200); assert.strictEqual(ls.j.pendentes, 1); assert.strictEqual(ls.j.itens[0].codigo, r.corpo.confirmation_code);
+      assert.strictEqual((await call('POST', '/api/admin/exclusoes/' + r.corpo.confirmation_code + '/atendida', {}, adm)).s, 200);
+      ls = await call('GET', '/api/admin/exclusoes', null, adm); assert.strictEqual(ls.j.pendentes, 0); st = await call('GET', '/api/public/exclusao/' + r.corpo.confirmation_code, null, null); assert.strictEqual(st.j.status, 'atendida'); assert(st.j.atendida_em);
+      assert.strictEqual((await call('POST', '/api/admin/exclusoes/0000000000000000/atendida', {}, adm)).s, 404);
+      // rota HTTP e rewrites; paginas publicas existem e nao trazem texto juridico inventado
+      const rota = await require('../api/social').fetch(new Request('https://x.test/api/social?exclusao=1', { method: 'POST', body: 'signed_request=lixo.lixo', headers: { 'content-type': 'application/x-www-form-urlencoded' } })); assert.strictEqual(rota.status, 401);
+      const vj = JSON.parse(fs.readFileSync(__dirname + '/../vercel.json', 'utf8')).rewrites, ix = s0 => vj.findIndex(x => x.source === s0), api0 = ix('/api/:p*');
+      ['/api/social/exclusao', '/privacidade', '/termos', '/exclusao-de-dados'].forEach(s0 => assert(ix(s0) >= 0 && ix(s0) < api0, s0));
+      for (const f of ['privacidade', 'termos', 'exclusao-de-dados']) { const h = fs.readFileSync(__dirname + '/../public/' + f + '.html', 'utf8'); assert(h.includes('id="texto"') && h.includes('jurídico e do DPO') && !/\bLGPD\b|Lei n/.test(h), f); }
+    } finally { delete process.env.META_APP_SECRET; await db.q(`DELETE FROM @config WHERE chave LIKE 'exclusao:%'`); }
+  });
   await t('instagram: ultima publicacao de outro perfil so com token do Facebook (Business Discovery); sem ele devolve aviso claro e nao chama a Meta', async () => {
     const SOC = require('../lib/social'), real = global.fetch, urls = [], sv = { SOCIAL_TOKEN: process.env.SOCIAL_TOKEN, IG_USER_ID: process.env.IG_USER_ID };
     try {
