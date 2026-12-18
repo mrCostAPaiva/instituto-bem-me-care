@@ -1158,6 +1158,12 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual((await IG.concluir(db, { code: 'c', state: IG.novoState('f') })).ok, false); assert.strictEqual(IG.cx.token, '');
       paginas = [{ id: 'P1', name: 'Instituto', access_token: 'PG-TOKEN-1-AAAAAAAAAAAA', instagram_business_account: { id: '17841411', username: 'bemmecare' } }, { id: 'P2', name: 'Outra', access_token: 'PG-TOKEN-2-BBBBBBBBBBBB', instagram_business_account: { id: '17841422', username: 'outra' } }];
       assert.strictEqual((await IG.concluir(db, { code: 'c', state: IG.novoState('f') })).ok, false); assert(/FB_PAGE_ID/.test((await db.q(`SELECT valor FROM @config WHERE chave = 'ig_resultado'`))[0].valor));
+      // diagnostico: FB_PAGE_ID que nao bate lista o que a Meta devolveu (sem token) e a 2a chamada com "codigo ja usado" nao apaga o resultado real
+      process.env.FB_PAGE_ID = 'PX'; assert.strictEqual((await IG.concluir(db, { code: 'c', state: IG.novoState('f') })).ok, false);
+      let rr = (await db.q(`SELECT valor FROM @config WHERE chave = 'ig_resultado'`))[0].valor; assert(rr.includes('confira FB_PAGE_ID') && rr.includes('Instituto (ID P1, Instagram @bemmecare)') && rr.includes('Outra (ID P2') && !rr.includes('PG-TOKEN'), rr);
+      const fetchOk = global.fetch; global.fetch = async (u, o) => String(u).includes('/oauth/access_token') && String(u).includes('code=') ? { ok: false, status: 400, json: async () => ({ error: { message: 'This authorization code has been used.' } }) } : fetchOk(u, o);
+      assert.strictEqual((await IG.concluir(db, { code: 'c', state: IG.novoState('f') })).ok, false); assert.strictEqual((await db.q(`SELECT valor FROM @config WHERE chave = 'ig_resultado'`))[0].valor, rr, 'codigo ja usado preserva o resultado da 1a chamada');
+      global.fetch = fetchOk;
       process.env.FB_PAGE_ID = 'P1'; log.length = 0;
       const r = await IG.concluir(db, { code: 'COD#_', state: IG.novoState('f') }); assert.strictEqual(r.ok, true); assert.strictEqual(r.modo, 'facebook'); assert.strictEqual(r.assinatura, true);
       assert(log[0].u.startsWith('https://graph.facebook.com/v21.0/oauth/access_token?') && log[0].u.includes('code=COD') && !log[0].u.includes('%23_') && log[0].u.includes('client_secret=seg-meta-fb-xyz'));
