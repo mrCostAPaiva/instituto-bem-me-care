@@ -106,6 +106,14 @@ function urlConectarFb() {
 }
 
 async function resultado(db, txt) { cx.resultado = nowIso() + '|' + txt; await grava(db, 'ig_resultado', cx.resultado); }
+/* A Meta chama o retorno duas vezes quando a pagina recarrega ou volta: a 2a chamada diz "codigo ja usado" e apagaria o resultado real
+   da 1a. Se o resultado guardado tem menos de 3 min, ele fica. */
+const codigoUsado = r => /has been used|already been used|foi usado|j[aá] usado/i.test(erroMeta(r));
+async function recusouCodigo(db, r) {
+  const ant = String(cx.resultado || ''), i = ant.indexOf('|'), t = i > 0 ? Date.parse(ant.slice(0, i)) : NaN;
+  if (codigoUsado(r) && t && Date.now() - t < 180000 && !/recusou o código/.test(ant)) return;
+  await resultado(db, 'A Meta recusou o código: ' + erroMeta(r));
+}
 
 /* chamado pelo callback da Meta; devolve { ok, msg } e nunca expoe token */
 async function concluir(db, { code, state, error }) {
@@ -118,7 +126,7 @@ async function concluir(db, { code, state, error }) {
   const corpo = new URLSearchParams({ client_id: appId(), client_secret: appSecret(), grant_type: 'authorization_code', redirect_uri: redirectUri(), code });
   const a = await pedir('https://api.instagram.com/oauth/access_token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: corpo.toString() });
   const d0 = a.j && Array.isArray(a.j.data) ? a.j.data[0] : a.j;
-  if (!a.ok || !d0 || !d0.access_token) { await resultado(db, 'A Meta recusou o código: ' + erroMeta(a)); return { ok: false }; }
+  if (!a.ok || !d0 || !d0.access_token) { await recusouCodigo(db, a); return { ok: false }; }
   const b = await pedir('https://graph.instagram.com/access_token?' + q({ grant_type: 'ig_exchange_token', client_secret: appSecret(), access_token: d0.access_token }));
   if (!b.ok || !b.j.access_token) { await resultado(db, 'Não consegui trocar pelo token de 60 dias: ' + erroMeta(b)); return { ok: false }; }
   const longo = b.j.access_token;
@@ -141,16 +149,18 @@ async function concluirFb(db, { code }) {
   code = String(code || '').replace(/#_$/, '');
   if (!code) { await resultado(db, 'A Meta não devolveu o código de autorização.'); return { ok: false }; }
   const a = await pedir(FBV + 'oauth/access_token?' + q({ client_id: fbId(), client_secret: fbSecret(), redirect_uri: redirectUri(), code }));
-  if (!a.ok || !a.j.access_token) { await resultado(db, 'A Meta recusou o código: ' + erroMeta(a)); return { ok: false }; }
+  if (!a.ok || !a.j.access_token) { await recusouCodigo(db, a); return { ok: false }; }
   const b = await pedir(FBV + 'oauth/access_token?' + q({ grant_type: 'fb_exchange_token', client_id: fbId(), client_secret: fbSecret(), fb_exchange_token: a.j.access_token }));
   if (!b.ok || !b.j.access_token) { await resultado(db, 'Não consegui trocar pelo token longo: ' + erroMeta(b)); return { ok: false }; }
   const longo = b.j.access_token;
   const me = await pedir(FBV + 'me?' + q({ fields: 'id', access_token: longo }));
   const pg = await pedir(FBV + 'me/accounts?' + q({ fields: 'id,name,access_token,instagram_business_account{id,username}', limit: '100', access_token: longo }));
   if (!pg.ok || !Array.isArray(pg.j.data)) { await resultado(db, 'Não consegui listar as Páginas: ' + erroMeta(pg)); return { ok: false }; }
+  const vistas = pg.j.data.filter(Boolean).map(p => String(p.name || '?').slice(0, 40) + ' (ID ' + String(p.id) + (p.instagram_business_account && p.instagram_business_account.id ? ', Instagram' + (p.instagram_business_account.username ? ' @' + p.instagram_business_account.username : '') : ', sem Instagram') + (p.access_token ? '' : ', sem token') + ')');
+  const lista = ' A Meta devolveu ' + (vistas.length ? vistas.length + ' Página(s): ' + vistas.join('; ') : 'nenhuma Página') + '.';
   let cand = pg.j.data.filter(p => p && p.access_token && p.instagram_business_account && p.instagram_business_account.id);
   if (env('FB_PAGE_ID')) cand = cand.filter(p => String(p.id) === env('FB_PAGE_ID'));
-  if (!cand.length) { await resultado(db, 'Nenhuma Página com Instagram profissional ligado foi autorizada' + (env('FB_PAGE_ID') ? ' (confira FB_PAGE_ID).' : '. Ligue o Instagram à Página e autorize de novo, marcando a Página.')); return { ok: false }; }
+  if (!cand.length) { await resultado(db, 'Nenhuma Página com Instagram profissional ligado foi autorizada' + (env('FB_PAGE_ID') ? ' (confira FB_PAGE_ID, que está como ' + env('FB_PAGE_ID').slice(0, 30) + ').' : '. Ligue o Instagram à Página e autorize de novo, marcando a Página.') + lista); return { ok: false }; }
   if (cand.length > 1) { await resultado(db, 'Mais de uma Página com Instagram: ' + cand.map(p => p.name).join(', ') + '. Defina FB_PAGE_ID na Vercel com a Página do Instituto e conecte de novo.'); return { ok: false }; }
   const p = cand[0], iga = p.instagram_business_account;
   const sub = await pedir(FBV + encodeURIComponent(p.id) + '/subscribed_apps?' + q({ subscribed_fields: FB_CAMPOS, access_token: p.access_token }), { method: 'POST' });
