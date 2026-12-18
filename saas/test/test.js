@@ -866,7 +866,26 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       // painel: ultima execucao e pendencias; botao manual so para administrador
       const st = (await call('GET', '/api/admin/rotina', null, adm)).j; assert(st.ultima.quando && st.agendador === true && typeof st.pendencias.interacoes_pendentes === 'number');
       assert.strictEqual((await call('POST', '/api/admin/rotina/executar', {}, amigo)).s, 403); assert.strictEqual((await call('POST', '/api/admin/rotina/executar', {}, adm)).s, 200);
+      // painel da tela Redes: so administrador; funil, 3 series de 14 dias e prioridades
+      assert.strictEqual((await call('GET', '/api/admin/redes/painel', null, amigo)).s, 403);
+      const pn = (await call('GET', '/api/admin/redes/painel', null, adm)).j;
+      assert(pn.funil.cadastradas >= 1 && pn.funil.com_rede >= 1 && pn.funil.cadastradas >= pn.funil.com_rede && pn.funil.interagidas <= pn.funil.com_rede, JSON.stringify(pn.funil));
+      for (const k of ['interacoes', 'recebidas', 'respondidas']) assert.strictEqual(pn.series[k].length, 14);
+      assert(pn.series.interacoes.reduce((a, x) => a + x.n, 0) >= 1, 'as tarefas feitas hoje aparecem na serie'); assert(Array.isArray(pn.prioridades) && pn.prioridades.length >= 1 && pn.prioridades.every(x => x.titulo && x.nivel));
     } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; delete process.env.CRON_SECRET; }
+  });
+  await t('painel das redes: prioridades em ordem de urgencia, serie diaria no horario de Brasilia e funil sem inventar dado', async () => {
+    const ROT = require('../lib/rotina');
+    const vazio = ROT.prioridades({}, { cadastradas: 5, com_rede: 0, autorizaram: 1 }); assert.deepStrictEqual(vazio.map(x => x.id), ['em_dia']); assert.strictEqual(vazio[0].nivel, 'ok');
+    const p = ROT.prioridades({ dm_janela_fechando: 1, redes_precisam_de_pessoa: 2, falhas_7d: 1, redes_para_aprovar: 3, interacoes_pendentes: 16, mensagens_empresas_para_aprovar: 4, envios_whatsapp: 1 }, { cadastradas: 245, com_rede: 22, autorizaram: 0 });
+    assert.deepStrictEqual(p.map(x => x.id), ['dm_janela', 'redes_pessoa', 'falhas', 'redes_aprovar', 'interacoes'], 'urgentes antes das de hoje, no maximo 5'); assert(p.slice(0, 3).every(x => x.nivel === 'urgente') && p[3].nivel === 'hoje');
+    assert(/1 mensagem direta com a janela/.test(p[0].titulo) && /2 conversas nas redes exigem/.test(p[1].titulo), 'singular e plural');
+    const d = ROT.prioridades({}, { cadastradas: 245, com_rede: 22, autorizaram: 0 }); assert.deepStrictEqual(d.map(x => x.id), ['poucas_redes', 'sem_permissao']); assert(/9%/.test(d[0].titulo) && d.every(x => x.nivel === 'dica'));
+    assert.deepStrictEqual(ROT.prioridades({}, { cadastradas: 10, com_rede: 1, autorizaram: 0 }).map(x => x.id), ['sem_permissao'], 'com poucas empresas nao acusa gargalo');
+    // serie: 14 dias fechados no horario de Brasilia (UTC-3); 01:00 UTC ainda e o dia anterior
+    const agora = Date.parse('2026-12-18T15:00:00Z'), s = ROT.serie(['2026-12-18T14:00:00Z', '2026-12-18T01:00:00Z', '2026-12-05T20:00:00Z', null, '2026-11-01T12:00:00Z'], agora);
+    assert.strictEqual(s.length, 14); assert.strictEqual(s[13].d, '2026-12-18'); assert.strictEqual(s[0].d, '2026-12-05');
+    assert.strictEqual(s[13].n, 1, 'so o das 14h UTC e de 18/12'); assert.strictEqual(s[12].n, 1, '01h UTC de 18/12 e 17/12 em Brasilia'); assert.strictEqual(s[0].n, 1); assert.strictEqual(s.reduce((a, x) => a + x.n, 0), 3, 'fora da janela e sem data nao contam');
   });
   await t('rotina: redes expira DM vencida, envia so o ja aprovado e respeita pausa e horario', async () => {
     const db = await getDb(), realFetch = global.fetch, graph = [];
