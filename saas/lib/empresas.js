@@ -645,6 +645,9 @@ function register(c) {
     // 1) le o site oficial das empresas ainda nao analisadas (nova tentativa so apos 7 dias se falhou)
     const pend = await db.q(`SELECT * FROM @empresas WHERE anonimizada = 0 AND site IS NOT NULL AND status NOT IN ('suprimida','recusada') AND (resumo_em IS NULL OR (resumo_modo = 'falhou' AND resumo_em < $1)) ORDER BY created_at LIMIT 5`, [setentaDias]);
     for (const e of pend) {
+      // link de delivery ou encurtador: nao e lido (nem conta como erro); fica marcado como ignorado e a empresa segue o fluxo
+      const nl = ag.siteNaoLegivel(e.site);
+      if (nl) { await toca(db, e.id, `resumo_em = $1, resumo_modo = 'ignorado', resumo_fonte = $2`, [nowIso(), nl.slice(0, 160)]); out.sites_ignorados = (out.sites_ignorados || 0) + 1; continue; }
       try { await enriquecerEmpresa(db, e, null); out.lidas++; }
       catch (err) { out.erros++; await toca(db, e.id, `resumo_em = $1, resumo_modo = 'falhou', resumo_fonte = $2`, [nowIso(), String(err.message || 'falha').slice(0, 160)]); }
     }

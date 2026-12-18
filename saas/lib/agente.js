@@ -24,6 +24,18 @@ function normSite(v) {
   if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
   try { const u = new URL(s); if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.') || u.username || u.password) return null; return u.toString().slice(0, 300); } catch (e) { return null; }
 }
+/* Links de delivery (iFood e similares) e encurtadores nao sao o site da empresa: os marketplaces bloqueiam leitura automatica (403) e o
+   encurtador esconde o destino. Nao tentamos ler: sem erro e sem repetir a cada 7 dias. A equipe pode cadastrar o site proprio. */
+const MARKETPLACES = ['ifood.com.br', 'ifood.com', 'ifoodshop.com.br', 'rappi.com.br', 'rappi.com', 'ubereats.com', 'aiqfome.com', '99food.com.br', 'keeta.com', 'deliverymuch.com.br', 'anota.ai', 'goomer.app'];
+const ENCURTADORES = ['tinyurl.com', 'bit.ly', 'bitly.com', 'goo.gl', 't.co', 'ow.ly', 'is.gd', 'cutt.ly', 'rb.gy', 'shorturl.at', 'buff.ly', 'tiny.cc', 'encurtador.com.br', 'lnkd.in'];
+function siteNaoLegivel(site) {
+  const s = normSite(site); if (!s) return null;
+  let h; try { h = new URL(s).hostname.toLowerCase().replace(/^www\./, ''); } catch (e) { return null; }
+  const casa = lista => lista.some(d => h === d || h.endsWith('.' + d));
+  if (casa(MARKETPLACES)) return 'O endereço é de um aplicativo de delivery (' + h + '), que não é o site da empresa e bloqueia leitura automática. Cadastre o site próprio, se houver.';
+  if (casa(ENCURTADORES)) return 'O endereço é um link encurtado (' + h + '), que esconde o destino. Cadastre o endereço completo do site, se houver.';
+  return null;
+}
 async function checaHost(u) {
   const h = u.hostname.replace(/^\[|\]$/g, '');
   if (net.isIP(h)) { if (ipPrivado(h)) throw new Error('Endereço não permitido.'); return; }
@@ -62,6 +74,7 @@ function extrair(html, url) {
 }
 async function lerSite(site) {
   const s = normSite(site); if (!s) throw new Error('O endereço do site não é válido.');
+  const nl = siteNaoLegivel(s); if (nl) throw new Error(nl);
   const { url, html } = await baixar(s);
   return extrair(html, url);
 }
@@ -212,4 +225,4 @@ async function responderFaq(historico, ctx) {
   if (!t) return { texto: RESPOSTA_FALHA, encaminhar: true, interesse: false, ia: false };
   return { texto: t.slice(0, 900), encaminhar: enc, interesse: int, ia: true };
 }
-module.exports = { _deps, CRITERIOS_PADRAO, RESUMO_PADRAO, criterios, normSite, ipPrivado, lerSite, pontuar, resumir, textoWhatsApp, parametrosWhatsApp, preencher, variante, handleInsta, limpaTrecho, TEXTO_WA, comentarioSugerido, textoEmail, ehSair, ehPedidoParar, responderFaq, RESPOSTA_FALHA, OBS_NEUTRA, primeiro };
+module.exports = { _deps, CRITERIOS_PADRAO, RESUMO_PADRAO, criterios, normSite, siteNaoLegivel, ipPrivado, lerSite, pontuar, resumir, textoWhatsApp, parametrosWhatsApp, preencher, variante, handleInsta, limpaTrecho, TEXTO_WA, comentarioSugerido, textoEmail, ehSair, ehPedidoParar, responderFaq, RESPOSTA_FALHA, OBS_NEUTRA, primeiro };

@@ -853,6 +853,16 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       global.fetch = async () => { throw new Error('offline'); };
       const r2 = JSON.parse((await handle({ method: 'GET', path: '/api/cron/rotina', headers: { authorization: 'Bearer ' + process.env.CRON_SECRET }, body: {}, ip: '9.9.9.9' })).body); assert(r2.empresas.erros >= 1);
       assert.strictEqual((await db.q(`SELECT resumo_modo FROM @empresas WHERE id = $1`, [id]))[0].resumo_modo, 'falhou');
+      // link de delivery e encurtador: nao le, nao conta erro, nao repete; a empresa segue o fluxo
+      const AGt = require('../lib/agente');
+      assert(AGt.siteNaoLegivel('https://www.ifood.com.br/delivery/sao-paulo-sp/x?utm_medium=share') && AGt.siteNaoLegivel('https://tinyurl.com/abc') && AGt.siteNaoLegivel('bit.ly/x') && AGt.siteNaoLegivel('https://m.ifood.com.br/a'));
+      assert(!AGt.siteNaoLegivel('https://restauranteruadamooca.com.br/') && !AGt.siteNaoLegivel('https://naoifood.com.br/') && !AGt.siteNaoLegivel('https://t.com.br/') && !AGt.siteNaoLegivel(''));
+      await db.q(`UPDATE @empresas SET site = 'https://tinyurl.com/panela-de-ferro-ifood', resumo_em = NULL, resumo_modo = NULL WHERE id = $1`, [id]);
+      let chamadas = 0; global.fetch = async () => { chamadas++; throw new Error('nao deveria ler'); };
+      const r3 = JSON.parse((await handle({ method: 'GET', path: '/api/cron/rotina', headers: { authorization: 'Bearer ' + process.env.CRON_SECRET }, body: {}, ip: '9.9.9.9' })).body);
+      assert.strictEqual(chamadas, 0); assert.strictEqual(r3.empresas.erros, 0); assert(r3.empresas.sites_ignorados >= 1);
+      const ig3 = (await db.q(`SELECT resumo_modo, resumo_em, resumo_fonte FROM @empresas WHERE id = $1`, [id]))[0]; assert.strictEqual(ig3.resumo_modo, 'ignorado'); assert(ig3.resumo_em && /encurtado/.test(ig3.resumo_fonte));
+      const r4 = await call('POST', `/api/admin/empresas/${id}/enriquecer`, {}, adm); assert.strictEqual(r4.s, 422); assert(/encurtado/.test(r4.j.error || r4.j.erro || JSON.stringify(r4.j)));
       // painel: ultima execucao e pendencias; botao manual so para administrador
       const st = (await call('GET', '/api/admin/rotina', null, adm)).j; assert(st.ultima.quando && st.agendador === true && typeof st.pendencias.interacoes_pendentes === 'number');
       assert.strictEqual((await call('POST', '/api/admin/rotina/executar', {}, amigo)).s, 403); assert.strictEqual((await call('POST', '/api/admin/rotina/executar', {}, adm)).s, 200);
