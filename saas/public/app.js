@@ -442,6 +442,14 @@ function cartaoConexao(cn) {
   <p class="small" style="margin-top:6px"><b>URL do webhook</b></p><div class="code" style="font-size:12px;word-break:break-all">${esc(cn.webhook)}</div><button class="btn btn-ghost btn-sm" id="igcu" style="margin-top:6px">Copiar URL</button>
   ${cn.verify_token ? `<p class="small" style="margin-top:8px"><b>Token de verificação</b></p><div class="code" style="font-size:12px;word-break:break-all">${esc(cn.verify_token)}</div><button class="btn btn-ghost btn-sm" id="igct" style="margin-top:6px">Copiar token</button>` : ''}</details></div>`;
 }
+/* Pedidos de exclusao de dados vindos da Meta: a equipe trata conforme a orientacao do DPO e da baixa aqui */
+function cartaoExclusoes(ex) {
+  if (!ex || !ex.itens.length) return '';
+  return `<div class="card" style="margin-top:12px"><div class="row between"><b>Pedidos de exclusão de dados (Meta)</b><span class="pill ${ex.pendentes ? 'gold' : 'green'}">${ex.pendentes ? ex.pendentes + ' pendente(s)' : 'Em dia'}</span></div>
+  <p class="small muted" style="margin-top:6px">O sistema só registra o pedido. Quem decide e apaga é a equipe, seguindo a orientação do DPO. Depois de tratar, marque como atendido: a pessoa vê o status pelo código.</p>
+  ${ex.itens.map(i => `<div class="row between" style="gap:8px;flex-wrap:wrap;margin-top:8px"><span class="small"><b>${esc(i.codigo)}</b> · ${dtt(i.em)} · ID Meta ${esc(i.meta_user || '—')} · ${i.status === 'atendida' ? 'atendido' : 'pendente'}</span>${i.status === 'atendida' ? '' : `<button class="btn btn-ghost btn-sm" data-exa="${esc(i.codigo)}">Marcar como atendido</button>`}</div>`).join('')}</div>`;
+}
+function ligaExclusoes(re) { $$('[data-exa]').forEach(b => b.onclick = () => run(b, async () => { await api('POST', '/api/admin/exclusoes/' + b.dataset.exa + '/atendida', {}); toast('Pedido marcado como atendido'); re(); })); }
 function ligaConexao(re) {
   const cu = $('#igcu'); if (cu) cu.onclick = () => copy(cu.previousElementSibling.textContent, 'URL copiada');
   const ct = $('#igct'); if (ct) ct.onclick = () => copy(ct.previousElementSibling.textContent, 'Token copiado');
@@ -451,11 +459,12 @@ function ligaConexao(re) {
 async function vAdmRedes() {
   adminShell('redes', '<div class="sk"></div>');
   const fq = rdFiltro === 'humano' ? '?humano=1' : rdFiltro ? '?status=' + rdFiltro : '';
-  const [st, { msgs }, ro, itr, cn] = await Promise.all([api('GET', '/api/admin/social'), api('GET', '/api/admin/social/msgs' + fq), api('GET', '/api/admin/rotina'), api('GET', '/api/admin/interacoes'), api('GET', '/api/admin/social/conexao').catch(() => null)]);
+  const [st, { msgs }, ro, itr, cn, ex] = await Promise.all([api('GET', '/api/admin/social'), api('GET', '/api/admin/social/msgs' + fq), api('GET', '/api/admin/rotina'), api('GET', '/api/admin/interacoes'), api('GET', '/api/admin/social/conexao').catch(() => null), api('GET', '/api/admin/exclusoes').catch(() => null)]);
   const c = st.config, mt = st.metricas;
   adminShell('redes', `<div class="row between"><h2>Redes do Instituto</h2><button class="btn btn-ghost btn-sm" id="rn">+ Lançar</button></div>
   <p class="small muted">Comentários e mensagens recebidos no Instagram e no Facebook oficiais do Instituto. A IA classifica e sugere a resposta, e <b>nada é publicado sem a aprovação da equipe</b>. O sistema não curte nem comenta sozinho em perfis de terceiros: essas interações são feitas pela equipe, uma a uma.</p>
   ${cartaoConexao(cn)}
+  ${cartaoExclusoes(ex)}
   ${cartaoInteracoes(itr)}
   ${cartaoRotina(ro)}
   <div class="card" style="margin-top:12px"><div class="row" style="flex-wrap:wrap;gap:6px"><span class="pill ${st.configurado ? 'green' : 'gold'}">Meta ${st.configurado ? 'conectada' : 'não conectada'}</span><span class="pill ${st.ia ? 'green' : 'gold'}">IA ${st.ia ? 'ligada' : 'sem chave válida'}</span>${st.pausa ? `<span class="pill red">Pausado</span>` : `<span class="pill ${c.so_ativo === '1' ? 'green' : 'gold'}">${c.so_ativo === '1' ? 'Envio liberado' : 'Envio desligado'}</span>`}<span class="pill ${st.dentro_do_horario ? '' : 'gold'}">${esc(c.so_hora_ini)}h às ${esc(c.so_hora_fim)}h ${st.dentro_do_horario ? '' : '· fora do horário'}</span><span class="pill">${st.enviadas_24h} de ${esc(c.so_limite_dia)} respostas em 24 h</span></div>
@@ -484,7 +493,7 @@ async function vAdmRedes() {
     else if (a === 'descartar') { await api('POST', `/api/admin/social/msgs/${id}/descartar`, {}); toast('Descartada'); }
     else if (a === 'respondida') { await api('POST', `/api/admin/social/msgs/${id}/respondida`, {}); toast('Registrado'); }
     re(); }); });
-  ligaRotina(vAdmRedes); ligaInteracoes(vAdmRedes); ligaConexao(vAdmRedes);
+  ligaRotina(vAdmRedes); ligaInteracoes(vAdmRedes); ligaConexao(vAdmRedes); ligaExclusoes(vAdmRedes);
   $('#rn').onclick = () => { sheet('Lançar comentário ou mensagem', `<form id="fn" novalidate><p class="small muted">Para analisar algo que chegou por outro meio. Não é enviado pela API: a resposta é copiada e publicada por você no aplicativo.</p><div class="grid2"><div><label class="f" for="n_p">Rede</label><select id="n_p"><option value="instagram">Instagram</option><option value="facebook">Facebook</option></select></div><div><label class="f" for="n_t">Tipo</label><select id="n_t"><option value="comentario">Comentário</option><option value="dm">Mensagem direta</option></select></div></div><label class="f" for="n_a">Autor (opcional)</label><input id="n_a" maxlength="80"><label class="f" for="n_x">Texto</label><textarea id="n_x" rows="4" maxlength="2000"></textarea><p class="err" id="er" role="alert"></p><button class="btn btn-dark btn-block" id="go" type="submit">Analisar</button></form>`);
     $('#fn').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => { await api('POST', '/api/admin/social/msgs', { plataforma: $('#n_p').value, tipo: $('#n_t').value, autor: $('#n_a').value, texto: $('#n_x').value }); closeSheet(); rdFiltro = 'analisada'; re(); }, $('#er')); }; };
   $('#rcfg').onclick = () => { sheet('Ajustes e conexão', `<form id="fc" novalidate><label class="chk"><input type="checkbox" id="c_a" ${c.so_ativo === '1' ? 'checked' : ''}><span>Envio de respostas liberado</span></label>

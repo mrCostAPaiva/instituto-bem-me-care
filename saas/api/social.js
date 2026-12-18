@@ -1,6 +1,6 @@
 'use strict';
 /* Webhook das redes oficiais do Instituto (Instagram e Facebook, API da Meta). Corpo CRU para conferir X-Hub-Signature-256. */
-const { webhook, desautorizar, verificarDesafio, preparar } = require('../lib/social');
+const { webhook, desautorizar, registrarExclusao, verificarDesafio, preparar } = require('../lib/social');
 const ig = require('../lib/ig');
 const mp = require('../lib/mp');
 const json = (status, corpo) => new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -20,6 +20,7 @@ module.exports = {
       }
       if (request.method !== 'POST') return json(405, { erro: 'Método não permitido.' });
       const raw = Buffer.from(await request.arrayBuffer());
+      if (new URL(request.url).searchParams.get('exclusao') === '1') { const d = await registrarExclusao(raw); return json(d.status, d.corpo); } // Data deletion request URL da Meta
       if (new URL(request.url).searchParams.get('deauth') === '1') { const d = await desautorizar(raw); return json(d.status, d.corpo); } // Deauthorization callback URL da Meta
       const r = await webhook(raw, request.headers.get('x-hub-signature-256'));
       return json(r.status, r.corpo);
