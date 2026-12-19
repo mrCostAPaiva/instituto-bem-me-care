@@ -429,7 +429,7 @@ function register(c) {
     const p = await ag.personalizar(e, { site, posts, atividade: r0.atividade, projeto: cg.ag_resumo_projeto });
     if (!p.ok) {
       const motivo = p.motivo + (igMsg ? ' (Instagram: ' + igMsg + ')' : '');
-      r0.personalizacao_falha = { em: nowIso(), motivo: motivo.slice(0, 300) }; await toca(db, e.id, 'resumo = $1', [JSON.stringify(r0)]);
+      r0.personalizacao_falha = { em: nowIso(), motivo: motivo.slice(0, 900) }; await toca(db, e.id, 'resumo = $1', [JSON.stringify(r0)]);
       await evento(db, user, 'personalizar_falhou', e.id, { motivo: p.motivo }); return { ok: false, motivo };
     }
     r0.personalizacao = { frase: p.frase, base: p.base, fonte: p.fonte, posts: posts.map(x => ({ permalink: x.permalink, quando: x.quando })), gerada_em: nowIso() }; delete r0.personalizacao_falha;
