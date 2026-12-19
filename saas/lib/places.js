@@ -60,15 +60,18 @@ function listaBairros(b, max) {
   return out.slice(0, max || MAX_BAIRROS);
 }
 /* onde buscar: cada bairro escolhido vira uma busca propria; sem bairros, usa a zona ou regiao como texto; sem nada, so a cidade */
-function locais({ cidade, zona, bairros }) {
-  const cid = limpaNome(cidade) || String(cidade || '').trim().slice(0, 60), z = limpaNome(zona), bs = listaBairros(bairros);
+const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
+/* sigla do estado (2 letras, maiuscula) ou '' se nao for um estado brasileiro */
+const ufDe = s => { const u = String(s == null ? '' : s).trim().toUpperCase(); return UFS.includes(u) ? u : ''; };
+function locais({ cidade, estado, zona, bairros }) {
+  const uf = ufDe(estado), cid = [limpaNome(cidade) || String(cidade || '').trim().slice(0, 60), uf].filter(Boolean).join(', '), z = limpaNome(zona), bs = listaBairros(bairros);
   if (bs.length) return bs.map(b => [b, cid].filter(Boolean).join(', '));
   return [[z, cid].filter(Boolean).join(', ')];
 }
 async function emLotes(itens, fn) { const out = []; for (let i = 0; i < itens.length; i += LOTE) out.push(...await Promise.all(itens.slice(i, i + LOTE).map(fn))); return out; }
-async function buscar({ consulta, cidade, zona, bairros, contato, amplo }) {
+async function buscar({ consulta, cidade, estado, zona, bairros, contato, amplo }) {
   const fields = BASICO.concat(contato ? CONTATO : []).concat(['nextPageToken']).join(',');
-  const ls = locais({ cidade, zona, bairros }), todas = variacoes(consulta, amplo);
+  const ls = locais({ cidade, estado, zona, bairros }), todas = variacoes(consulta, amplo);
   /* varios locais: o total de consultas fica limitado, entao a busca ampla usa menos termos por local */
   const vs = ls.length > 1 ? todas.slice(0, Math.max(1, Math.floor(MAX_CONSULTAS / ls.length))) : todas;
   const qs = []; ls.forEach(l => vs.forEach(v => qs.push([v, l].filter(Boolean).join(' em '))));
@@ -84,33 +87,35 @@ function lerBairros(txt) {
   if (a < 0 || b < a) return [];
   try { return listaBairros(JSON.parse(t.slice(a, b + 1)), 15); } catch (e) { return []; }
 }
-async function sugerirBairros(cidade, zona) {
+async function sugerirBairros(cidade, zona, estado) {
   const chat = require('./chat');
-  const t = await chat.chamar({ system: SISTEMA_BAIRROS, max_tokens: 500, messages: [{ role: 'user', content: JSON.stringify({ cidade, regiao: zona }) }] });
+  const t = await chat.chamar({ system: SISTEMA_BAIRROS, max_tokens: 500, messages: [{ role: 'user', content: JSON.stringify({ cidade, estado, regiao: zona }) }] });
   return lerBairros(t);
 }
 function register(c) {
   const { route, HttpError, bad, str, audit, limited, adminOnly } = c;
   route('GET', '/api/admin/places/status', adminOnly, async () => ({ configurado: configurado() }));
   route('POST', '/api/admin/places/bairros', adminOnly, async ({ db, user, body }) => {
-    const cidade = str(body.cidade, 60), zona = str(body.zona, 60);
+    const cidade = str(body.cidade, 60), zona = str(body.zona, 60), estado = ufDe(body.estado);
     if (!cidade) throw bad('Informe a cidade, por exemplo "São Paulo".');
+    if (!estado) throw bad('Escolha o estado da cidade.');
     if (!zona) throw bad('Informe a zona ou região, por exemplo "Zona Leste".');
     if (await limited(db, 'places-bairros:' + (user && user.id || 'adm'), 20, 3600)) throw new HttpError(429, 'Limite de 20 sugestões de bairros por hora.');
     let bairros;
-    try { bairros = await sugerirBairros(cidade, zona); }
+    try { bairros = await sugerirBairros(cidade, zona, estado); }
     catch (e) { throw e && e.code === 'CHAT_OFF' ? bad('A IA ainda não está conectada (falta ANTHROPIC_API_KEY na Vercel). Digite a região no campo e busque assim mesmo.') : new HttpError(502, 'Não foi possível pedir a sugestão agora. Tente de novo ou digite a região no campo.'); }
-    await audit(db, user, 'places.bairros', null, { cidade, zona, sugeridos: bairros.length });
+    await audit(db, user, 'places.bairros', null, { cidade, estado, zona, sugeridos: bairros.length });
     return { bairros, max: MAX_BAIRROS, aviso: bairros.length ? 'Sugestão da IA. Confira e desmarque o que não for da região antes de buscar.' : 'A IA não tem certeza dos bairros dessa região. A busca usará o nome da região no texto.' };
   });
   route('POST', '/api/admin/places/buscar', adminOnly, async ({ db, user, body }) => {
     if (!configurado()) throw bad('A busca no Google ainda não está conectada (falta a chave GOOGLE_PLACES_KEY na Vercel).');
-    const consulta = str(body.consulta, 80), cidade = str(body.cidade, 60), zona = str(body.zona, 60), bairros = listaBairros(body.bairros);
+    const consulta = str(body.consulta, 80), cidade = str(body.cidade, 60), estado = ufDe(body.estado), zona = str(body.zona, 60), bairros = listaBairros(body.bairros);
     if (consulta.length < 3) throw bad('Descreva o tipo de empresa, por exemplo "padaria" ou "clínica de fisioterapia".');
     if (!cidade) throw bad('Informe a cidade ou o bairro. A busca é sempre local.');
+    if (!estado) throw bad('Escolha o estado da cidade: cidades de mesmo nome existem em estados diferentes.');
     if (await limited(db, 'places:' + (user && user.id || 'adm'), 30, 3600)) throw new HttpError(429, 'Limite de 30 buscas por hora para controlar o custo da chave.');
     let achados;
-    try { achados = await buscar({ consulta, cidade, zona, bairros, contato: body.contato === true, amplo: body.amplo === true }); }
+    try { achados = await buscar({ consulta, cidade, estado, zona, bairros, contato: body.contato === true, amplo: body.amplo === true }); }
     catch (e) {
       console.error('places.erro', e.status, e.google, String(e.message).slice(0, 200));
       await audit(db, user, 'places.erro', null, { status: e.status || 0, google: e.google || null });
@@ -119,8 +124,8 @@ function register(c) {
     const lista = achados.lista, ids = lista.map(a => a.place_id);
     const ja = ids.length ? await db.q(`SELECT id, place_id, nome FROM @empresas WHERE anonimizada = 0 AND place_id IN (${ids.map((_, i) => '$' + (i + 1)).join(',')})`, ids) : [];
     const cad = Object.fromEntries(ja.map(x => [x.place_id, x.id]));
-    await audit(db, user, 'places.buscar', null, { consulta, cidade, zona: zona || null, bairros: bairros.length, consultas: achados.variacoes, resultados: lista.length, amplo: body.amplo === true, contato: body.contato === true });
+    await audit(db, user, 'places.buscar', null, { consulta, cidade, estado, zona: zona || null, bairros: bairros.length, consultas: achados.variacoes, resultados: lista.length, amplo: body.amplo === true, contato: body.contato === true });
     return { total: lista.length, variacoes: achados.variacoes, locais: achados.locais, amplo: body.amplo === true, resultados: lista.map(a => Object.assign({}, a, { ja_cadastrada: cad[a.place_id] || null })) };
   });
 }
-module.exports = { register, buscar, configurado, variacoes, locais, listaBairros, lerBairros, _deps };
+module.exports = { register, buscar, ufDe, UFS, configurado, variacoes, locais, listaBairros, lerBairros, _deps };
