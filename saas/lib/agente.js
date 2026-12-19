@@ -209,9 +209,12 @@ async function personalizar(e, f) {
       messages: [{ role: 'user', content: `Empresa: ${e.nome}\nCidade: ${e.cidade || '-'}\nAtividade (ficha): ${f.atividade || '-'}\n\nSITE:\n${txSite || '(não lido)'}\n\nINSTAGRAM (últimas publicações):\n${capt || '(não lidas)'}` }]
     });
   } catch (err) { return { ok: false, motivo: err && err.code === 'CHAT_OFF' ? 'A IA não está conectada (falta ANTHROPIC_API_KEY).' : 'Não foi possível consultar a IA agora' + (err && err.status ? ' (a Anthropic respondeu ' + err.status + (err.detalhe ? ': ' + err.detalhe : '') + ')' : '') + '.' }; }
-  let j = {}; try { j = JSON.parse((String(t).match(/\{[\s\S]*\}/) || ['{}'])[0]); } catch (x) { j = {}; }
+  let j = {}, fmt = true; try { j = JSON.parse((String(t).match(/\{[\s\S]*\}/) || ['{}'])[0]); } catch (x) { j = {}; fmt = false; }
+  const lido = ` [site lido: ${compacta(txSite).length} caracteres; publicações lidas: ${posts.length}]`;
   const frase = limpaFrase(j.frase).replace(/[.!?\s]*$/, '.'), baixoSite = compacta(txSite), baixoPosts = compacta(capt), todo = baixoSite + ' ' + baixoPosts;
-  if (!j.frase || frase.length < 25 || frase.length > 240) return { ok: false, motivo: 'Os textos não trazem um detalhe específico e verificável para personalizar.' };
+  if (!fmt) return { ok: false, motivo: 'A resposta da IA veio fora do formato esperado.' + lido };
+  if (!j.frase) return { ok: false, motivo: 'A IA não achou, nos textos, um detalhe específico e verificável para personalizar.' + lido };
+  if (frase.length < 25 || frase.length > 240) return { ok: false, motivo: 'A frase sugerida ficou curta ou longa demais (' + frase.length + ' caracteres) e foi descartada.' + lido };
   const base = (Array.isArray(j.base) ? j.base : []).map(x => String(x || '').trim()).filter(x => compacta(x).length >= 12 && todo.includes(compacta(x))).slice(0, 3);
   if (!base.length) return { ok: false, motivo: 'A frase sugerida não pôde ser conferida no texto lido (nenhum trecho de evidência confere).' };
   const n = semAcento(frase);
