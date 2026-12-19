@@ -407,6 +407,16 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual(AG.ipPrivado('169.254.169.254'), true); assert.strictEqual(AG.ipPrivado('192.168.1.1'), true); assert.strictEqual(AG.ipPrivado('93.184.216.34'), false); assert.strictEqual(AG.ipPrivado('::1'), true);
     } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; delete process.env.ANTHROPIC_API_KEY; }
   });
+  await t('agente: o texto lido do site decodifica entidades (nomeadas, decimais e hexa) e deixa o menu de fora', async () => {
+    const realFetch = global.fetch, realLookup = AG._deps.lookup; AG._deps.lookup = async () => [{ address: '93.184.216.34' }];
+    const html = '<html><head><title>Cl&iacute;nica Vida</title></head><body><header><nav><ul><li>In&iacute;cio</li><li>Contato</li></ul></nav></header><main><h1>Cl&iacute;nica Vida</h1><p>Atendemos fam&#237;lias da Mooca com fisioterapia e acolhimento h&#xE1; mais de dez anos, com foco no cuidado com pessoas idosas.</p><p>Administra&#xE7;&#xE3;o e Gest&#xE3;o de projetos sociais no bairro, com a ajuda de volunt&aacute;rios.</p></main><footer><p>Todos os direitos reservados.</p></footer></body></html>';
+    try {
+      global.fetch = fakeSite(html); const l = await AG.lerSite('https://clinicavida.com.br');
+      assert.strictEqual(l.titulo, 'Clínica Vida'); assert(l.texto.includes('famílias da Mooca com fisioterapia e acolhimento há mais de dez anos'), l.texto); assert(l.texto.includes('Administração e Gestão de projetos sociais') && l.texto.includes('voluntários'));
+      assert(!/&[a-z#0-9]+;/i.test(l.texto) && !l.texto.includes('Início') && !l.texto.includes('Todos os direitos'), 'menu e rodape ficam de fora: ' + l.texto);
+      global.fetch = fakeSite('<html><body><p>Pagina curta.</p><div>Texto solto sem paragrafos de verdade aqui</div></body></html>'); assert((await AG.lerSite('https://curta.com.br')).texto.includes('Texto solto'), 'sem paragrafos longos, usa a pagina inteira');
+    } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; }
+  });
   await t('personalizacao: a abertura nasce do site e das publicacoes, com evidencia conferida; sem base nao ha mensagem de WhatsApp', async () => {
     const realFetch = global.fetch, realLookup = AG._deps.lookup; AG._deps.lookup = async () => [{ address: '93.184.216.34' }];
     const ia = txt => async (url) => String(url).includes('anthropic') ? { ok: true, json: async () => ({ content: [{ type: 'text', text: txt }] }) } : fakeSite(htmlSite)();
