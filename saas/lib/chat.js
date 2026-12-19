@@ -87,7 +87,9 @@ async function chamar(args, _tentativa) {
   try { return await chamar1(args); }
   catch (e) { if (!_tentativa && e && (e.status === 429 || e.status === 529)) { await new Promise(r => setTimeout(r, 2500)); return chamar(args, 1); } throw e; }
 }
-async function chamar1({ system, messages, max_tokens = 500, model }) {
+/* piso do limite de saida: com limite curto, a resposta chegava VAZIA (o limite acabava antes do texto; stop_reason max_tokens) e os chamadores caiam no plano B sem avisar. O tamanho das respostas e dado pelos proprios prompts */
+const PISO_TOKENS = 1500;
+async function chamar1({ system, messages, max_tokens = 500, model, estrito }) {
   const key = String(process.env.ANTHROPIC_API_KEY || '').trim();
   if (!key) { const e = new Error('chat_off'); e.code = 'CHAT_OFF'; throw e; }
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 25000);
@@ -95,10 +97,15 @@ async function chamar1({ system, messages, max_tokens = 500, model }) {
   try {
     r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ac.signal,
       headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: model || process.env.CHAT_MODEL || 'claude-haiku-5-5', max_tokens, system, messages }) });
+      body: JSON.stringify({ model: model || process.env.CHAT_MODEL || 'claude-haiku-5-5', max_tokens: Math.max(max_tokens, PISO_TOKENS), system, messages }) });
   } catch (e) { const er = new Error('upstream'); er.code = 'UPSTREAM'; throw er; } finally { clearTimeout(t); }
   if (!r.ok) { let d = ''; try { d = (await r.text()).slice(0, 200); } catch (e) { /* */ } console.error('anthropic', r.status, d); const er = new Error('upstream'); er.code = 'UPSTREAM'; er.status = r.status; try { er.detalhe = String((JSON.parse(d).error || {}).message || '').replace(/[\r\n]+/g, ' ').slice(0, 160); } catch (x) { er.detalhe = ''; } throw er; }
   const j = await r.json();
-  return (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+  const texto = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+  if (!texto) {
+    console.error('anthropic resposta sem texto', j.stop_reason, JSON.stringify(j.usage || {}).slice(0, 120), (j.content || []).map(b => b.type).join(','));
+    if (estrito) { const er = new Error('vazio'); er.code = 'EMPTY'; er.detalhe = 'resposta sem texto (stop_reason: ' + String(j.stop_reason || '?') + '; blocos: ' + ((j.content || []).map(b => b.type).join(',') || 'nenhum') + ')'; throw er; }
+  }
+  return texto;
 }
 module.exports = { responder, chamar, limpa, baseConhecimento, MARCA };
