@@ -31,5 +31,7 @@ const SENSIVEL = [
 function norm(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
 function respostaProibida(t) { const n = norm(t); return PROIBIDAS.some(r => r.test(n)); }
 function temDadoSensivel(t) { const n = norm(t); return SENSIVEL.some(r => r.test(n)); }
+/* o trecho que acionou a regra (para dizer a quem opera por que a frase foi descartada), ou null */
+function achaSensivel(t) { const n = norm(t); for (const r of SENSIVEL) { const m = r.exec(n); if (m) return m[0]; } return null; }
 
-module.exports = { VERSAO, SLOGAN, BLOCO, respostaProibida, temDadoSensivel };
+module.exports = { VERSAO, SLOGAN, BLOCO, respostaProibida, temDadoSensivel, achaSensivel };
