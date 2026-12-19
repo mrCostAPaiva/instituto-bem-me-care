@@ -279,7 +279,9 @@ function register(c) {
   route('PATCH', '/api/admin/empresas/:id', adminOnly, async ({ db, user, params, body }) => {
     const e = await get(db, params.id);
     const v = validaCampos(Object.assign({}, e, body, { telefone: body.telefone !== undefined ? body.telefone : e.telefone, site: body.site !== undefined ? body.site : e.site, cnpj: body.cnpj !== undefined ? body.cnpj : e.cnpj, campanha: body.campanha !== undefined ? body.campanha : e.campanha }), { exigeContato: false });
-    const dup = await achaDuplicada(db, v, e.id); if (dup) throw new HttpError(409, 'Outro cadastro já usa estes dados: ' + dup.nome, { id: dup.id });
+    /* so confere duplicidade se a edicao mexe nos dados que identificam a empresa: ajustar rede, nota ou status de uma unidade que divide site ou telefone com outra nao pode ser barrado */
+    const mexeuId = ['email', 'telefone', 'site', 'cnpj'].some(k => body[k] !== undefined && String(body[k] || '') !== String(e[k] || ''));
+    const dup = mexeuId ? await achaDuplicada(db, v, e.id) : null; if (dup) throw new HttpError(409, 'Outro cadastro já usa estes dados: ' + dup.nome, { id: dup.id });
     const sets = [], vals = [], put = (k, x) => { vals.push(x); sets.push(`${k} = $${vals.length}`); };
     ['nome', 'contato_nome', 'contato_cargo', 'email', 'telefone', 'site', 'cidade', 'categoria', 'cnpj', 'campanha'].forEach(k => put(k, v[k]));
     if (body.instagram !== undefined) { const u = body.instagram ? redeUrl(body.instagram, 'instagram') : null; if (body.instagram && !u) throw bad('Perfil do Instagram inválido.'); put('instagram', u); }

@@ -506,6 +506,9 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual((await call('POST', '/api/admin/empresas', { nome: 'X Y', cnpj: '12.345.678/0001-00' }, adm)).s, 400);
     const b = await call('POST', '/api/admin/empresas', { nome: 'Mercado Beta 2', email: 'b@beta.com.br', campanha: 'Natal 2026' }, adm); empB = b.j.id;
     assert.strictEqual((await call('PATCH', `/api/admin/empresas/${empB}`, { email: 'lia@alfa.com.br' }, adm)).s, 409);
+    /* editar so a rede nao passa pela checagem de duplicidade (nao prova o caso de dados compartilhados, que veio do Google) */
+    assert.strictEqual((await call('PATCH', `/api/admin/empresas/${empB}`, { instagram: 'https://www.instagram.com/mercadobeta' }, adm)).s, 200);
+    assert.strictEqual((await call('PATCH', `/api/admin/empresas/${empB}`, { instagram: null }, adm)).s, 200);
     assert.strictEqual((await call('POST', '/api/amigo/empresas', { nome: 'Gráfica Alfa Filial', site: 'alfa.com.br' }, amigo)).s, 409);
     const l = (await call('GET', '/api/admin/empresas?campanha=Natal%202026', null, adm)).j; assert.strictEqual(l.empresas.length, 2); assert(l.campanhas.includes('Natal 2026'));
     // formulario publico com o mesmo e-mail atualiza o cadastro existente, sem duplicar
@@ -884,6 +887,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.deepStrictEqual(AG.perfisDe('<a href="https://instagr.am/Loja_X">i</a><a href="https://www.instagram.com/_u/loja_y">i</a><a href="https://m.facebook.com/lojax.oficial/">f</a><a href="https://fb.me/lojaz">f</a><a href="https://www.linkedin.com/company/loja-x/">l</a>'),
         ['https://www.instagram.com/Loja_X', 'https://www.instagram.com/loja_y', 'https://www.facebook.com/lojax.oficial', 'https://www.facebook.com/lojaz', 'https://www.linkedin.com/company/loja-x']);
       assert.deepStrictEqual(AG.perfisDe('<a href="https://www.instagram.com/a/">curto</a><a href="https://www.facebook.com/profile.php?id=1">sem nome</a><a href="https://www.instagram.com/accounts/login/">login</a>'), [], 'um caractere, profile.php e login nao sao perfil');
+      assert.deepStrictEqual(AG.perfisDe('<a href="https://www.instagram.com/whatsapp">w</a><a href="https://www.facebook.com/brand">b</a><a href="https://www.facebook.com/WixPortugues">x</a><a href="https://www.facebook.com/ig_xsite_user_info">i</a><a href="https://www.instagram.com/clinica_x">ok</a>'), ['https://www.instagram.com/clinica_x'], 'perfis das plataformas e do Wix nao sao da empresa');
       assert.strictEqual(AG.perfisDe(Array.from({ length: 20 }, (_, i) => `<a href="https://www.instagram.com/perfil${i}">x</a>`).join('')).length, 8, 'no maximo 8');
       // 2) escolha prudente: um perfil so vale; varios, so o que combina com o nome ou o site; senao nenhum
       const e = { nome: 'Padaria Boa Massa', site: 'https://boamassa.com.br/' };
