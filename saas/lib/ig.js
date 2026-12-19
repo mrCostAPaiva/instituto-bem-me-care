@@ -17,7 +17,7 @@ const IGV = 'https://graph.instagram.com/v21.0/';
 const SCOPES = 'instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments';
 const CAMPOS = 'comments,messages';
 const FBV = 'https://graph.facebook.com/v21.0/';
-const FB_SCOPES = 'instagram_basic,instagram_manage_comments,instagram_manage_messages,pages_show_list,pages_read_engagement,pages_manage_metadata,pages_messaging,pages_manage_engagement';
+const FB_SCOPES = 'instagram_basic,instagram_manage_insights,instagram_manage_comments,instagram_manage_messages,pages_show_list,pages_read_engagement,pages_manage_metadata,pages_messaging,pages_manage_engagement';
 const FB_CAMPOS = 'feed,messages';
 const KEYS = ['ig_token_enc', 'ig_user_id', 'ig_username', 'ig_token_exp', 'ig_token_em', 'ig_verify_token', 'ig_assinatura', 'ig_resultado', 'ig_modo', 'ig_page_id', 'ig_fb_user'];
 
