@@ -34,7 +34,13 @@ async function ctxWa(db, e) {
   const f = await db.q(`SELECT tipo, publicacao, feita_em FROM @empresa_interacoes WHERE empresa_id = $1 AND rede = 'instagram' AND status = 'feita' ORDER BY feita_em DESC`, [e.id]);
   const curtir = f.find(x => x.tipo === 'curtir'), comentar = f.find(x => x.tipo === 'comentar');
   const interacao = curtir && comentar ? { curtiu: true, comentou: true, publicacao: comentar.publicacao || curtir.publicacao || '', feita_em: new Date(Math.min(Date.parse(curtir.feita_em), Date.parse(comentar.feita_em))).toISOString() } : null;
-  return { instaInstituto: cg.ag_insta_instituto || '', recenteH: Number(cg.ag_recente_h) || 12, interacao };
+  return { instaInstituto: cg.ag_insta_instituto || '', recenteH: Number(cg.ag_recente_h) || 12, interacao, personalizacao: (persoVigente(e) || {}).frase || '' };
+}
+/* personalizacao da abertura (site + ultimas publicacoes), guardada na ficha; vale 14 dias porque as publicacoes mudam */
+const PERSO_DIAS = 14, PERSO_RETENTA_DIAS = 7;
+function persoVigente(e) {
+  const p = (parseResumo(e) || {}).personalizacao; if (!p || !p.frase || !p.gerada_em) return null;
+  return Date.now() - Date.parse(p.gerada_em) <= PERSO_DIAS * 864e5 ? p : null;
 }
 
 async function suprimido(db, canal, chave) {
@@ -396,7 +402,7 @@ function register(c) {
     const leitura = await ag.lerSite(e.site);
     const res = await ag.resumir(e, leitura);
     const sc = ag.pontuar(e, leitura, ag.criterios((await cfgAg(db)).ag_criterios));
-    await toca(db, e.id, 'resumo = $1, resumo_fonte = $2, resumo_em = $3, resumo_modo = $4, afinidade = $5, afinidade_detalhe = $6', [JSON.stringify({ atividade: res.atividade, observacao: res.observacao, evidencia: res.evidencia || '', redes: leitura.redes, hub: leitura.hub || null }), res.fonte, nowIso(), res.modo, sc.total, JSON.stringify(sc.itens)]);
+    await toca(db, e.id, 'resumo = $1, resumo_fonte = $2, resumo_em = $3, resumo_modo = $4, afinidade = $5, afinidade_detalhe = $6', [JSON.stringify({ atividade: res.atividade, observacao: res.observacao, evidencia: res.evidencia || '', redes: leitura.redes, hub: leitura.hub || null, personalizacao: (parseResumo(e) || {}).personalizacao || undefined }), res.fonte, nowIso(), res.modo, sc.total, JSON.stringify(sc.itens)]);
     const ig = redeUrl(ag.escolherPerfil(leitura.redes, e, 'instagram'), 'instagram'), fb = redeUrl(ag.escolherPerfil(leitura.redes, e, 'facebook'), 'facebook');
     if (ig || fb) await toca(db, e.id, 'instagram = COALESCE(instagram, $1), facebook = COALESCE(facebook, $2)', [ig || null, fb || null]);
     await evento(db, user, 'enriquecer', e.id, { fonte: res.fonte, modo: res.modo, afinidade: sc.total });
@@ -411,6 +417,33 @@ function register(c) {
   });
 
   /* ---------- fila de aprovacao e envio ---------- */
+  /* le o site e as 3 ultimas publicacoes do Instagram (API oficial) e grava a frase de abertura; devolve { ok, frase, base, fonte } ou { ok:false, motivo } */
+  async function gerarPersonalizacao(db, e, user, forcar) {
+    const r0 = parseResumo(e) || { atividade: '', observacao: '' };
+    const f0 = r0.personalizacao_falha;
+    if (!forcar && f0 && Date.now() - Date.parse(f0.em) < PERSO_RETENTA_DIAS * 864e5) return { ok: false, motivo: f0.motivo, repetida: true };
+    const cg = await cfgAg(db); let site = null, posts = [];
+    if (e.site) { try { site = await ag.lerSite(e.site); } catch (er) { /* sem site legivel: segue so com o Instagram */ } }
+    const h = ag.handleInsta(e.instagram); let igMsg = h ? '' : 'sem Instagram cadastrado';
+    if (h) { const m = await require('./social').midiaRecente(h); if (m.ok) posts = m.posts; else igMsg = m.msg; }
+    const p = await ag.personalizar(e, { site, posts, atividade: r0.atividade, projeto: cg.ag_resumo_projeto });
+    if (!p.ok) {
+      const motivo = p.motivo + (igMsg ? ' (Instagram: ' + igMsg + ')' : '');
+      r0.personalizacao_falha = { em: nowIso(), motivo: motivo.slice(0, 300) }; await toca(db, e.id, 'resumo = $1', [JSON.stringify(r0)]);
+      await evento(db, user, 'personalizar_falhou', e.id, { motivo: p.motivo }); return { ok: false, motivo };
+    }
+    r0.personalizacao = { frase: p.frase, base: p.base, fonte: p.fonte, posts: posts.map(x => ({ permalink: x.permalink, quando: x.quando })), gerada_em: nowIso() }; delete r0.personalizacao_falha;
+    await toca(db, e.id, 'resumo = $1', [JSON.stringify(r0)]);
+    await evento(db, user, 'personalizar', e.id, { fonte: p.fonte });
+    return p;
+  }
+  route('POST', '/api/admin/empresas/:id/personalizar', adminOnly, async ({ db, user, params }) => {
+    const e = await get(db, params.id);
+    if (await limited(db, 'pers:' + e.id, 6, 3600)) throw new HttpError(429, 'Aguarde um pouco antes de refazer a personalização desta empresa.');
+    const r = await gerarPersonalizacao(db, e, user, true);
+    if (!r.ok) throw new HttpError(422, r.motivo);
+    return { ok: true, frase: r.frase, base: r.base, fonte: r.fonte };
+  });
   async function criarRascunho(db, e0, canal, user) {
     const e = comObs(e0);
     const p = await podeContatar(db, e, canal); if (!p.ok) throw new HttpError(409, p.motivo);
@@ -420,6 +453,12 @@ function register(c) {
     let variante = null, params = null;
     if (canal === 'whatsapp') {
       const ctx = await ctxWa(db, e);
+      /* a primeira mensagem tem de ser personalizada: ou a equipe fez a interacao real na publicacao, ou ha frase conferida no site/Instagram */
+      if (ag.variante(ctx) === 'sem' && !ctx.personalizacao && process.env.AG_PERSONALIZACAO_OFF !== '1') {
+        const g = await gerarPersonalizacao(db, e, user, false);
+        if (!g.ok) throw new HttpError(409, 'Sem base para personalizar a mensagem: ' + g.motivo, { codigo: 'sem_personalizacao' });
+        ctx.personalizacao = g.frase;
+      }
       if (!ctx.instaInstituto) throw new HttpError(409, 'Cadastre o @ oficial do Instagram do Instituto em Ajustes (menu 11): a mensagem de abordagem o cita.', { codigo: 'sem_insta' });
       const w = ag.parametrosWhatsApp(e, ctx); variante = w.variante; params = JSON.stringify(w.params); texto = ag.preencher(variante, w.params);
     } else { const m = ag.textoEmail(e, base(), resumoProj); texto = m.texto; assunto = m.assunto; }
@@ -678,7 +717,7 @@ function register(c) {
     for (const e of cand) {
       for (const canal of ['whatsapp', 'email']) {
         if (!(await podeContatar(db, e, canal)).ok) continue;
-        try { await criarRascunho(db, e, canal, null); out.rascunhos++; break; } catch (err) { if (err.extra && err.extra.codigo === 'sem_insta') { out.sem_insta_instituto = (out.sem_insta_instituto || 0) + 1; break; } out.erros++; }
+        try { await criarRascunho(db, e, canal, null); out.rascunhos++; break; } catch (err) { if (err.extra && err.extra.codigo === 'sem_insta') { out.sem_insta_instituto = (out.sem_insta_instituto || 0) + 1; break; } if (err.extra && err.extra.codigo === 'sem_personalizacao') { out.sem_base = (out.sem_base || 0) + 1; continue; } out.erros++; }
       }
     }
     // 4) envia as mensagens JA APROVADAS pela equipe que ficaram esperando limite diario ou configuracao (so em horario comercial)

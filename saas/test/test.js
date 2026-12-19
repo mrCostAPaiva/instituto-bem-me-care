@@ -1,4 +1,4 @@
-process.env.DB_DRIVER = 'sqlite'; process.env.SESSION_SECRET = 'segredo-de-teste-com-mais-de-16'; process.env.COOKIE_INSECURE = '1';
+process.env.AG_PERSONALIZACAO_OFF = '1'; /* os testes antigos criam rascunhos sem base; o teste de personalizacao liga a regra */ process.env.DB_DRIVER = 'sqlite'; process.env.SESSION_SECRET = 'segredo-de-teste-com-mais-de-16'; process.env.COOKIE_INSECURE = '1';
 process.env.SETUP_TOKEN = 'token-instalacao-0123456789'; process.env.WEBHOOK_TOKEN = 'webhook-token-0123456789';
 const assert = require('assert');
 const { handle } = require('../lib/app');
@@ -407,6 +407,34 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual(AG.ipPrivado('169.254.169.254'), true); assert.strictEqual(AG.ipPrivado('192.168.1.1'), true); assert.strictEqual(AG.ipPrivado('93.184.216.34'), false); assert.strictEqual(AG.ipPrivado('::1'), true);
     } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; delete process.env.ANTHROPIC_API_KEY; }
   });
+  await t('personalizacao: a abertura nasce do site e das publicacoes, com evidencia conferida; sem base nao ha mensagem de WhatsApp', async () => {
+    const realFetch = global.fetch, realLookup = AG._deps.lookup; AG._deps.lookup = async () => [{ address: '93.184.216.34' }];
+    const ia = txt => async (url) => String(url).includes('anthropic') ? { ok: true, json: async () => ({ content: [{ type: 'text', text: txt }] }) } : fakeSite(htmlSite)();
+    const site = { titulo: 'Padaria Boa Massa', descricao: 'Padaria artesanal na Mooca com projeto social de doação de pães.', titulos: ['Padaria Boa Massa'], texto: 'Nosso projeto social de voluntariado apoia a comunidade.' };
+    const posts = [{ legenda: 'Hoje tem oficina de pães para a vizinhança, venha aprender com a gente!', permalink: 'https://www.instagram.com/p/x/', quando: '2026-12-10T10:00:00Z' }];
+    process.env.AG_PERSONALIZACAO_OFF = '0'; process.env.ANTHROPIC_API_KEY = 'sk-ant-teste-123456';
+    try {
+      const bom = JSON.stringify({ frase: 'Vimos o projeto social de doação de pães de vocês e admiramos o cuidado com a comunidade', base: ['projeto social de doação de pães'] });
+      global.fetch = ia(bom); let p = await AG.personalizar({ nome: 'Boa Massa' }, { site, posts }); assert.strictEqual(p.ok, true); assert.strictEqual(p.fonte, 'site'); assert(/\.$/.test(p.frase));
+      global.fetch = ia(JSON.stringify({ frase: 'Vimos a oficina de pães para a vizinhança e o carinho de vocês com o bairro', base: ['oficina de pães para a vizinhança'] })); p = await AG.personalizar({ nome: 'Boa Massa' }, { site, posts }); assert.strictEqual(p.ok, true); assert.strictEqual(p.fonte, 'instagram');
+      const ruim = { 'evidencia que nao existe': { frase: 'Vimos o projeto de reciclagem de vocês e admiramos o cuidado', base: ['projeto de reciclagem de vocês'] }, 'sem base': { frase: 'Vimos o projeto social de vocês, parabéns pelo trabalho', base: [] }, 'pede dinheiro': { frase: 'Vimos o projeto social de doação de pães e pedimos uma doação via Pix para o Instituto', base: ['projeto social de doação de pães'] }, 'alega curtida': { frase: 'Curtimos o projeto social de doação de pães que vocês mantêm no bairro', base: ['projeto social de doação de pães'] }, 'numero inventado': { frase: 'Vimos que o projeto social de doação de pães atende 3500 famílias por mês', base: ['projeto social de doação de pães'] }, 'nao cita a evidencia': { frase: 'Admiramos muito a empresa de vocês e o jeito de trabalhar', base: ['projeto social de doação de pães'] }, 'saude': { frase: 'Vimos o projeto social de doação de pães e o cuidado com pessoas com alzheimer', base: ['projeto social de doação de pães'] } };
+      for (const [k, v] of Object.entries(ruim)) { global.fetch = ia(JSON.stringify(v)); const r = await AG.personalizar({ nome: 'Boa Massa' }, { site, posts }); assert.strictEqual(r.ok, false, k); }
+      global.fetch = async () => { throw new Error('nao deveria chamar a IA sem texto'); }; assert.strictEqual((await AG.personalizar({ nome: 'X' }, { site: null, posts: [] })).ok, false);
+      /* sem IA conectada: nao ha mensagem, e o motivo aparece */
+      delete process.env.ANTHROPIC_API_KEY; global.fetch = fakeSite(htmlSite);
+      const sem = await call('POST', `/api/admin/empresas/${emp1}/rascunho`, { canal: 'whatsapp' }, adm); assert.strictEqual(sem.s, 409); assert(/Sem base para personalizar/.test(sem.j.erro), sem.j.erro);
+      /* com IA e site: gera a frase, guarda a evidencia e o rascunho sai no modelo personalizado */
+      process.env.ANTHROPIC_API_KEY = 'sk-ant-teste-123456'; global.fetch = ia(bom);
+      const g = await call('POST', `/api/admin/empresas/${emp1}/personalizar`, {}, adm); assert.strictEqual(g.s, 200); assert(g.j.base.length >= 1);
+      assert((await call('POST', `/api/admin/empresas/${emp1}/personalizar`, {}, amigo)).s === 403);
+      const d = (await call('GET', `/api/admin/empresas/${emp1}`, null, adm)).j; assert(d.empresa.resumo.personalizacao.frase.includes('projeto social de doação de pães'));
+      const r = await call('POST', `/api/admin/empresas/${emp1}/rascunho`, { canal: 'whatsapp' }, adm); assert.strictEqual(r.s, 200);
+      const m = (await call('GET', `/api/admin/empresas/${emp1}`, null, adm)).j.msgs.filter(x => x.canal === 'whatsapp' && x.status === 'rascunho').pop();
+      assert.strictEqual(m.variante, 'personalizada'); assert(m.texto.includes('projeto social de doação de pães') && /SAIR/.test(m.texto) && !/curtida|comentário/.test(m.texto));
+      /* reanalisar o site nao apaga a personalizacao */
+      await call('POST', `/api/admin/empresas/${emp1}/enriquecer`, {}, adm); assert((await call('GET', `/api/admin/empresas/${emp1}`, null, adm)).j.empresa.resumo.personalizacao);
+    } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; delete process.env.ANTHROPIC_API_KEY; process.env.AG_PERSONALIZACAO_OFF = '1'; }
+  });
   await t('agente: e-mail passa pela fila (rascunho, edicao, aprovacao, envio manual) e exige consentimento do canal', async () => {
     const r = await call('POST', `/api/admin/empresas/${emp1}/rascunho`, { canal: 'email' }, adm); assert.strictEqual(r.s, 200);
     assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${r.j.id}/marcar-enviada`, {}, adm)).s, 409);
@@ -425,8 +453,8 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       process.env.WHATSAPP_TOKEN = 'EAAG-token-de-teste-1234567890'; process.env.WHATSAPP_PHONE_ID = '12345'; process.env.WHATSAPP_TEMPLATE_PREFIXO = 'convite_empresa_amiga';
       let env = null; global.fetch = async (url, o) => { env = { url, body: JSON.parse(o.body), auth: o.headers.authorization }; return { ok: true, json: async () => ({ messages: [{ id: 'wamid.ENVIO1' }] }) }; };
       const ok1 = await call('POST', `/api/admin/empresa-msgs/${r.j.id}/aprovar`, {}, adm); assert.strictEqual(ok1.s, 200); assert.strictEqual(ok1.j.enviada, true);
-      assert.strictEqual(env.body.type, 'template'); assert.strictEqual(env.body.to, '5511988887766'); assert.strictEqual(env.body.template.name, 'convite_empresa_amiga_sem');
-      assert.strictEqual(env.body.template.components[0].parameters.length, 2); assert(WA.templateNome('sem') === 'convite_empresa_amiga_sem'); assert.strictEqual(env.body.template.components[0].parameters[0].text, '@boamassa'); assert(env.auth.startsWith('Bearer '));
+      assert.strictEqual(env.body.type, 'template'); assert.strictEqual(env.body.to, '5511988887766'); assert.strictEqual(env.body.template.name, 'convite_empresa_amiga_personalizada'); /* emp1 ganhou a frase no teste de personalizacao */
+      assert.strictEqual(env.body.template.components[0].parameters.length, 3); assert(env.body.template.components[0].parameters[1].text.includes('projeto social de doação de pães')); assert(WA.templateNome('sem') === 'convite_empresa_amiga_sem' && WA.templateNome('personalizada') === 'convite_empresa_amiga_personalizada'); assert.strictEqual(env.body.template.components[0].parameters[0].text, '@boamassa'); assert(env.auth.startsWith('Bearer '));
       const d = (await call('GET', `/api/admin/empresas/${emp1}`, null, adm)).j; const m = d.msgs.find(x => x.id === r.j.id); assert.strictEqual(m.status, 'enviada');
       // lista de saida bloqueia novo rascunho e envio
       await call('POST', `/api/admin/empresas/${emp1}/suprimir`, { motivo: 'teste' }, adm);
@@ -493,7 +521,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual((await call('GET', `/api/admin/empresas/${id}`, null, adm)).j.pode.whatsapp.ok, true);
     assert.strictEqual((await call('POST', `/api/admin/empresas/${id}/anonimizar`, {}, adm)).s, 200);
     const a = (await call('GET', `/api/admin/empresas/${id}`, null, adm)).j; assert.strictEqual(a.empresa.nome, 'Empresa removida'); assert.strictEqual(a.empresa.email, null); assert.strictEqual(a.msgs.length, 0);
-    const ag2 = (await call('GET', '/api/admin/agente', null, adm)).j; assert.strictEqual(ag2.whatsapp.configurado, false); assert.strictEqual(ag2.templates.length, 3); assert(ag2.templates[0].texto.includes('{{1}}') && ag2.templates[0].texto.includes('{{3}}'));
+    const ag2 = (await call('GET', '/api/admin/agente', null, adm)).j; assert.strictEqual(ag2.whatsapp.configurado, false); assert.strictEqual(ag2.templates.length, 4); assert(ag2.templates[0].texto.includes('{{1}}') && ag2.templates[0].texto.includes('{{3}}'));
   });
 
   /* ---------- Agente: lacunas do documento ---------- */

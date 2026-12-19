@@ -90,8 +90,7 @@ function verificarDesafio(q) {
   if (tk && q['hub.mode'] === 'subscribe' && Buffer.byteLength(v) === Buffer.byteLength(tk) && crypto.timingSafeEqual(Buffer.from(v), Buffer.from(tk))) return String(q['hub.challenge'] || '');
   return null;
 }
-// ultima publicacao publica de um perfil profissional (Business Discovery, API oficial, so leitura)
-async function ultimaPublicacao(handle) {
+async function midiaRecente(handle) {
   /* Business Discovery so existe na API com Login do Facebook (documentacao da Meta). Por isso usa SOMENTE as variaveis
      SOCIAL_TOKEN (token de Pagina/Facebook) e IG_USER_ID, ou a conexao em um clique feita pelo Login do Facebook; a feita pelo Login do Instagram nao entra aqui. */
   const tk = fbModo() ? ig.cx.token : env('SOCIAL_TOKEN'), ig0 = fbModo() ? ig.cx.ig : env('IG_USER_ID');
@@ -102,10 +101,15 @@ async function ultimaPublicacao(handle) {
   try {
     const r = await fetch('https://graph.facebook.com/v21.0/' + encodeURIComponent(ig0) + '?fields=' + campos, { signal: ac.signal, headers: { authorization: 'Bearer ' + tk } });
     const j = await r.json().catch(() => ({}));
-    const m = r.ok && j.business_discovery && j.business_discovery.media && j.business_discovery.media.data && j.business_discovery.media.data[0];
-    if (!m) return { ok: false, msg: 'Não consegui ler as publicações (o perfil precisa ser comercial ou de criador e público). Abra o perfil e descreva a publicação.' };
-    return { ok: true, permalink: String(m.permalink || ''), legenda: String(m.caption || ''), quando: m.timestamp || null };
+    const lista = r.ok && j.business_discovery && j.business_discovery.media && j.business_discovery.media.data;
+    if (!lista || !lista[0]) return { ok: false, msg: 'Não consegui ler as publicações (o perfil precisa ser comercial ou de criador e público). Abra o perfil e descreva a publicação.' };
+    return { ok: true, posts: lista.slice(0, 3).map(m => ({ permalink: String(m.permalink || ''), legenda: String(m.caption || ''), quando: m.timestamp || null })) };
   } catch (e) { return { ok: false, msg: 'Sem resposta da Meta agora. Tente de novo ou descreva a publicação.' }; } finally { clearTimeout(t); }
+}
+// ultima publicacao publica de um perfil profissional (Business Discovery, API oficial, so leitura)
+async function ultimaPublicacao(handle) {
+  const r = await midiaRecente(handle); if (!r.ok) return r;
+  const m = r.posts[0]; return { ok: true, permalink: m.permalink, legenda: m.legenda, quando: m.quando };
 }
 async function graph(caminho, corpo) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), 15000); let r;
@@ -485,4 +489,4 @@ function register(c) {
   R('POST', '/api/admin/social/pausar', async ({ db, user, body }) => { await grava(db, 'so_pausa_ate', new Date(Date.now() + 7 * 864e5).toISOString()); await grava(db, 'so_pausa_motivo', str(body.motivo, 120) || 'pausa manual da equipe'); await audit(db, user, 'social.pausar', null, {}); return { ok: true }; });
   R('POST', '/api/admin/social/retomar', async ({ db, user }) => { await grava(db, 'so_pausa_ate', ''); await grava(db, 'so_pausa_motivo', ''); await audit(db, user, 'social.retomar', null, {}); return { ok: true }; });
 }
-module.exports = { preparar, segredos, podePrivada, ehStoryMention, ultimaPublicacao, rotina: rotinaSocial, register, webhook, desautorizar, registrarExclusao, verificarDesafio, processarEntrada, parseEntrada, enviar, analisar, classificarRegras, configurado, urlsForaDoSite };
+module.exports = { preparar, segredos, podePrivada, ehStoryMention, ultimaPublicacao, midiaRecente, rotina: rotinaSocial, register, webhook, desautorizar, registrarExclusao, verificarDesafio, processarEntrada, parseEntrada, enviar, analisar, classificarRegras, configurado, urlsForaDoSite };
