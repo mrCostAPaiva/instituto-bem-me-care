@@ -62,9 +62,13 @@ function listaBairros(b, max) {
 /* onde buscar: cada bairro escolhido vira uma busca propria; sem bairros, usa a zona ou regiao como texto; sem nada, so a cidade */
 const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 /* sigla do estado (2 letras, maiuscula) ou '' se nao for um estado brasileiro */
+const NOME_UF = { AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais', PA: 'Pará', PB: 'Paraíba', PR: 'Paraná', PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins' };
 const ufDe = s => { const u = String(s == null ? '' : s).trim().toUpperCase(); return UFS.includes(u) ? u : ''; };
 function locais({ cidade, estado, zona, bairros }) {
-  const uf = ufDe(estado), cid = [limpaNome(cidade) || String(cidade || '').trim().slice(0, 60), uf].filter(Boolean).join(', '), z = limpaNome(zona), bs = listaBairros(bairros);
+  const uf = ufDe(estado), nc = limpaNome(cidade) || String(cidade || '').trim().slice(0, 60);
+  /* sem cidade, a busca cobre o estado inteiro */
+  if (!nc && uf) return ['estado de ' + NOME_UF[uf] + ', Brasil'];
+  const cid = [nc, uf].filter(Boolean).join(', '), z = limpaNome(zona), bs = listaBairros(bairros);
   if (bs.length) return bs.map(b => [b, cid].filter(Boolean).join(', '));
   return [[z, cid].filter(Boolean).join(', ')];
 }
@@ -111,8 +115,7 @@ function register(c) {
     if (!configurado()) throw bad('A busca no Google ainda não está conectada (falta a chave GOOGLE_PLACES_KEY na Vercel).');
     const consulta = str(body.consulta, 80), cidade = str(body.cidade, 60), estado = ufDe(body.estado), zona = str(body.zona, 60), bairros = listaBairros(body.bairros);
     if (consulta.length < 3) throw bad('Descreva o tipo de empresa, por exemplo "padaria" ou "clínica de fisioterapia".');
-    if (!cidade) throw bad('Informe a cidade ou o bairro. A busca é sempre local.');
-    if (!estado) throw bad('Escolha o estado da cidade: cidades de mesmo nome existem em estados diferentes.');
+    if (!estado) throw bad('Escolha o estado: cidades de mesmo nome existem em estados diferentes.');
     if (await limited(db, 'places:' + (user && user.id || 'adm'), 30, 3600)) throw new HttpError(429, 'Limite de 30 buscas por hora para controlar o custo da chave.');
     let achados;
     try { achados = await buscar({ consulta, cidade, estado, zona, bairros, contato: body.contato === true, amplo: body.amplo === true }); }
@@ -128,4 +131,4 @@ function register(c) {
     return { total: lista.length, variacoes: achados.variacoes, locais: achados.locais, amplo: body.amplo === true, resultados: lista.map(a => Object.assign({}, a, { ja_cadastrada: cad[a.place_id] || null })) };
   });
 }
-module.exports = { register, buscar, ufDe, UFS, configurado, variacoes, locais, listaBairros, lerBairros, _deps };
+module.exports = { register, buscar, ufDe, UFS, NOME_UF, configurado, variacoes, locais, listaBairros, lerBairros, _deps };
