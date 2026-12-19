@@ -73,7 +73,7 @@ async function responder(messages, ctx) {
       body: JSON.stringify({ model: process.env.CHAT_MODEL || 'claude-haiku-5-5', max_tokens: 450, system: baseConhecimento(ctx), messages })
     });
   } catch (e) { const er = new Error('upstream'); er.code = 'UPSTREAM'; throw er; } finally { clearTimeout(t); }
-  if (!r.ok) { let d = ''; try { d = (await r.text()).slice(0, 200); } catch (e) { /* */ } console.error('anthropic', r.status, d); const er = new Error('upstream'); er.code = 'UPSTREAM'; throw er; }
+  if (!r.ok) { let d = ''; try { d = (await r.text()).slice(0, 200); } catch (e) { /* */ } console.error('anthropic', r.status, d); const er = new Error('upstream'); er.code = 'UPSTREAM'; er.status = r.status; throw er; }
   const j = await r.json();
   let text = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
   const encaminhar = text.includes(MARCA);
@@ -83,7 +83,11 @@ async function responder(messages, ctx) {
   return { resposta: text, encaminhar: enc };
 }
 /* chamada generica ao modelo (usada pelo agente de empresas): devolve o texto ou lanca CHAT_OFF/UPSTREAM */
-async function chamar({ system, messages, max_tokens = 500, model }) {
+async function chamar(args, _tentativa) {
+  try { return await chamar1(args); }
+  catch (e) { if (!_tentativa && e && (e.status === 429 || e.status === 529)) { await new Promise(r => setTimeout(r, 2500)); return chamar(args, 1); } throw e; }
+}
+async function chamar1({ system, messages, max_tokens = 500, model }) {
   const key = String(process.env.ANTHROPIC_API_KEY || '').trim();
   if (!key) { const e = new Error('chat_off'); e.code = 'CHAT_OFF'; throw e; }
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 25000);
@@ -93,7 +97,7 @@ async function chamar({ system, messages, max_tokens = 500, model }) {
       headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({ model: model || process.env.CHAT_MODEL || 'claude-haiku-5-5', max_tokens, system, messages }) });
   } catch (e) { const er = new Error('upstream'); er.code = 'UPSTREAM'; throw er; } finally { clearTimeout(t); }
-  if (!r.ok) { let d = ''; try { d = (await r.text()).slice(0, 200); } catch (e) { /* */ } console.error('anthropic', r.status, d); const er = new Error('upstream'); er.code = 'UPSTREAM'; throw er; }
+  if (!r.ok) { let d = ''; try { d = (await r.text()).slice(0, 200); } catch (e) { /* */ } console.error('anthropic', r.status, d); const er = new Error('upstream'); er.code = 'UPSTREAM'; er.status = r.status; throw er; }
   const j = await r.json();
   return (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
 }

@@ -90,7 +90,8 @@ function verificarDesafio(q) {
   if (tk && q['hub.mode'] === 'subscribe' && Buffer.byteLength(v) === Buffer.byteLength(tk) && crypto.timingSafeEqual(Buffer.from(v), Buffer.from(tk))) return String(q['hub.challenge'] || '');
   return null;
 }
-async function midiaRecente(handle) {
+async function midiaRecente(handle, db) {
+  if (db) { try { await ig.carregar(db); } catch (e) { /* segue com o que ja esta em memoria */ } } /* a conexao e carregada do banco; fora das rotas de Redes ela nao estava em memoria */
   /* Business Discovery so existe na API com Login do Facebook (documentacao da Meta). Por isso usa SOMENTE as variaveis
      SOCIAL_TOKEN (token de Pagina/Facebook) e IG_USER_ID, ou a conexao em um clique feita pelo Login do Facebook; a feita pelo Login do Instagram nao entra aqui. */
   const tk = fbModo() ? ig.cx.token : env('SOCIAL_TOKEN'), ig0 = fbModo() ? ig.cx.ig : env('IG_USER_ID');
@@ -107,8 +108,8 @@ async function midiaRecente(handle) {
   } catch (e) { return { ok: false, msg: 'Sem resposta da Meta agora. Tente de novo ou descreva a publicação.' }; } finally { clearTimeout(t); }
 }
 // ultima publicacao publica de um perfil profissional (Business Discovery, API oficial, so leitura)
-async function ultimaPublicacao(handle) {
-  const r = await midiaRecente(handle); if (!r.ok) return r;
+async function ultimaPublicacao(handle, db) {
+  const r = await midiaRecente(handle, db); if (!r.ok) return r;
   const m = r.posts[0]; return { ok: true, permalink: m.permalink, legenda: m.legenda, quando: m.quando };
 }
 async function graph(caminho, corpo) {

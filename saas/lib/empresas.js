@@ -425,7 +425,7 @@ function register(c) {
     const cg = await cfgAg(db); let site = null, posts = [];
     if (e.site) { try { site = await ag.lerSite(e.site); } catch (er) { /* sem site legivel: segue so com o Instagram */ } }
     const h = ag.handleInsta(e.instagram); let igMsg = h ? '' : 'sem Instagram cadastrado';
-    if (h) { const m = await require('./social').midiaRecente(h); if (m.ok) posts = m.posts; else igMsg = m.msg; }
+    if (h) { const m = await require('./social').midiaRecente(h, db); if (m.ok) posts = m.posts; else igMsg = m.msg; }
     const p = await ag.personalizar(e, { site, posts, atividade: r0.atividade, projeto: cg.ag_resumo_projeto });
     if (!p.ok) {
       const motivo = p.motivo + (igMsg ? ' (Instagram: ' + igMsg + ')' : '');
@@ -639,7 +639,7 @@ function register(c) {
     const i = (await db.q(`SELECT * FROM @empresa_interacoes WHERE id = $1`, [params.id]))[0]; if (!i) throw new HttpError(404, 'Tarefa não encontrada.');
     if (i.status !== 'pendente' || i.rede !== 'instagram') throw new HttpError(409, 'Só vale para tarefas pendentes do Instagram.');
     const h = ag.handleInsta(i.alvo_url); if (!h) throw new HttpError(409, 'Não consegui identificar o @ da empresa.');
-    const r = await require('./social').ultimaPublicacao(h);
+    const r = await require('./social').ultimaPublicacao(h, db);
     if (!r.ok) throw new HttpError(409, r.msg);
     const e = await get(db, i.empresa_id), detalhe = ag.limpaTrecho(r.legenda.replace(/#\S+|@\S+|https?:\/\/\S+/g, ' '));
     await db.q(`UPDATE @empresa_interacoes SET post_url = $1, publicacao = $2 WHERE empresa_id = $3 AND rede = 'instagram' AND status = 'pendente'`, [r.permalink, detalhe, i.empresa_id]);
@@ -704,7 +704,7 @@ function register(c) {
           for (const tipo of ['curtir', 'comentar']) { await db.q(`INSERT INTO @empresa_interacoes (id, empresa_id, rede, tipo, alvo_url, texto, status, created_at) VALUES ($1,$2,$3,$4,$5,$6,'pendente',$7)`, [uid(), e.id, rede, tipo, url, tipo === 'comentar' ? ag.comentarioSugerido(e) : null, nowIso()]); out.tarefas++; }
         }
         if (e.instagram) {
-          const h = ag.handleInsta(e.instagram), r = h ? await require('./social').ultimaPublicacao(h) : { ok: false };
+          const h = ag.handleInsta(e.instagram), r = h ? await require('./social').ultimaPublicacao(h, db) : { ok: false };
           if (r.ok) { const d = ag.limpaTrecho(r.legenda.replace(/#\S+|@\S+|https?:\/\/\S+/g, ' ')); await db.q(`UPDATE @empresa_interacoes SET post_url = $1, publicacao = $2 WHERE empresa_id = $3 AND rede = 'instagram'`, [r.permalink, d, e.id]); if (d.length >= 8) await db.q(`UPDATE @empresa_interacoes SET texto = $1 WHERE empresa_id = $2 AND rede = 'instagram' AND tipo = 'comentar'`, [ag.comentarioSugerido(e, d), e.id]); out.publicacoes_lidas = (out.publicacoes_lidas || 0) + 1; }
         }
         await evento(db, null, 'interacao_planejada', e.id, {});
