@@ -103,7 +103,7 @@ async function midiaRecente(handle, db) {
     const r = await fetch('https://graph.facebook.com/v21.0/' + encodeURIComponent(ig0) + '?fields=' + campos, { signal: ac.signal, headers: { authorization: 'Bearer ' + tk } });
     const j = await r.json().catch(() => ({}));
     const lista = r.ok && j.business_discovery && j.business_discovery.media && j.business_discovery.media.data;
-    if (!lista || !lista[0]) return { ok: false, msg: 'Não consegui ler as publicações (o perfil precisa ser comercial ou de criador e público). Abra o perfil e descreva a publicação.' };
+    if (!lista || !lista[0]) { const det = j && j.error && j.error.message ? ' [Meta: ' + String(j.error.message).replace(/[\r\n]+/g, ' ').slice(0, 140) + (j.error.code ? ', código ' + j.error.code : '') + ']' : (r.ok ? ' [a Meta não devolveu publicações]' : ' [HTTP ' + r.status + ']'); return { ok: false, msg: 'Não consegui ler as publicações (o perfil precisa ser comercial ou de criador e público). Abra o perfil e descreva a publicação.' + det }; }
     return { ok: true, posts: lista.slice(0, 3).map(m => ({ permalink: String(m.permalink || ''), legenda: String(m.caption || ''), quando: m.timestamp || null })) };
   } catch (e) { return { ok: false, msg: 'Sem resposta da Meta agora. Tente de novo ou descreva a publicação.' }; } finally { clearTimeout(t); }
 }

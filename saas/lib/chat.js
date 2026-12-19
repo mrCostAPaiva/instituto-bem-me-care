@@ -73,7 +73,7 @@ async function responder(messages, ctx) {
       body: JSON.stringify({ model: process.env.CHAT_MODEL || 'claude-haiku-5-5', max_tokens: 450, system: baseConhecimento(ctx), messages })
     });
   } catch (e) { const er = new Error('upstream'); er.code = 'UPSTREAM'; throw er; } finally { clearTimeout(t); }
-  if (!r.ok) { let d = ''; try { d = (await r.text()).slice(0, 200); } catch (e) { /* */ } console.error('anthropic', r.status, d); const er = new Error('upstream'); er.code = 'UPSTREAM'; er.status = r.status; throw er; }
+  if (!r.ok) { let d = ''; try { d = (await r.text()).slice(0, 200); } catch (e) { /* */ } console.error('anthropic', r.status, d); const er = new Error('upstream'); er.code = 'UPSTREAM'; er.status = r.status; try { er.detalhe = String((JSON.parse(d).error || {}).message || '').replace(/[\r\n]+/g, ' ').slice(0, 160); } catch (x) { er.detalhe = ''; } throw er; }
   const j = await r.json();
   let text = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
   const encaminhar = text.includes(MARCA);
