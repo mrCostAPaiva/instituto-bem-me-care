@@ -765,6 +765,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     PL._deps.fetch = async (u, o) => { const b = JSON.parse(o.body); qs.push(b.textQuery); return { ok: true, json: async () => ({ places: [{ id: 'Z' + qs.length, displayName: { text: 'X' } }] }) }; };
     try {
       assert.deepStrictEqual(PL.locais({ cidade: 'São Paulo' }), ['São Paulo']);
+      assert.deepStrictEqual(PL.locais({ cidade: 'São Paulo', estado: 'sp' }), ['São Paulo, SP']); assert.deepStrictEqual(PL.locais({ cidade: 'Recife', estado: 'pe', zona: 'Recife Antigo', bairros: ['Boa Vista'] }), ['Boa Vista, Recife, PE']); assert.strictEqual(PL.ufDe('XX'), ''); assert.strictEqual(PL.ufDe(' rj '), 'RJ');
       assert.deepStrictEqual(PL.locais({ cidade: 'São Paulo', zona: 'Zona Leste' }), ['Zona Leste, São Paulo']);
       assert.deepStrictEqual(PL.locais({ cidade: 'Recife', zona: 'Recife Antigo' }), ['Recife Antigo, Recife']);
       assert.deepStrictEqual(PL.locais({ cidade: 'São Paulo', zona: 'Zona Leste', bairros: ['Mooca', 'mooca', ' Tatuapé ', '<b>x</b>', '', 'a'] }), ['Mooca, São Paulo', 'Tatuapé, São Paulo']);
@@ -781,44 +782,45 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const PL = require('../lib/places'); const realFetch = global.fetch;
     assert.deepStrictEqual(PL.lerBairros('Claro! ["Mooca", "Tatuapé", "mooca", 3, "<x>"] fim'), ['Mooca', 'Tatuapé']);
     assert.deepStrictEqual(PL.lerBairros('não sei'), []); assert.deepStrictEqual(PL.lerBairros('[quebrado'), []); assert.deepStrictEqual(PL.lerBairros('[]'), []);
-    assert.strictEqual((await call('POST', '/api/admin/places/bairros', { cidade: 'São Paulo', zona: 'Zona Leste' }, amigo)).s, 403);
+    assert.strictEqual((await call('POST', '/api/admin/places/bairros', { estado: 'SP', cidade: 'São Paulo', zona: 'Zona Leste' }, amigo)).s, 403);
     delete process.env.ANTHROPIC_API_KEY;
-    const sem = await call('POST', '/api/admin/places/bairros', { cidade: 'São Paulo', zona: 'Zona Leste' }, adm); assert.strictEqual(sem.s, 400); assert(/ANTHROPIC_API_KEY/.test(sem.j.erro));
+    const sem = await call('POST', '/api/admin/places/bairros', { estado: 'SP', cidade: 'São Paulo', zona: 'Zona Leste' }, adm); assert.strictEqual(sem.s, 400); assert(/ANTHROPIC_API_KEY/.test(sem.j.erro));
     process.env.ANTHROPIC_API_KEY = 'sk-teste'; let enviado = null;
     global.fetch = async (u, o) => { enviado = JSON.parse(o.body); return { ok: true, json: async () => ({ content: [{ type: 'text', text: '["Mooca","Tatuapé","Penha"]' }] }) }; };
     try {
-      assert.strictEqual((await call('POST', '/api/admin/places/bairros', { cidade: 'São Paulo' }, adm)).s, 400);
+      assert.strictEqual((await call('POST', '/api/admin/places/bairros', { estado: 'SP', cidade: 'São Paulo' }, adm)).s, 400);
       assert.strictEqual((await call('POST', '/api/admin/places/bairros', { zona: 'Zona Leste' }, adm)).s, 400);
-      const r = await call('POST', '/api/admin/places/bairros', { cidade: 'São Paulo', zona: 'Zona Leste' }, adm); assert.strictEqual(r.s, 200); assert.deepStrictEqual(r.j.bairros, ['Mooca', 'Tatuapé', 'Penha']); assert(/Confira/.test(r.j.aviso));
+      const r = await call('POST', '/api/admin/places/bairros', { estado: 'SP', cidade: 'São Paulo', zona: 'Zona Leste' }, adm); assert.strictEqual(r.s, 200); assert.deepStrictEqual(r.j.bairros, ['Mooca', 'Tatuapé', 'Penha']); assert(/Confira/.test(r.j.aviso));
       assert(/Nao invente/.test(enviado.system)); assert(enviado.messages[0].content.includes('Zona Leste'));
       global.fetch = async () => ({ ok: true, json: async () => ({ content: [{ type: 'text', text: '[]' }] }) });
-      const v = await call('POST', '/api/admin/places/bairros', { cidade: 'Cidade X', zona: 'Zona Y' }, adm); assert.deepStrictEqual(v.j.bairros, []); assert(/não tem certeza/.test(v.j.aviso));
+      const v = await call('POST', '/api/admin/places/bairros', { estado: 'SP', cidade: 'Cidade X', zona: 'Zona Y' }, adm); assert.deepStrictEqual(v.j.bairros, []); assert(/não tem certeza/.test(v.j.aviso));
       global.fetch = async () => ({ ok: false, status: 500, text: async () => 'x' });
-      assert.strictEqual((await call('POST', '/api/admin/places/bairros', { cidade: 'São Paulo', zona: 'Zona Leste' }, adm)).s, 502);
+      assert.strictEqual((await call('POST', '/api/admin/places/bairros', { estado: 'SP', cidade: 'São Paulo', zona: 'Zona Leste' }, adm)).s, 502);
     } finally { global.fetch = realFetch; delete process.env.ANTHROPIC_API_KEY; }
   });
   await t('places: busca oficial com campos minimos, limites, duplicidade por place_id e entrada sem consentimento', async () => {
     const PL = require('../lib/places'); const real = PL._deps.fetch; const chamadas = [];
-    assert.strictEqual((await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', cidade: 'Mooca' }, adm)).s, 400);
+    assert.strictEqual((await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', estado: 'SP', cidade: 'Mooca' }, adm)).s, 400);
     process.env.GOOGLE_PLACES_KEY = 'AIza-chave-de-teste-1234567890-abcdef';
+    for (const est of [undefined, '', 'XX', 'São Paulo']) { const sem = await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', cidade: 'Mooca', estado: est }, adm); assert.strictEqual(sem.s, 400); assert(/estado/i.test(sem.j.erro)); }
     PL._deps.fetch = async (u, o) => { chamadas.push({ u: String(u), h: o.headers, b: JSON.parse(o.body) }); return { ok: true, json: async () => ({ places: [{ id: 'PID1', displayName: { text: 'Padaria Estrela' }, formattedAddress: 'Rua A, 10 - Mooca, São Paulo', googleMapsUri: 'https://maps.google.com/?cid=1', businessStatus: 'OPERATIONAL', primaryTypeDisplayName: { text: 'Padaria' }, websiteUri: 'https://estrela.com.br' }, { id: 'PID2', displayName: { text: 'Pão Dourado' }, formattedAddress: 'Rua B, 20' }, { displayName: { text: 'sem id' } }] }) }; };
     try {
-      assert.strictEqual((await call('POST', '/api/admin/places/buscar', { consulta: 'pa', cidade: 'Mooca' }, adm)).s, 400);
+      assert.strictEqual((await call('POST', '/api/admin/places/buscar', { consulta: 'pa', estado: 'SP', cidade: 'Mooca' }, adm)).s, 400);
       assert.strictEqual((await call('POST', '/api/admin/places/buscar', { consulta: 'padaria' }, adm)).s, 400);
-      assert.strictEqual((await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', cidade: 'Mooca' }, amigo)).s, 403);
-      const r = await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', cidade: 'Mooca, São Paulo' }, adm); assert.strictEqual(r.s, 200); assert.strictEqual(r.j.resultados.length, 2);
+      assert.strictEqual((await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', estado: 'SP', cidade: 'Mooca' }, amigo)).s, 403);
+      const r = await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', estado: 'SP', cidade: 'Mooca, São Paulo' }, adm); assert.strictEqual(r.s, 200); assert.strictEqual(r.j.resultados.length, 2);
       const c = chamadas[0]; assert(c.u.endsWith('/v1/places:searchText')); assert(!c.h['x-goog-fieldmask'].includes('websiteUri')); assert.strictEqual(c.b.regionCode, 'BR'); assert(c.b.textQuery.includes('padaria'));
       assert.strictEqual(r.j.resultados[0].nome, 'Padaria Estrela');
-      await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', cidade: 'Mooca', contato: true }, adm); assert(chamadas[1].h['x-goog-fieldmask'].includes('websiteUri'));
+      await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', estado: 'SP', cidade: 'Mooca', contato: true }, adm); assert(chamadas[1].h['x-goog-fieldmask'].includes('websiteUri'));
       // cadastrar a partir do resultado: entra sem consentimento, na fila de permissao
       const add = await call('POST', '/api/admin/empresas', { nome: 'Padaria Estrela', cidade: 'São Paulo', place_id: 'PID1', origem: 'google_places' }, adm); assert.strictEqual(add.s, 200);
       const d = (await call('GET', `/api/admin/empresas/${add.j.id}`, null, adm)).j; assert.strictEqual(d.empresa.origem, 'google_places'); assert(!d.empresa.cons_email_at && !d.empresa.cons_whatsapp_at); assert(d.convite && d.convite.includes('/#/empresa-amiga?c=')); assert(d.maps.includes('PID1'));
       assert.strictEqual((await call('GET', '/api/admin/empresas?permissao=1', null, adm)).j.empresas.some(x => x.id === add.j.id), true);
       assert.strictEqual((await call('POST', '/api/admin/empresas', { nome: 'Outro nome', place_id: 'PID1', origem: 'google_places' }, adm)).s, 409);
-      const r2 = await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', cidade: 'Mooca' }, adm); assert.strictEqual(r2.j.resultados.find(x => x.place_id === 'PID1').ja_cadastrada, add.j.id); assert.strictEqual(r2.j.resultados.find(x => x.place_id === 'PID2').ja_cadastrada, null);
+      const r2 = await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', estado: 'SP', cidade: 'Mooca' }, adm); assert.strictEqual(r2.j.resultados.find(x => x.place_id === 'PID1').ja_cadastrada, add.j.id); assert.strictEqual(r2.j.resultados.find(x => x.place_id === 'PID2').ja_cadastrada, null);
       // erro do Google nao vaza detalhe e orienta
       PL._deps.fetch = async () => ({ ok: false, status: 403, json: async () => ({ error: { message: 'API key not valid', status: 'PERMISSION_DENIED' } }) });
-      const e = await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', cidade: 'Mooca' }, adm); assert.strictEqual(e.s, 502); assert(/Places API/.test(e.j.erro)); assert(!/AIza/.test(JSON.stringify(e.j)));
+      const e = await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', estado: 'SP', cidade: 'Mooca' }, adm); assert.strictEqual(e.s, 502); assert(/Places API/.test(e.j.erro)); assert(!/AIza/.test(JSON.stringify(e.j)));
     } finally { PL._deps.fetch = real; delete process.env.GOOGLE_PLACES_KEY; }
   });
   await t('rotina: agendador exige segredo; le sites, prepara rascunhos, nao reenvia descartados e nunca contorna travas', async () => {
