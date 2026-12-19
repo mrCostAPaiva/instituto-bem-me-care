@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const env = k => String(process.env[k] || '').trim();
 const configurado = () => !!(env('WHATSAPP_TOKEN').length > 20 && env('WHATSAPP_PHONE_ID'));
 const PREFIXO = () => env('WHATSAPP_TEMPLATE_PREFIXO') || 'convite_empresa_amiga_v3';
-const VARIANTES = ['recente', 'anterior', 'sem'];
+const VARIANTES = ['recente', 'anterior', 'personalizada', 'sem'];
 const templateNome = v => PREFIXO() + '_' + (VARIANTES.includes(v) ? v : 'sem');
 const limpaParam = s => String(s || '').replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 300);
 
