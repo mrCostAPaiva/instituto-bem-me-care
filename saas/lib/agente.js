@@ -58,7 +58,13 @@ async function baixar(url) {
   }
   throw new Error('Redirecionamentos demais.');
 }
-const ent = s => String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (m, n) => String.fromCharCode(Number(n)));
+const ENT_NOMES = { amp: '&', quot: '"', apos: "'", nbsp: ' ', lt: '<', gt: '>', ndash: '–', mdash: '—', hellip: '…', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', copy: '©', reg: '®', bull: '•', middot: '·', laquo: '«', raquo: '»', ordm: 'º', ordf: 'ª', deg: '°',
+  aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', Aacute: 'Á', Eacute: 'É', Iacute: 'Í', Oacute: 'Ó', Uacute: 'Ú', agrave: 'à', Agrave: 'À', acirc: 'â', ecirc: 'ê', ocirc: 'ô', Acirc: 'Â', Ecirc: 'Ê', Ocirc: 'Ô', atilde: 'ã', otilde: 'õ', Atilde: 'Ã', Otilde: 'Õ', ccedil: 'ç', Ccedil: 'Ç', uuml: 'ü', ntilde: 'ñ' };
+/* decodifica entidades HTML (nomeadas, decimais e hexadecimais); o que nao conhece fica como estava */
+const ent = s => String(s || '').replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z][a-z0-9]{1,8}));/gi, (m, h, d, n) => {
+  try { if (h || d) return String.fromCodePoint(h ? parseInt(h, 16) : Number(d)); } catch (e) { return m; }
+  return Object.prototype.hasOwnProperty.call(ENT_NOMES, n) ? ENT_NOMES[n] : (ENT_NOMES[String(n).toLowerCase()] !== undefined && n === String(n).toLowerCase() ? ENT_NOMES[n.toLowerCase()] : m);
+});
 function meta(html, nome) {
   const re = new RegExp('<meta[^>]+(?:name|property)=["\']' + nome + '["\'][^>]*>', 'i'); const m = html.match(re); if (!m) return '';
   const c = m[0].match(/content=["']([^"']*)["']/i); return c ? ent(c[1]).trim() : '';
@@ -68,7 +74,15 @@ function extrair(html, url) {
   const descricao = meta(html, 'description') || meta(html, 'og:description');
   const sem = html.replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, ' ');
   const heads = [...sem.matchAll(/<h[12][^>]*>([\s\S]*?)<\/h[12]>/gi)].map(m => ent(m[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()).filter(x => x.length > 2).slice(0, 8);
-  const texto = ent(sem.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 3000);
+  /* o texto util fica em paragrafos, titulos e itens longos; menu, cabecalho e rodape (curtos e repetidos) ficam de fora. Reserva: a pagina inteira */
+  const miolo = (/<main[\s\S]*?<\/main>/i.exec(sem) || /<article[\s\S]*?<\/article>/i.exec(sem) || [sem])[0].replace(/<(nav|header|footer|aside|form|menu)[\s\S]*?<\/\1>/gi, ' ');
+  const vistos = new Set(), blocos = [];
+  for (const m of miolo.matchAll(/<(p|h[1-4]|li|blockquote|figcaption|td)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
+    const t = ent(m[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim(), k = t.toLowerCase();
+    if (t.length >= 30 && !vistos.has(k)) { vistos.add(k); blocos.push(t); }
+  }
+  const util = blocos.join(' ');
+  const texto = (util.length >= 200 ? util : ent(sem.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()).slice(0, 3000);
   const redes = perfisDe(html);
   return { url, titulo: titulo.slice(0, 160), descricao: descricao.slice(0, 400), titulos: heads, texto, redes };
 }
