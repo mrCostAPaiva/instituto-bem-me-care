@@ -1241,7 +1241,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     try {
       await limpa();
       let dg = await call('GET', '/api/admin/social/conexao', null, adm); assert.strictEqual(dg.s, 200);
-      assert(dg.j.conectar_fb_url.startsWith('https://www.facebook.com/v21.0/dialog/oauth?') && dg.j.conectar_fb_url.includes('client_id=222') && dg.j.conectar_fb_url.includes('instagram_manage_messages') && dg.j.conectar_fb_url.includes('pages_messaging'));
+      assert(dg.j.conectar_fb_url.startsWith('https://www.facebook.com/v21.0/dialog/oauth?') && dg.j.conectar_fb_url.includes('client_id=222') && dg.j.conectar_fb_url.includes('instagram_manage_messages') && dg.j.conectar_fb_url.includes('pages_messaging') && dg.j.conectar_fb_url.includes('instagram_manage_insights'));
       assert.strictEqual(dg.j.conectar_url, ''); assert(!JSON.stringify(dg.j).includes('seg-meta-fb-xyz'));
       assert(!dg.j.conectar_fb_url.includes('config_id=') && dg.j.conectar_fb_url.includes('scope='), 'sem META_CONFIG_ID: formato classico com scope');
       process.env.META_CONFIG_ID = '1684369683180213';
