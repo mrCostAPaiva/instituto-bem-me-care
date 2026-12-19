@@ -765,7 +765,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     PL._deps.fetch = async (u, o) => { const b = JSON.parse(o.body); qs.push(b.textQuery); return { ok: true, json: async () => ({ places: [{ id: 'Z' + qs.length, displayName: { text: 'X' } }] }) }; };
     try {
       assert.deepStrictEqual(PL.locais({ cidade: 'São Paulo' }), ['São Paulo']);
-      assert.deepStrictEqual(PL.locais({ cidade: 'São Paulo', estado: 'sp' }), ['São Paulo, SP']); assert.deepStrictEqual(PL.locais({ cidade: 'Recife', estado: 'pe', zona: 'Recife Antigo', bairros: ['Boa Vista'] }), ['Boa Vista, Recife, PE']); assert.strictEqual(PL.ufDe('XX'), ''); assert.strictEqual(PL.ufDe(' rj '), 'RJ');
+      assert.deepStrictEqual(PL.locais({ cidade: 'São Paulo', estado: 'sp' }), ['São Paulo, SP']); assert.deepStrictEqual(PL.locais({ cidade: 'Recife', estado: 'pe', zona: 'Recife Antigo', bairros: ['Boa Vista'] }), ['Boa Vista, Recife, PE']); assert.deepStrictEqual(PL.locais({ estado: 'rj' }), ['estado de Rio de Janeiro, Brasil']); assert.strictEqual(Object.keys(PL.NOME_UF).length, 27); assert(PL.UFS.every(u => PL.NOME_UF[u])); assert.strictEqual(PL.ufDe('XX'), ''); assert.strictEqual(PL.ufDe(' rj '), 'RJ');
       assert.deepStrictEqual(PL.locais({ cidade: 'São Paulo', zona: 'Zona Leste' }), ['Zona Leste, São Paulo']);
       assert.deepStrictEqual(PL.locais({ cidade: 'Recife', zona: 'Recife Antigo' }), ['Recife Antigo, Recife']);
       assert.deepStrictEqual(PL.locais({ cidade: 'São Paulo', zona: 'Zona Leste', bairros: ['Mooca', 'mooca', ' Tatuapé ', '<b>x</b>', '', 'a'] }), ['Mooca, São Paulo', 'Tatuapé, São Paulo']);
@@ -807,6 +807,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     try {
       assert.strictEqual((await call('POST', '/api/admin/places/buscar', { consulta: 'pa', estado: 'SP', cidade: 'Mooca' }, adm)).s, 400);
       assert.strictEqual((await call('POST', '/api/admin/places/buscar', { consulta: 'padaria' }, adm)).s, 400);
+      { const n0 = chamadas.length; const so = await call('POST', '/api/admin/places/buscar', { consulta: 'banco', estado: 'MG' }, adm); assert.strictEqual(so.s, 200, 'estado sem cidade busca o estado inteiro'); assert(/estado de Minas Gerais/.test(chamadas[n0].b.textQuery), chamadas[n0].b.textQuery); chamadas.length = n0; }
       assert.strictEqual((await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', estado: 'SP', cidade: 'Mooca' }, amigo)).s, 403);
       const r = await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', estado: 'SP', cidade: 'Mooca, São Paulo' }, adm); assert.strictEqual(r.s, 200); assert.strictEqual(r.j.resultados.length, 2);
       const c = chamadas[0]; assert(c.u.endsWith('/v1/places:searchText')); assert(!c.h['x-goog-fieldmask'].includes('websiteUri')); assert.strictEqual(c.b.regionCode, 'BR'); assert(c.b.textQuery.includes('padaria'));
