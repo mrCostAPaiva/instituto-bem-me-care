@@ -77,6 +77,8 @@ function extrair(html, url) {
    trava de enderecos e o mesmo identificador do agente. Nada e curtido, seguido ou comentado: so se descobre o endereco do perfil. */
 const INSTA_RESERVADOS = /^(p|reel|reels|tv|explore|accounts|stories|direct|about|legal|developer|web|share|sharer|privacy|terms|login|oauth|hashtag|locations|embed)$/i;
 const FACE_RESERVADOS = /^(sharer|sharer\.php|share|share\.php|plugins|tr|dialog|login|login\.php|policies|help|events|watch|public|people|hashtag|photo|photo\.php|permalink\.php|story\.php|l\.php|profile\.php|home\.php|tr\.php|v\d+\.\d+)$/i;
+/* perfis das proprias plataformas e dos construtores de site (rodape padrao de Wix, WhatsApp, Meta...): nunca sao da empresa */
+const PERFIL_GENERICO = /^(whatsapp|instagram|facebook|meta|brand|business|wix\w*|wordpress|google|youtube|tiktok|twitter|x|linkedin|ig_xsite_user_info|cnesms)$/i;
 const REDE_RE = /https?:\/\/(?:[a-z0-9-]+\.)?(instagram\.com|instagr\.am|facebook\.com|fb\.com|fb\.me|linkedin\.com\/company)\/([A-Za-z0-9_.\-\/]+)/gi;
 const HUB_RE = /https?:\/\/(?:www\.)?(?:linktr\.ee|beacons\.ai|bio\.link|campsite\.bio|lnk\.bio|taplink\.cc|linkin\.bio|allmylinks\.com|solo\.to|direct\.me)\/[A-Za-z0-9_.\-]{2,40}/i;
 function perfisDe(html) {
@@ -87,10 +89,10 @@ function perfisDe(html) {
     let url = null;
     if (rede === 'instagram.com' || rede === 'instagr.am') {
       let hd = seg[0]; if (hd === '_u' && seg[1]) hd = seg[1]; // link profundo do aplicativo: instagram.com/_u/usuario
-      if (INSTA_RESERVADOS.test(hd) || !/^[A-Za-z0-9._]{2,30}$/.test(hd) || /\.(php|html?|js|css|png|jpe?g|svg)$/i.test(hd)) continue;
+      if (INSTA_RESERVADOS.test(hd) || PERFIL_GENERICO.test(hd) ||!/^[A-Za-z0-9._]{2,30}$/.test(hd) || /\.(php|html?|js|css|png|jpe?g|svg)$/i.test(hd)) continue;
       url = 'https://www.instagram.com/' + hd;
     } else if (rede === 'facebook.com' || rede === 'fb.com' || rede === 'fb.me') {
-      if (FACE_RESERVADOS.test(seg[0])) continue;
+      if (FACE_RESERVADOS.test(seg[0]) || PERFIL_GENERICO.test(seg[0])) continue;
       const cam = seg[0].toLowerCase() === 'pages' ? seg.slice(0, 3) : seg.slice(0, 1);
       if (cam.join('/').length < 2 || /\.(php|html?|js|css|png|jpe?g|svg)$/i.test(cam[cam.length - 1])) continue;
       url = 'https://www.facebook.com/' + cam.join('/');
