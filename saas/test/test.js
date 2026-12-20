@@ -1114,6 +1114,34 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual((await call('GET', `/api/admin/empresas/${id}`, null, adm)).j.pode.email.ok, false);
     assert((await db.q(`SELECT id FROM @auditoria WHERE acao = 'empresa.parar_global' AND alvo = $1`, [id])).length === 1, 'fica registrado na auditoria');
   });
+  await t('PARAR GLOBAL no Instagram: comentario ou DM da empresa que pediu para parar nao entra na fila, e a fila antiga e cancelada', async () => {
+    const db = await getDb(), uid = () => require('crypto').randomUUID(), SOCG = require('../lib/social');
+    const c = await call('POST', '/api/admin/empresas', { nome: 'Padaria Insta Parar', telefone: '11 93333-4455', instagram: 'https://www.instagram.com/padariainstaparar', cidade: 'São Paulo', origem: 'manual' }, adm);
+    assert.strictEqual(c.s, 200, JSON.stringify(c.j)); const id = c.j.empresa ? c.j.empresa.id : c.j.id;
+    const com = (cid, texto, user, uidIg) => SOCG.processarEntrada(db, { object: 'instagram', entry: [{ changes: [{ field: 'comments', value: { id: cid, from: { id: uidIg || 'IGPAD1', username: user || 'PadariaInstaParar' }, media: { id: 'mpg' }, text: texto } }] }] });
+    const dmx = (mid, texto, uidIg) => SOCG.processarEntrada(db, { object: 'instagram', entry: [{ messaging: [{ sender: { id: uidIg || 'IGPAD1' }, message: { mid, text: texto } }] }] });
+    const st = async ext => (await db.q(`SELECT status, motivo FROM @social_msgs WHERE ext_id = $1`, [ext]))[0];
+    // 1) a empresa comenta normalmente: entra na fila
+    await com('cpg1', 'Adoramos o trabalho de voces, como posso ajudar?'); assert.strictEqual((await st('cpg1')).status, 'analisada');
+    // 2) deixa uma resposta aprovada esperando e uma mensagem nova de outra conta
+    const pend = (await db.q(`SELECT id FROM @social_msgs WHERE ext_id = 'cpg1'`))[0].id; await db.q(`UPDATE @social_msgs SET status = 'aprovada' WHERE id = $1`, [pend]);
+    await com('cout1', 'Parabens pela iniciativa!', 'outra_conta', 'IGOUT1'); assert.strictEqual((await st('cout1')).status, 'analisada');
+    // 3) a empresa manda uma DM pedindo para parar (a DM so traz o ID; o @ vem do comentario anterior)
+    await dmx('mpg-dm1', 'Por favor parem de me mandar mensagens');
+    const s1 = await st('mpg-dm1'); assert.strictEqual(s1.status, 'ignorada'); assert.strictEqual(s1.motivo, 'empresa pediu para parar');
+    // a empresa inteira parou (WhatsApp, e-mail e redes) e a resposta que estava aprovada foi cancelada
+    const f = (await call('GET', `/api/admin/empresas/${id}`, null, adm)).j; assert.strictEqual(f.empresa.status, 'suprimida'); assert.strictEqual(f.pode.whatsapp.ok, false);
+    assert.strictEqual((await db.q(`SELECT status FROM @social_msgs WHERE id = $1`, [pend]))[0].status, 'ignorada');
+    assert.strictEqual((await st('cout1')).status, 'analisada', 'outra conta nao e afetada');
+    // 4) depois disso, comentario e DM novos da mesma empresa nao entram na fila
+    await com('cpg2', 'Quero saber mais sobre a rede de empresas'); assert.strictEqual((await st('cpg2')).status, 'ignorada');
+    await dmx('mpg-dm2', 'Oi, tudo bem?'); assert.strictEqual((await st('mpg-dm2')).status, 'ignorada');
+    // 5) uma resposta que ja estava na fila nao sai: o envio e barrado e cancelado
+    const antigo = uid(); await db.q(`INSERT INTO @social_msgs (id, plataforma, tipo, origem, ext_id, autor_id, autor_nome, texto, recebido_em, status, resposta, created_at) VALUES ($1,'instagram','comentario','meta','cpg-antigo','IGPAD1','padariainstaparar','oi',$2,'aprovada','Obrigado!',$2)`, [antigo, new Date().toISOString()]);
+    let barrou = null; try { await SOCG.enviar(db, antigo, 'teste'); } catch (e) { barrou = e; }
+    assert(barrou && barrou.status === 409, 'o envio e barrado' + (barrou ? ' (' + barrou.status + ': ' + barrou.message + ')' : ''));
+    assert.strictEqual((await db.q(`SELECT status FROM @social_msgs WHERE id = $1`, [antigo]))[0].status, 'ignorada');
+  });
   await t('regra do fluxo: WhatsApp so depois da interacao nas redes; Interagir conclui a empresa com um toque', async () => {
     const db = await getDb(), uid = () => require('crypto').randomUUID();
     await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50 }, adm);
