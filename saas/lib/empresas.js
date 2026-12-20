@@ -61,13 +61,22 @@ async function pararEmpresa(db, e, motivo, user, origem) {
   await suprimir(db, 'empresa', e.id, m);
   for (const t of [e.cons_whatsapp_numero, e.telefone ? wa.normTel(e.telefone) : null, e.telefone]) await suprimir(db, 'whatsapp', t, m);
   if (e.email) await suprimir(db, 'email', String(e.email).toLowerCase(), m);
+  // Instagram: ids que comentaram ou escreveram com o @ da empresa entram na lista de saida e as respostas na fila sao canceladas
+  const arroba = (String(e.instagram || '').toLowerCase().match(/instagram\.com\/([a-z0-9_.]+)/) || [])[1], hh = arroba ? arroba.replace(/\.+$/, '') : '';
+  let respostasCanceladas = 0;
+  if (hh) {
+    const autores = (await db.q(`SELECT DISTINCT autor_id FROM @social_msgs WHERE plataforma = 'instagram' AND lower(autor_nome) = $1 AND autor_id IS NOT NULL AND autor_id <> ''`, [hh])).map(x => x.autor_id);
+    for (const a of autores) await suprimir(db, 'social', 'instagram:' + a, m);
+    for (const a of autores) respostasCanceladas += (await db.q(`UPDATE @social_msgs SET status = 'ignorada', motivo = 'empresa pediu para parar', updated_at = $1 WHERE plataforma = 'instagram' AND autor_id = $2 AND status IN ('novo','analisada','aprovada') RETURNING id`, [nowIso(), a])).length;
+    respostasCanceladas += (await db.q(`UPDATE @social_msgs SET status = 'ignorada', motivo = 'empresa pediu para parar', updated_at = $1 WHERE plataforma = 'instagram' AND lower(autor_nome) = $2 AND status IN ('novo','analisada','aprovada') RETURNING id`, [nowIso(), hh])).length;
+  }
   const cancel = await db.q(`SELECT id FROM @empresa_msgs WHERE empresa_id = $1 AND direcao = 'saida' AND status IN ('rascunho','aprovada')`, [e.id]);
   await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE empresa_id = $1 AND direcao = 'saida' AND status IN ('rascunho','aprovada')`, [e.id]);
   const tarefas = await db.q(`SELECT id FROM @empresa_interacoes WHERE empresa_id = $1 AND status = 'pendente'`, [e.id]);
   await db.q(`UPDATE @empresa_interacoes SET status = 'pulada', feita_em = $1 WHERE empresa_id = $2 AND status = 'pendente'`, [nowIso(), e.id]);
   await db.q(`UPDATE @empresas SET cons_whatsapp_at = NULL, cons_email_at = NULL, precisa_humano = 0, status = 'suprimida', updated_at = $1 WHERE id = $2`, [nowIso(), e.id]);
-  await db.q(`INSERT INTO @auditoria (id, quando, user_id, acao, alvo, detalhe) VALUES ($1,$2,$3,'empresa.parar_global',$4,$5)`, [uid(), nowIso(), user ? user.id : null, e.id, JSON.stringify({ motivo: m, origem: origem || null, mensagens_canceladas: cancel.length, tarefas_encerradas: tarefas.length })]).catch(() => {});
-  return { mensagens_canceladas: cancel.length, tarefas_encerradas: tarefas.length };
+  await db.q(`INSERT INTO @auditoria (id, quando, user_id, acao, alvo, detalhe) VALUES ($1,$2,$3,'empresa.parar_global',$4,$5)`, [uid(), nowIso(), user ? user.id : null, e.id, JSON.stringify({ motivo: m, origem: origem || null, mensagens_canceladas: cancel.length, tarefas_encerradas: tarefas.length, respostas_instagram_canceladas: respostasCanceladas })]).catch(() => {});
+  return { mensagens_canceladas: cancel.length, tarefas_encerradas: tarefas.length, respostas_instagram_canceladas: respostasCanceladas };
 }
 // regra unica antes de QUALQUER envio: consentimento do canal, contato, lista de saida, cadastro ativo
 const numeroWa = e => e.cons_whatsapp_numero || (e.telefone ? wa.normTel(e.telefone) : null);
@@ -831,4 +840,4 @@ async function webhook(raw, assinatura) {
   try { return { status: 200, corpo: Object.assign({ ok: true }, await processarEntrada(db, payload)) }; }
   catch (e) { console.error('wa.webhook', e && e.stack || e); return { status: 500, corpo: { erro: 'Erro ao processar.' } }; }
 }
-module.exports = { rotina: db => _rot.empresas(db), register, webhook, verificarDesafio, processarEntrada, podeContatar, suprimir, ligarDoacao, aoConfirmar, TXT_EMAIL, TXT_WA };
+module.exports = { rotina: db => _rot.empresas(db), register, webhook, verificarDesafio, processarEntrada, podeContatar, suprimir, pararEmpresa, ligarDoacao, aoConfirmar, TXT_EMAIL, TXT_WA };

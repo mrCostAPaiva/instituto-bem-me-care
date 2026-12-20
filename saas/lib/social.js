@@ -268,6 +268,19 @@ async function suprimido(db, chave) { return !!(await db.q(`SELECT 1 FROM @supre
 async function suprimir(db, chave, motivo) {
   try { await db.q(`INSERT INTO @supressao (id, canal, chave, motivo, created_at) VALUES ($1,'social',$2,$3,$4)`, [uid(), chave, motivo, nowIso()]); } catch (e) { if (!isUnique(e)) throw e; }
 }
+/* PARAR GLOBAL e Instagram: o autor de um comentario ou DM e ligado a uma empresa pelo @ (o comentario traz o @; a DM so traz o ID,
+   entao usa-se o @ de um comentario anterior do mesmo ID). Se a empresa pediu para parar, nada dela entra na fila nem recebe resposta. [NC: que o ID do
+   comentario e o da DM sejam o mesmo na Meta; se forem diferentes, a DM sem @ conhecido nao e ligada a empresa e segue so a lista de saida por ID.] */
+const arrobaOk = n => { const h = String(n || '').trim().replace(/^@/, '').toLowerCase(); return /^[a-z0-9_.]{1,40}$/.test(h) ? h : null; };
+async function empresaDoAutor(db, plataforma, autorId, autorNome) {
+  if (plataforma !== 'instagram') return null;
+  let h = arrobaOk(autorNome);
+  if (!h && autorId) { const r = (await db.q(`SELECT autor_nome FROM @social_msgs WHERE plataforma = 'instagram' AND autor_id = $1 AND autor_nome IS NOT NULL AND autor_nome <> '' LIMIT 1`, [autorId]))[0]; h = r ? arrobaOk(r.autor_nome) : null; }
+  if (!h) return null;
+  const cand = await db.q(`SELECT * FROM @empresas WHERE anonimizada = 0 AND lower(instagram) LIKE $1 LIMIT 20`, ['%instagram.com/' + h + '%']);
+  return cand.find(e => { const m = String(e.instagram).toLowerCase().match(/instagram\.com\/([a-z0-9_.]+)/); return m && m[1].replace(/\.+$/, '') === h; }) || null;
+}
+const empresaParada = async (db, e) => !!(await db.q(`SELECT 1 FROM @supressao WHERE canal = 'empresa' AND chave = $1`, [e.id]))[0];
 function dentroDoHorario(c, d) {
   const h = Number(new Date(d || Date.now()).toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
   return h >= num(c.so_hora_ini) && h < num(c.so_hora_fim);
@@ -275,11 +288,15 @@ function dentroDoHorario(c, d) {
 async function registrar(db, it, origem) {
   const c = await cfgSo(db), id = uid(), agora = nowIso();
   const proprio = it.autor_id && [igId(), paginaId()].filter(Boolean).includes(it.autor_id);
-  let status = 'novo', motivo = null;
+  let status = 'novo', motivo = null, pararEmp = null;
+  const emp = proprio ? null : await empresaDoAutor(db, it.plataforma, it.autor_id, it.autor_nome);
+  const empParada = emp ? await empresaParada(db, emp) : false;
   const bloq = String(c.so_bloqueadas || '').split(',').map(x => semAcento(x.trim())).filter(Boolean);
   if (proprio) { status = 'ignorada'; motivo = 'mensagem da própria conta'; }
   else if (!String(it.texto).trim()) { status = 'ignorada'; motivo = 'sem texto'; }
   else if (soEmoji(it.texto) || String(it.texto) === '[anexo]') { status = 'ignorada'; motivo = 'só emoji ou anexo'; }
+  else if (emp && !empParada && (pareceSair(it.texto) || require('./agente').ehPedidoParar(it.texto))) { status = 'ignorada'; motivo = 'empresa pediu para parar'; pararEmp = emp; if (it.autor_id) await suprimir(db, it.plataforma + ':' + it.autor_id, 'empresa pediu para parar (' + it.tipo + ')'); }
+  else if (empParada) { status = 'ignorada'; motivo = 'empresa pediu para parar'; if (it.autor_id) await suprimir(db, it.plataforma + ':' + it.autor_id, 'empresa pediu para parar'); }
   else if (it.tipo === 'dm' && pareceSair(it.texto)) { status = 'ignorada'; motivo = 'pediu para sair'; if (it.autor_id) await suprimir(db, it.plataforma + ':' + it.autor_id, 'pediu para sair (' + it.tipo + ')'); }
   else if (it.autor_id && await suprimido(db, it.plataforma + ':' + it.autor_id)) { status = 'ignorada'; motivo = 'lista de saída'; }
   else if (bloq.some(w => semAcento(it.texto).includes(w))) { status = 'ignorada'; motivo = 'palavra bloqueada'; }
@@ -288,6 +305,7 @@ async function registrar(db, it, origem) {
     await db.q(`INSERT INTO @social_msgs (id, plataforma, tipo, origem, ext_id, post_ext, parent_ext, autor_id, autor_nome, texto, recebido_em, status, motivo, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$11,$11)`,
       [id, it.plataforma, it.tipo, origem, it.ext_id, it.post_ext || null, it.parent_ext || null, it.autor_id || null, (it.autor_nome || '').slice(0, 80) || null, String(it.texto).slice(0, 2000), agora, status, motivo]);
   } catch (e) { if (isUnique(e)) return { duplicada: true }; throw e; }
+  if (pararEmp) await require('./empresas').pararEmpresa(db, pararEmp, 'pediu para parar (instagram ' + it.tipo + ')', null, 'instagram');
   if (status === 'ignorada') return { id, status, motivo };
   const m = (await db.q(`SELECT * FROM @social_msgs WHERE id = $1`, [id]))[0];
   await aplicarAnalise(db, m);
@@ -333,12 +351,19 @@ class Barrado extends Error { constructor(status, msg, extra) { super(msg); this
 async function enviar(db, id, actor, opts) {
   const privada = !!(opts && opts.privada);
   await ig.carregar(db);
+  const m = (await db.q(`SELECT * FROM @social_msgs WHERE id = $1`, [id]))[0];
+  if (!m) throw new Barrado(404, 'Mensagem não encontrada.');
+  // (antes de qualquer outra trava: cancelar vale mesmo com o atendimento desligado)
+  // quem pediu para parar nunca recebe resposta, nem de mensagem que ja estava na fila antes do pedido
+  const empAut = await empresaDoAutor(db, m.plataforma, m.autor_id, m.autor_nome);
+  if ((m.autor_id && await suprimido(db, m.plataforma + ':' + m.autor_id)) || (empAut && await empresaParada(db, empAut))) {
+    await db.q(`UPDATE @social_msgs SET status = 'ignorada', motivo = 'pediu para parar', updated_at = $1 WHERE id = $2 AND status IN ('analisada','aprovada')`, [nowIso(), m.id]);
+    throw new Barrado(409, 'Esta pessoa ou empresa pediu para parar. A resposta foi cancelada.');
+  }
   const c = await cfgSo(db);
   if (c.so_ativo !== '1') throw new Barrado(409, 'O atendimento nas redes está desligado nos ajustes.');
   if (c.so_pausa_ate && c.so_pausa_ate > nowIso()) throw new Barrado(409, 'Envios pausados: ' + (c.so_pausa_motivo || 'pausa manual') + '. Retome nos ajustes quando estiver tudo certo.');
   if (!configurado()) throw new Barrado(503, 'As redes sociais ainda não estão conectadas. Em Redes, clique em Conectar Instagram.');
-  const m = (await db.q(`SELECT * FROM @social_msgs WHERE id = $1`, [id]))[0];
-  if (!m) throw new Barrado(404, 'Mensagem não encontrada.');
   if (m.origem !== 'meta') throw new Barrado(409, 'Esta mensagem foi lançada manualmente: copie a resposta e publique direto no aplicativo.');
   if (!['analisada', 'aprovada'].includes(m.status)) throw new Barrado(409, 'Esta mensagem não está na fila de envio.');
   const texto = String(m.resposta || '').trim();
