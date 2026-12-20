@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Protótipo · Impacto para empresas · Instituto Bem Me Care</title>
+<style>
+:root{--blue:#2E4E75;--sky:#82B9FB;--green:#84A844;--gold:#DCB164;--lilac:#C4C5F9;--ink:#0E2233;--deep:#0B2338;--mist:#F2F7FC;--muted:#52677A;--line:#DCE6F0;--r:22px;--serif:"Montserrat",system-ui,-apple-system,"Segoe UI",sans-serif;--sans:"Open Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:var(--sans);color:var(--ink);line-height:1.6;background:#fff}
+h1,h2,h3{font-family:var(--serif);line-height:1.15;margin:0}
+a{color:var(--blue)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+.proto{background:var(--gold);color:var(--deep);font-size:13px;padding:8px 20px;text-align:center;font-weight:600}
+nav{position:sticky;top:0;z-index:5;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:18px;align-items:center;justify-content:space-between;height:58px}
+nav b{font-family:var(--serif);color:var(--blue)}
+nav .l{display:flex;gap:16px;font-size:14px;overflow-x:auto}
+nav .l a{text-decoration:none;color:var(--muted);white-space:nowrap}
+.btn{display:inline-block;background:var(--blue);color:#fff;text-decoration:none;font-weight:700;padding:13px 22px;border-radius:999px;font-family:var(--serif);font-size:15px}
+.btn.alt{background:#fff;color:var(--blue);border:2px solid var(--blue)}
+.hero{background:linear-gradient(160deg,var(--deep),var(--blue));color:#fff;padding:72px 0 64px}
+.hero p.k{letter-spacing:.14em;text-transform:uppercase;font-size:12px;color:var(--sky);margin:0 0 14px;font-weight:700}
+.hero h1{font-size:clamp(30px,5vw,50px);max-width:760px}
+.hero p.s{max-width:640px;font-size:18px;color:#d9e6f5;margin:18px 0 28px}
+.hero .btns{display:flex;gap:12px;flex-wrap:wrap}.hero .btn{background:var(--gold);color:var(--deep)}.hero .btn.alt{background:transparent;color:#fff;border-color:#fff}
+section{padding:60px 0}section.mist{background:var(--mist)}
+h2{font-size:clamp(24px,3.4vw,34px);color:var(--blue);margin-bottom:10px}
+.lead{color:var(--muted);max-width:680px;margin:0 0 30px}
+.grid{display:grid;gap:18px}.g2{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}.g3{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px}
+.card h3{font-size:19px;color:var(--blue);margin-bottom:8px}
+.card .tag{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;margin-bottom:10px;background:var(--mist);color:var(--blue)}
+.ph{background:#FFF6DC;border:1px dashed var(--gold);border-radius:6px;padding:0 6px;font-weight:600;color:#7a5a12}
+.cols{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.pub{border-left:5px solid var(--green)}.pub.i{border-left-color:var(--lilac)}
+.steps{counter-reset:s;display:grid;gap:14px;padding:0;list-style:none}
+.steps li{counter-increment:s;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 18px 18px 64px;position:relative}
+.steps li:before{content:counter(s);position:absolute;left:16px;top:16px;width:34px;height:34px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-family:var(--serif);font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--serif);color:var(--blue);font-size:13px;text-transform:uppercase;letter-spacing:.06em}
+details{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin-bottom:10px}
+summary{cursor:pointer;font-weight:700;font-family:var(--serif);color:var(--blue)}
+details p{margin:10px 0 0;color:var(--muted)}
+.cta{background:var(--deep);color:#fff;text-align:center;padding:60px 0}
+.cta h2{color:#fff}.cta p{color:#c9dbef;max-width:560px;margin:10px auto 24px}.cta .btn{background:var(--gold);color:var(--deep)}
+.pend{background:#FFF6DC;border:1px solid var(--gold);border-radius:var(--r);padding:22px}
+.pend h3{color:#7a5a12;margin-bottom:8px}.pend li{margin-bottom:6px}
+footer{font-size:13px;color:var(--muted);padding:26px 0;border-top:1px solid var(--line)}
+@media(max-width:600px){section{padding:44px 0}.hero{padding:52px 0 44px}th:nth-child(3),td:nth-child(3){display:none}}
+</style>
+</head>
+<body>
+<div class="proto">PROTÓTIPO para revisão interna. Os campos em amarelo ainda não têm dado confirmado e não podem ir ao ar assim.</div>
+<nav><div class="wrap"><b>Instituto Bem Me Care</b><div class="l"><a href="#causa">A causa</a><a href="#participar">Como participar</a><a href="#governanca">Governança</a><a href="#metas">Metas</a><a href="#faq">Dúvidas</a></div><a class="btn" href="#contato">Conversar</a></div></nav>
+
+<header class="hero"><div class="wrap">
+<p class="k">Para empresas e escritórios de contabilidade</p>
+<h1>Cuidar com amor. Transformar com coragem. Educar com sabedoria.</h1>
+<p class="s">O Instituto Bem Me Care leva cuidado, acolhimento e oportunidades a pessoas idosas em situação de vulnerabilidade e a povos e comunidades indígenas. Esta página mostra como a sua empresa pode participar, com governança e prestação de contas que o seu financeiro e a sua contabilidade conseguem acompanhar.</p>
+<div class="btns"><a class="btn" href="#participar">Ver como participar</a><a class="btn alt" href="#governanca">Governança e transparência</a></div>
+</div></header>
+
+<section id="causa"><div class="wrap">
+<h2>A causa</h2>
+<p class="lead">Dois públicos prioritários, com a mesma importância. A assistência material nunca é condicionada a crença, participação religiosa ou conversão.</p>
+<div class="cols">
+<div class="card pub"><h3>Pessoas idosas</h3><p>Pessoas idosas em situação de vulnerabilidade social, com cuidado, acolhimento e dignidade no dia a dia.</p></div>
+<div class="card pub i"><h3>Povos e comunidades indígenas</h3><p>Apoio conforme as necessidades e as decisões das próprias comunidades. Hoje, nas aldeias Rio Branco (Itanhaém) e Rio do Azeite (Itariri).</p></div>
+</div>
+<p style="margin-top:20px;color:var(--muted)">Atuação atual: Grande São Paulo e litoral de SP. Alcançar o país todo é uma ambição conforme capacidade e recursos, não uma cobertura que já existe.</p>
+<p style="margin-top:8px"><b>Tempo de atuação:</b> <span class="ph">[A PREENCHER: confirmar o texto sobre os anos de operação e a quem ele se refere]</span></p>
+</div></section>
+
+<section id="participar" class="mist"><div class="wrap">
+<h2>Como a sua empresa participa</h2>
+<p class="lead">Três caminhos. O seu financeiro e a sua contabilidade escolhem o que cabe na empresa.</p>
+<div class="grid g3">
+<div class="card"><span class="tag">Presença</span><h3>Empresa Amiga Bem Me Care</h3><p>A empresa se aproxima da causa, conhece o trabalho e acompanha os resultados, no ritmo dela.</p><p><b>O que a empresa faz:</b> <span class="ph">[A PREENCHER: formato do vínculo]</span></p></div>
+<div class="card"><span class="tag">Doação</span><h3>Doação direta</h3><p>Doação pelo canal oficial do Instituto, com recibo e prestação de contas.</p><p><b>Condições:</b> <span class="ph">[A PREENCHER: valores, periodicidade, recibo]</span></p></div>
+<div class="card"><span class="tag">Incentivo fiscal</span><h3>Destinação ao Fundo da Pessoa Idosa</h3><p>Modalidade de destinação incentivada, feita ao fundo e não à conta do Instituto, quando o projeto estiver aprovado pelo conselho competente.</p><p><b>Regras, limites e prazos:</b> <span class="ph">[A VALIDAR com contador e jurídico antes de publicar]</span></p></div>
+</div>
+
+<h3 style="margin:36px 0 14px;color:var(--blue)">Como funciona, em 4 passos</h3>
+<ol class="steps">
+<li><b>Conversa inicial.</b> Apresentamos a causa e respondemos às perguntas do seu financeiro.</li>
+<li><b>Documentos.</b> Enviamos a documentação do projeto e da governança. <span class="ph">[A PREENCHER: lista de documentos, número da resolução do conselho, vigência da captação]</span></li>
+<li><b>Formalização.</b> A empresa escolhe o caminho e a contabilidade confere o enquadramento.</li>
+<li><b>Prestação de contas.</b> Relatório periódico com os indicadores combinados.</li>
+</ol>
+</div></section>
+
+<section id="governanca"><div class="wrap">
+<h2>Governança e transparência</h2>
+<p class="lead">Quem apoia precisa conferir. Estes são os pontos que o financeiro e o conselho costumam pedir.</p>
+<div class="grid g2">
+<div class="card"><h3>Identificação</h3><p>Instituto Bem Me Care, associação sem fins lucrativos.<br>CNPJ 01.741.695/0001-25<br>Sede: Parque da Mooca, São Paulo (SP).</p><p><a href="https://institutobemmecare.com.br/transparencia.html">Página de transparência</a></p></div>
+<div class="card"><h3>Atuação social distinta</h3><p>Idealizado e vinculado ao Grupo Bem Me Care, com atuação social própria e distinta das atividades comerciais do Grupo.</p><p><b>Provas formais de segregação</b> (diretoria, contabilidade e contas separadas): <span class="ph">[A PREENCHER: documentos que o Instituto pode apresentar]</span></p></div>
+</div>
+</div></section>
+
+<section id="metas" class="mist"><div class="wrap">
+<h2>Metas e indicadores</h2>
+<p class="lead">Compromisso verificável, não promessa geral. Cada indicador tem meta, método de medição e data de entrega.</p>
+<div class="card" style="padding:8px 16px;overflow-x:auto">
+<table>
+<tr><th>Indicador</th><th>Meta</th><th>Como medimos</th></tr>
+<tr><td>Vagas sociais</td><td><span class="ph">[A PREENCHER]</span></td><td>Registro de ocupação</td></tr>
+<tr><td>Custo mensal por vaga social</td><td><span class="ph">[A PREENCHER]</span></td><td>Demonstrativo financeiro</td></tr>
+<tr><td>Critério de elegibilidade</td><td><span class="ph">[A PREENCHER: renda, dependência etc.]</span></td><td>Ficha de triagem</td></tr>
+<tr><td>Assiduidade nos planos de cuidado</td><td><span class="ph">[A PREENCHER]</span></td><td>Relatório trimestral</td></tr>
+<tr><td>Evolução funcional</td><td><span class="ph">[A PREENCHER]</span></td><td>Avaliação periódica</td></tr>
+</table></div>
+<p style="color:var(--muted);margin-top:14px;font-size:14px">Não publicamos número de impacto, depoimento ou resultado que ainda não exista.</p>
+</div></section>
+
+<section id="faq"><div class="wrap">
+<h2>Dúvidas frequentes</h2><p class="lead">Respostas finais dependem da validação do jurídico e da contabilidade.</p>
+<details><summary>A minha empresa pode abater a contribuição?</summary><p><span class="ph">[A VALIDAR: texto técnico sobre incentivo fiscal, escrito ou aprovado por contador e jurídico]</span></p></details>
+<details><summary>Para onde vai o dinheiro?</summary><p><span class="ph">[A PREENCHER: conta oficial por modalidade; a destinação ao fundo vai para a conta do fundo]</span></p></details>
+<details><summary>Como acompanho os resultados?</summary><p>Com o relatório periódico dos indicadores combinados e a página de transparência.</p></details>
+<details><summary>Posso conhecer o trabalho antes?</summary><p>Sim. Nossa equipe conversa com vocês sem compromisso. Se preferir não receber novas mensagens, é só avisar.</p></details>
+</div></section>
+
+<section class="mist"><div class="wrap"><div class="pend">
+<h3>Pendências de validação (só neste protótipo, não vai ao ar)</h3>
+<p>Recebi um parecer externo colado pelo dono. Ele traz afirmações técnicas, fiscais e de governança que <b>não verifiquei</b> e que, pela regra do projeto, o sistema não decide: precisam de contador e jurídico.</p>
+<ul>
+<li>Segregação formal (CNPJ próprio, diretoria e contabilidade separadas) em relação ao Residencial Sênior e à Cuidaria.</li>
+<li>Regras do limite de incentivo em Lucro Real (base, adicional, período de apuração) para o roteiro dos contadores.</li>
+<li>Fluxo da pessoa física: doação no ano-calendário e destinação na declaração, com os prazos corretos.</li>
+<li>Número da resolução/chancela do conselho, dados do fundo e vigência da captação, antes de qualquer e-mail B2B.</li>
+<li>Projeto técnico com custo por vaga, critérios de vulnerabilidade e indicadores trimestrais.</li>
+<li>Texto sobre "17 anos de operação": origem e a quem se refere.</li>
+</ul></div></div></section>
+
+<section class="cta" id="contato"><div class="wrap">
+<h2>O bem começa com você.</h2>
+<p>Quer conhecer o trabalho e entender o melhor caminho para a sua empresa? Nossa equipe responde com calma e sem pressão.</p>
+<a class="btn" href="#">Falar com a equipe <span class="ph" style="background:none;border:0;color:inherit">[link do WhatsApp a definir]</span></a>
+</div></section>
+
+<footer><div class="wrap">© 2026 Instituto Bem Me Care · CNPJ 01.741.695/0001-25 · Protótipo de página, sem texto jurídico.</div></footer>
+</body>
+</html>
