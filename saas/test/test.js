@@ -1078,6 +1078,42 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual(graph, 0, 'nenhuma chamada a API da Meta');
     } finally { global.fetch = realFetch; await call('PUT', '/api/admin/agente/config', { limite_dia: 20 }, adm); }
   });
+  await t('PARAR GLOBAL: um pedido de parar bloqueia a empresa em todos os canais e filas, e nada reabre', async () => {
+    const db = await getDb(), uid = () => require('crypto').randomUUID(), agora = () => new Date().toISOString();
+    const c = await call('POST', '/api/admin/empresas', { nome: 'Gráfica Parar Global', telefone: '11 94444-5566', email: 'contato@graficaparar.com.br', instagram: 'https://www.instagram.com/graficaparar', cidade: 'São Paulo', origem: 'manual' }, adm);
+    assert.strictEqual(c.s, 200, JSON.stringify(c.j)); const id = c.j.empresa ? c.j.empresa.id : c.j.id;
+    assert.strictEqual((await call('POST', `/api/admin/empresas/${id}/consentimento`, { canal: 'email', evidencia: 'formulario no evento de teste' }, adm)).s, 200);
+    await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, status, autor, created_at) VALUES ($1,$2,'whatsapp','saida','Ola, tudo bem?','aprovada','agente',$3)`, [uid(), id, agora()]);
+    await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, assunto, status, autor, created_at) VALUES ($1,$2,'email','saida','Ola','Oi','rascunho','agente',$3)`, [uid(), id, agora()]);
+    for (const tipo of ['curtir', 'comentar']) await db.q(`INSERT INTO @empresa_interacoes (id, empresa_id, rede, tipo, alvo_url, status, created_at) VALUES ($1,$2,'instagram',$3,'https://www.instagram.com/graficaparar','pendente',$4)`, [uid(), id, tipo, agora()]);
+    // a empresa escreve pedindo para parar, com outras palavras, pelo WhatsApp
+    const msg = (mid, texto) => ({ object: 'whatsapp_business_account', entry: [{ changes: [{ value: { contacts: [], messages: [{ from: '5511944445566', id: mid, type: 'text', text: { body: texto } }] } }] }] });
+    await EMP.processarEntrada(db, msg('wamid.PG1', 'Por favor parem de me mandar mensagens'), {});
+    const cnt = async sql => Number((await db.q(sql, [id]))[0].c);
+    assert.strictEqual(await cnt(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE empresa_id = $1 AND direcao = 'saida' AND status IN ('rascunho','aprovada')`), 0, 'nenhuma mensagem de saida fica na fila (WhatsApp nem e-mail)');
+    assert.strictEqual(await cnt(`SELECT COUNT(*) AS c FROM @empresa_interacoes WHERE empresa_id = $1 AND status = 'pendente'`), 0, 'nenhuma tarefa nas redes fica pendente');
+    const ficha = (await call('GET', `/api/admin/empresas/${id}`, null, adm)).j;
+    assert.strictEqual(ficha.empresa.status, 'suprimida'); assert(!ficha.empresa.cons_email_at && !ficha.empresa.cons_whatsapp_at);
+    assert.strictEqual(ficha.pode.whatsapp.ok, false); assert.strictEqual(ficha.pode.email.ok, false);
+    assert.strictEqual((await call('POST', `/api/admin/empresas/${id}/rascunho`, { canal: 'whatsapp' }, adm)).s, 409);
+    assert.strictEqual((await call('POST', `/api/admin/empresas/${id}/rascunho`, { canal: 'email' }, adm)).s, 409);
+    // a equipe nao consegue reabrir: nem consentimento novo, nem status
+    assert.strictEqual((await call('POST', `/api/admin/empresas/${id}/consentimento`, { canal: 'email', evidencia: 'tentativa de reabrir depois' }, adm)).s, 409);
+    assert.strictEqual((await call('PATCH', `/api/admin/empresas/${id}`, { status: 'aprovada' }, adm)).s, 409);
+    // mesmo que o status seja alterado por fora, a rotina nao cria tarefa nem rascunho, e tarefa nova nao conclui
+    await db.q(`UPDATE @empresas SET status = 'nova', resumo_em = $1 WHERE id = $2`, [agora(), id]);
+    const rot = await EMP.rotina(db); assert(rot && rot.rascunhos !== undefined);
+    assert.strictEqual(await cnt(`SELECT COUNT(*) AS c FROM @empresa_interacoes WHERE empresa_id = $1 AND status = 'pendente'`), 0, 'a rotina nao cria tarefa');
+    assert.strictEqual(await cnt(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE empresa_id = $1 AND direcao = 'saida' AND status IN ('rascunho','aprovada')`), 0, 'a rotina nao cria rascunho');
+    const tid = uid(); await db.q(`INSERT INTO @empresa_interacoes (id, empresa_id, rede, tipo, alvo_url, status, created_at) VALUES ($1,$2,'instagram','curtir','https://www.instagram.com/graficaparar','pendente',$3)`, [tid, id, agora()]);
+    assert.strictEqual((await call('POST', `/api/admin/interagir/${id}/instagram/concluir`, {}, adm)).s, 409);
+    // a fila de envio nao oferece nada dela, e uma doacao nao a reativa
+    const fila = (await call('GET', '/api/admin/envio/fila', null, adm)).j; assert(!fila.itens.some(x => x.empresa_id === id));
+    const r = await EMP.aoConfirmar(db, { id: uid(), empresa_id: id, valor_cent: 5000, codigo: 'PG-TESTE' }); assert.strictEqual(r.confirmacao, null);
+    assert.strictEqual((await db.q(`SELECT status FROM @empresas WHERE id = $1`, [id]))[0].status, 'nova', 'a doacao nao muda o status de quem parou');
+    assert.strictEqual((await call('GET', `/api/admin/empresas/${id}`, null, adm)).j.pode.email.ok, false);
+    assert((await db.q(`SELECT id FROM @auditoria WHERE acao = 'empresa.parar_global' AND alvo = $1`, [id])).length === 1, 'fica registrado na auditoria');
+  });
   await t('regra do fluxo: WhatsApp so depois da interacao nas redes; Interagir conclui a empresa com um toque', async () => {
     const db = await getDb(), uid = () => require('crypto').randomUUID();
     await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50 }, adm);

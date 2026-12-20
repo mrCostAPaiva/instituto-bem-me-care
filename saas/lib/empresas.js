@@ -52,6 +52,23 @@ async function suprimir(db, canal, chave, motivo) {
   try { await db.q(`INSERT INTO @supressao (id, canal, chave, motivo, created_at) VALUES ($1,$2,$3,$4,$5)`, [uid(), canal, chave, motivo || null, nowIso()]); }
   catch (e) { if (!isUnique(e)) throw e; }
 }
+/* PARAR GLOBAL: o pedido de parar vale para a EMPRESA, em todos os canais e filas, na hora e para sempre.
+   A marca 'empresa' na lista de saida e conferida em podeContatar (WhatsApp, e-mail e qualquer envio futuro),
+   e nada que a equipe edite depois (status, consentimento, doacao) desfaz a marca. */
+const paradaEmpresa = (db, e) => suprimido(db, 'empresa', e.id);
+async function pararEmpresa(db, e, motivo, user, origem) {
+  const m = String(motivo || 'pedido para parar').slice(0, 200);
+  await suprimir(db, 'empresa', e.id, m);
+  for (const t of [e.cons_whatsapp_numero, e.telefone ? wa.normTel(e.telefone) : null, e.telefone]) await suprimir(db, 'whatsapp', t, m);
+  if (e.email) await suprimir(db, 'email', String(e.email).toLowerCase(), m);
+  const cancel = await db.q(`SELECT id FROM @empresa_msgs WHERE empresa_id = $1 AND direcao = 'saida' AND status IN ('rascunho','aprovada')`, [e.id]);
+  await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE empresa_id = $1 AND direcao = 'saida' AND status IN ('rascunho','aprovada')`, [e.id]);
+  const tarefas = await db.q(`SELECT id FROM @empresa_interacoes WHERE empresa_id = $1 AND status = 'pendente'`, [e.id]);
+  await db.q(`UPDATE @empresa_interacoes SET status = 'pulada', feita_em = $1 WHERE empresa_id = $2 AND status = 'pendente'`, [nowIso(), e.id]);
+  await db.q(`UPDATE @empresas SET cons_whatsapp_at = NULL, cons_email_at = NULL, precisa_humano = 0, status = 'suprimida', updated_at = $1 WHERE id = $2`, [nowIso(), e.id]);
+  await db.q(`INSERT INTO @auditoria (id, quando, user_id, acao, alvo, detalhe) VALUES ($1,$2,$3,'empresa.parar_global',$4,$5)`, [uid(), nowIso(), user ? user.id : null, e.id, JSON.stringify({ motivo: m, origem: origem || null, mensagens_canceladas: cancel.length, tarefas_encerradas: tarefas.length })]).catch(() => {});
+  return { mensagens_canceladas: cancel.length, tarefas_encerradas: tarefas.length };
+}
 // regra unica antes de QUALQUER envio: consentimento do canal, contato, lista de saida, cadastro ativo
 const numeroWa = e => e.cons_whatsapp_numero || (e.telefone ? wa.normTel(e.telefone) : null);
 async function exigePermissao(db) { const r = (await db.q(`SELECT valor FROM @config WHERE chave = 'ag_exige_permissao'`))[0]; return !!r && r.valor === '1'; }
@@ -65,6 +82,7 @@ function redeUrl(x, tipo) {
 }
 async function podeContatar(db, e, canal) {
   if (e.anonimizada) return { ok: false, motivo: 'Cadastro anonimizado.' };
+  if (await paradaEmpresa(db, e)) return { ok: false, motivo: 'A empresa pediu para parar. Nenhum canal pode ser usado.' };
   if (canal === 'whatsapp') {
     const numero = numeroWa(e);
     if (!numero) return { ok: false, motivo: 'A empresa não tem telefone cadastrado.' };
@@ -111,7 +129,9 @@ async function aoConfirmar(db, d) {
   if (!e && d.email) e = (await db.q(`SELECT * FROM @empresas WHERE email = $1 AND anonimizada = 0 LIMIT 1`, [String(d.email).toLowerCase()]))[0] || null;
   if (!e) return null;
   await db.q(`UPDATE @doacoes SET empresa_id = $1 WHERE id = $2`, [e.id, d.id]);
-  await db.q(`UPDATE @empresas SET status = 'apoiadora', precisa_humano = 0, updated_at = $1 WHERE id = $2`, [nowIso(), e.id]);
+  // quem pediu para parar continua parado: a doacao e registrada, mas o status nao volta e nenhuma confirmacao sai
+  const parada = await paradaEmpresa(db, e);
+  await db.q(`UPDATE @empresas SET status = CASE WHEN $3 = 1 THEN status ELSE 'apoiadora' END, precisa_humano = 0, updated_at = $1 WHERE id = $2`, [nowIso(), e.id, parada ? 1 : 0]);
   const valor = (num(d.valor_cent) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   let canal = null;
   const pw = await podeContatar(db, e, 'whatsapp');
@@ -295,7 +315,7 @@ function register(c) {
     put('site_host', v.site ? hostDe(v.site) : null);
     if (body.nota !== undefined) put('nota', str(body.nota, 600) || null);
     if (body.place_id !== undefined) put('place_id', str(body.place_id, 200) || null);
-    if (body.status) { if (!STATUS.includes(body.status)) throw bad('Status inválido.'); put('status', body.status); }
+    if (body.status) { if (!STATUS.includes(body.status)) throw bad('Status inválido.'); if (body.status !== 'suprimida' && await paradaEmpresa(db, e)) throw new HttpError(409, 'Esta empresa pediu para parar. O status não pode ser reaberto.'); put('status', body.status); }
     if (body.precisa_humano !== undefined) put('precisa_humano', body.precisa_humano ? 1 : 0);
     if (body.observacao !== undefined) { const r = parseResumo(e) || { atividade: '', fonte: '', modo: 'manual' }; r.observacao = str(body.observacao, 220); put('resumo', JSON.stringify(r)); }
     await toca(db, e.id, sets.join(', '), vals);
@@ -306,6 +326,7 @@ function register(c) {
   route('POST', '/api/admin/empresas/:id/consentimento', adminOnly, async ({ db, user, params, body }) => {
     const e = await get(db, params.id);
     const canal = body.canal === 'whatsapp' ? 'whatsapp' : body.canal === 'email' ? 'email' : null; if (!canal) throw bad('Informe o canal.');
+    if (await paradaEmpresa(db, e)) throw new HttpError(409, 'Esta empresa pediu para parar. Nenhum consentimento novo pode ser registrado.');
     const ev = str(body.evidencia, 400); if (ev.length < 8) throw bad('Descreva como e quando a empresa autorizou (origem do consentimento).');
     if (canal === 'whatsapp') {
       const tel = wa.normTel(body.telefone || e.telefone); if (!tel) throw bad('Informe o telefone com DDD que autorizou.');
@@ -319,12 +340,9 @@ function register(c) {
   });
   route('POST', '/api/admin/empresas/:id/suprimir', adminOnly, async ({ db, user, params, body }) => {
     const e = await get(db, params.id), motivo = str(body.motivo, 200) || 'pedido da equipe';
-    if (e.cons_whatsapp_numero) await suprimir(db, 'whatsapp', e.cons_whatsapp_numero, motivo);
-    if (e.telefone) await suprimir(db, 'whatsapp', e.telefone, motivo);
-    if (e.email) await suprimir(db, 'email', String(e.email).toLowerCase(), motivo);
-    await toca(db, e.id, `status = 'suprimida', precisa_humano = 0`, []);
+    const r = await pararEmpresa(db, e, motivo, user, 'equipe');
     await evento(db, user, 'suprimir', e.id, { motivo });
-    return { ok: true };
+    return { ok: true, ...r };
   });
   route('POST', '/api/admin/empresas/:id/anonimizar', adminOnly, async ({ db, user, params }) => {
     await anonimizarEmpresa(db, await get(db, params.id), user, evento);
@@ -535,9 +553,8 @@ function register(c) {
   });
   route('POST', '/api/admin/envio/:id/parar', adminOnly, async ({ db, user, params }) => {
     const m = await getMsg(db, params.id), e = await get(db, m.empresa_id), numero = numeroWa(e);
-    await suprimir(db, 'whatsapp', numero, 'respondeu SAIR'); if (e.cons_whatsapp_numero) await suprimir(db, 'whatsapp', e.cons_whatsapp_numero, 'respondeu SAIR');
-    await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE empresa_id = $1 AND canal = 'whatsapp' AND direcao = 'saida' AND status IN ('rascunho','aprovada')`, [e.id]);
-    await db.q(`UPDATE @empresas SET cons_whatsapp_at = NULL, precisa_humano = 0, status = CASE WHEN cons_email_at IS NULL THEN 'suprimida' ELSE status END, updated_at = $1 WHERE id = $2`, [nowIso(), e.id]);
+    await suprimir(db, 'whatsapp', numero, 'respondeu SAIR');
+    await pararEmpresa(db, e, 'respondeu SAIR', user, 'equipe (resposta colada)');
     await evento(db, user, 'sair_registrado', e.id, { canal: 'whatsapp' });
     return { ok: true };
   });
@@ -628,6 +645,7 @@ function register(c) {
   const fechaInteracao = (status) => async ({ db, user, params, body }) => {
     const i = (await db.q(`SELECT * FROM @empresa_interacoes WHERE id = $1`, [params.id]))[0]; if (!i) throw new HttpError(404, 'Tarefa não encontrada.');
     if (i.status !== 'pendente') throw new HttpError(409, 'Esta tarefa já foi encerrada.');
+    if (await paradaEmpresa(db, { id: i.empresa_id })) throw new HttpError(409, 'Esta empresa pediu para parar.');
     const texto = status === 'feita' && i.tipo === 'comentar' ? (str(body.texto, 400) || i.texto) : i.texto;
     const pub = status === 'feita' ? (ag.limpaTrecho(body.publicacao) || i.publicacao || '') : i.publicacao;
     if (status === 'feita' && i.rede === 'instagram' && i.tipo === 'comentar' && pub.length < 8) throw new HttpError(400, 'Diga em poucas palavras sobre o que era a publicação (um detalhe real). A mensagem de WhatsApp cita isso.');
@@ -662,6 +680,7 @@ function register(c) {
     return { itens: [...mapa.values()].sort((a, b) => pts(b) - pts(a)), feitas_24h: jaFeitas };
   });
   const encerraGrupo = async (db, user, empresaId, rede, status, body) => {
+    if (await paradaEmpresa(db, { id: empresaId })) throw new HttpError(409, 'Esta empresa pediu para parar.');
     const ts = await db.q(`SELECT * FROM @empresa_interacoes WHERE empresa_id = $1 AND rede = $2 AND status = 'pendente'`, [empresaId, rede]);
     if (!ts.length) throw new HttpError(409, 'Esta empresa não tem interação pendente nesta rede.');
     const pub = ag.limpaTrecho(body.publicacao) || (ts.find(t => t.publicacao) || {}).publicacao || '';
@@ -697,7 +716,7 @@ function register(c) {
     const jaHoje = num((await db.q(`SELECT COUNT(DISTINCT empresa_id) AS c FROM @empresa_interacoes WHERE created_at > $1`, [ontem]))[0].c), cap = Math.max(0, num(cg.ag_interacoes_dia) - jaHoje);
     out.tarefas = 0;
     if (cap > 0) {
-      const novas = await db.q(`SELECT * FROM @empresas e WHERE anonimizada = 0 AND (instagram IS NOT NULL OR facebook IS NOT NULL) AND status NOT IN ('suprimida','recusada') AND (resumo_em IS NOT NULL OR site IS NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id) ORDER BY afinidade DESC, created_at LIMIT $1`, [cap]);
+      const novas = await db.q(`SELECT * FROM @empresas e WHERE anonimizada = 0 AND (instagram IS NOT NULL OR facebook IS NOT NULL) AND status NOT IN ('suprimida','recusada') AND NOT EXISTS (SELECT 1 FROM @supressao s WHERE s.canal = 'empresa' AND s.chave = e.id) AND (resumo_em IS NOT NULL OR site IS NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id) ORDER BY afinidade DESC, created_at LIMIT $1`, [cap]);
       for (const e of novas) {
         for (const [rede, url] of [['instagram', e.instagram], ['facebook', e.facebook]]) {
           if (!url) continue;
@@ -713,7 +732,7 @@ function register(c) {
     // 3) prepara o rascunho de WhatsApp quando o fluxo chegou ao fim: sem redes, apos a analise do site; com redes, apos as interacoes feitas e a espera
     //    (sem telefone nao ha WhatsApp; rascunho descartado nao volta; a equipe ainda aprova cada mensagem)
     const corte = new Date(Date.now() - num(cg.ag_espera_h) * 36e5).toISOString();
-    const cand = await db.q(`SELECT * FROM @empresas e WHERE anonimizada = 0 AND status IN ('nova','em_analise','aprovada') AND (resumo_em IS NOT NULL OR site IS NULL) AND (telefone IS NOT NULL OR cons_email_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'saida' AND m.autor = 'agente') AND ((instagram IS NULL AND facebook IS NULL) OR (EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id AND (i.status = 'pendente' OR i.feita_em >= $1)))) ORDER BY afinidade DESC, created_at LIMIT 10`, [corte]);
+    const cand = await db.q(`SELECT * FROM @empresas e WHERE anonimizada = 0 AND status IN ('nova','em_analise','aprovada') AND NOT EXISTS (SELECT 1 FROM @supressao s WHERE s.canal = 'empresa' AND s.chave = e.id) AND (resumo_em IS NOT NULL OR site IS NULL) AND (telefone IS NOT NULL OR cons_email_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'saida' AND m.autor = 'agente') AND ((instagram IS NULL AND facebook IS NULL) OR (EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id AND (i.status = 'pendente' OR i.feita_em >= $1)))) ORDER BY afinidade DESC, created_at LIMIT 10`, [corte]);
     for (const e of cand) {
       for (const canal of ['whatsapp', 'email']) {
         if (!(await podeContatar(db, e, canal)).ok) continue;
@@ -779,8 +798,8 @@ async function processarEntrada(db, payload, deps = {}) {
     };
     if (ag.ehPedidoParar(m.texto)) {
       const motivoParar = ag.ehSair(m.texto) ? 'respondeu SAIR' : 'pediu para parar';
-      await suprimir(db, 'whatsapp', tel, motivoParar); if (e.cons_whatsapp_numero) await suprimir(db, 'whatsapp', e.cons_whatsapp_numero, motivoParar);
-      await db.q(`UPDATE @empresas SET cons_whatsapp_at = NULL, precisa_humano = 0, status = CASE WHEN cons_email_at IS NULL THEN 'suprimida' ELSE status END, updated_at = $1 WHERE id = $2`, [nowIso(), e.id]);
+      await suprimir(db, 'whatsapp', tel, motivoParar);
+      await pararEmpresa(db, e, motivoParar, null, 'whatsapp');
       await audit('sair', e.id, { canal: 'whatsapp' });
       await responder('Tudo certo. Você não receberá mais mensagens do Instituto Bem Me Care por aqui. Obrigado pela atenção!', 'sistema');
       continue;
