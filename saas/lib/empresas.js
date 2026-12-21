@@ -20,7 +20,7 @@ const ALFA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const rcode = n => { const b = crypto.randomBytes(n); let s = ''; for (let i = 0; i < n; i++) s += ALFA[b[i] % ALFA.length]; return s; };
 const num = v => Number(v || 0);
 const hostDe = s => { try { return new URL(s).hostname.replace(/^www\./, ''); } catch (e) { return null; } };
-const AG_DEF = { ag_fase: 'piloto', ag_limite_dia: '20', ag_faq_auto: '1', ag_retencao_dias: '365', ag_auto: '1', ag_retencao_auto: '0', ag_exige_permissao: '0', ag_exige_interacao: '0', ag_so_com_base: '0', ag_opiniao_ia: '1', ag_cadastro_auto: '1', ag_rascunhos_dia: '200', ag_espera_h: '2', ag_recente_h: '12', ag_wa_modo: 'assistido', ag_insta_instituto: '', ag_interacoes_dia: '8', ag_juiz_max_wa: '', ag_resumo_projeto: ag.RESUMO_PADRAO, ag_criterios: '' };
+const AG_DEF = { ag_fase: 'piloto', ag_limite_dia: '20', ag_faq_auto: '1', ag_retencao_dias: '365', ag_auto: '1', ag_retencao_auto: '0', ag_exige_permissao: '0', ag_exige_interacao: '0', ag_so_com_base: '0', ag_opiniao_ia: '1', ag_aprende: '1', ag_cadastro_auto: '1', ag_rascunhos_dia: '200', ag_espera_h: '2', ag_recente_h: '12', ag_wa_modo: 'assistido', ag_insta_instituto: '', ag_interacoes_dia: '8', ag_juiz_max_wa: '', ag_resumo_projeto: ag.RESUMO_PADRAO, ag_criterios: '' };
 async function cfgAg(db) {
   const c = Object.assign({}, AG_DEF);
   (await db.q(`SELECT chave, valor FROM @config`)).forEach(r => { if (r.chave in AG_DEF) c[r.chave] = r.valor; });
@@ -274,7 +274,7 @@ function register(c) {
     const q = async sql => num((await db.q(sql))[0].c);
     const cgA = await cfgAg(db);
     return {
-      fase: cgA.ag_fase, limite_dia: num(cgA.ag_limite_dia), exige_permissao: cgA.ag_exige_permissao === '1', exige_interacao: cgA.ag_exige_interacao === '1', cadastro_auto: cgA.ag_cadastro_auto !== '0', so_com_base: cgA.ag_so_com_base === '1', opiniao_ia: cgA.ag_opiniao_ia !== '0', rascunhos_dia: num(cgA.ag_rascunhos_dia), interacoes_pendentes: await q(`SELECT COUNT(*) AS c FROM @empresa_interacoes WHERE status = 'pendente'`),
+      fase: cgA.ag_fase, limite_dia: num(cgA.ag_limite_dia), exige_permissao: cgA.ag_exige_permissao === '1', exige_interacao: cgA.ag_exige_interacao === '1', cadastro_auto: cgA.ag_cadastro_auto !== '0', so_com_base: cgA.ag_so_com_base === '1', opiniao_ia: cgA.ag_opiniao_ia !== '0', aprende: cgA.ag_aprende !== '0', rascunhos_dia: num(cgA.ag_rascunhos_dia), interacoes_pendentes: await q(`SELECT COUNT(*) AS c FROM @empresa_interacoes WHERE status = 'pendente'`),
       ia: String(process.env.ANTHROPIC_API_KEY || '').trim().length > 10,
       whatsapp: { modo: modoWa(cgA), configurado: wa.configurado(), template: wa.templateNome('sem'), webhook: base() + '/api/webhook/whatsapp', verify_token: !!String(process.env.WHATSAPP_VERIFY_TOKEN || '').trim(), app_secret: !!String(process.env.WHATSAPP_APP_SECRET || '').trim() },
       templates: wa.VARIANTES.map(v => ({ variante: v, nome: wa.templateNome(v), texto: ag.TEXTO_WA[v] })),
@@ -394,6 +394,7 @@ function register(c) {
     if (body.exige_permissao !== undefined) out.ag_exige_permissao = body.exige_permissao ? '1' : '0';
     if (body.exige_interacao !== undefined) out.ag_exige_interacao = body.exige_interacao ? '1' : '0';
     if (body.cadastro_auto !== undefined) out.ag_cadastro_auto = body.cadastro_auto ? '1' : '0';
+    if (body.aprende !== undefined) out.ag_aprende = body.aprende ? '1' : '0';
     if (body.opiniao_ia !== undefined) out.ag_opiniao_ia = body.opiniao_ia ? '1' : '0';
     if (body.so_com_base !== undefined) out.ag_so_com_base = body.so_com_base ? '1' : '0';
     if (body.rascunhos_dia !== undefined) { const n = Number(body.rascunhos_dia); if (!Number.isInteger(n) || n < 0 || n > 5000) throw bad('O teto diário de rascunhos deve estar entre 0 e 5000.'); out.ag_rascunhos_dia = String(n); }
@@ -509,6 +510,26 @@ function register(c) {
 
   /* ---------- fila de aprovacao e envio ---------- */
   /* le o site e as 3 ultimas publicacoes do Instagram (API oficial) e grava a frase de abertura; devolve { ok, frase, base, fonte } ou { ok:false, motivo } */
+  /* ---- aprendizado com a equipe: cada decisao na fila vira um registro; a rotina so usa o que a equipe aprovou ou apontou ---- */
+  const MOTIVOS_DESC = { tom: 'soar como quem vigia a empresa, bajula ou finge intimidade', generica: 'frases genéricas, que serviriam para qualquer empresa', fato_errado: 'afirmar sobre a empresa algo que o texto lido não diz', portugues: 'erro de concordância e frase quebrada', outro: null };
+  const fraseDe = m => { if (m.variante !== 'personalizada') return null; try { const p = JSON.parse(m.params || '[]'); return String(p[1] || '').slice(0, 400) || null; } catch (x) { return null; } };
+  async function registrarFb(db, user, m, acao, x) {
+    if (!m || m.autor !== 'agente' || m.direcao !== 'saida') return;
+    x = x || {}; let nota = null; try { const o = m.opiniao ? JSON.parse(m.opiniao) : null; if (o && o.hash === opiniao.hashTexto(m.texto)) nota = o.nota; } catch (e) { /* sem opiniao */ }
+    try { await db.q(`INSERT INTO @msg_feedback (id, msg_id, empresa_id, canal, variante, acao, motivo, frase, antes, depois, opiniao_nota, user_id, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      [uid(), m.id, m.empresa_id, m.canal, m.variante || null, acao, x.motivo || null, fraseDe(m), x.antes || null, x.depois || null, nota, user ? user.id : null, nowIso()]); } catch (e) { /* o registro nunca derruba a acao da equipe */ }
+  }
+  /* o que a rotina aprende: frases que a equipe aprovou (sem aviso da IA) como regua de tom, e os motivos de descarte que se repetem. Nunca copia fato de outra empresa. */
+  async function guiaEquipe(db) {
+    if ((await cfgAg(db)).ag_aprende === '0') return null;
+    const ap = await db.q(`SELECT frase, opiniao_nota FROM @msg_feedback WHERE acao = 'aprovou' AND frase IS NOT NULL ORDER BY created_at DESC LIMIT 40`);
+    if (ap.length < 5) return null;
+    const bons = [...new Set(ap.filter(x => x.opiniao_nota !== 'atencao').map(x => x.frase))].slice(0, 3);
+    const desde = new Date(Date.now() - 60 * 864e5).toISOString(), cont = {};
+    for (const r of await db.q(`SELECT motivo FROM @msg_feedback WHERE acao = 'descartou' AND motivo IS NOT NULL AND created_at >= $1`, [desde])) cont[r.motivo] = (cont[r.motivo] || 0) + 1;
+    const evitar = Object.keys(cont).filter(k => MOTIVOS_DESC[k] && cont[k] >= 2).sort((a, b) => cont[b] - cont[a]).map(k => MOTIVOS_DESC[k]);
+    return bons.length || evitar.length ? { bons, evitar } : null;
+  }
   async function gerarPersonalizacao(db, e, user, forcar) {
     const r0 = parseResumo(e) || { atividade: '', observacao: '' };
     const f0 = r0.personalizacao_falha;
@@ -517,7 +538,7 @@ function register(c) {
     if (e.site) { try { site = await ag.lerSite(e.site); } catch (er) { /* sem site legivel: segue so com o Instagram */ } }
     const h = ag.handleInsta(e.instagram); let igMsg = h ? '' : 'sem Instagram cadastrado';
     if (h) { const m = await require('./social').midiaRecente(h, db); if (m.ok) posts = m.posts; else igMsg = m.msg; }
-    const p = await ag.personalizar(e, { site, posts, atividade: r0.atividade, projeto: cg.ag_resumo_projeto });
+    const p = await ag.personalizar(e, { site, posts, atividade: r0.atividade, projeto: cg.ag_resumo_projeto, aprendizado: await guiaEquipe(db) });
     if (!p.ok) {
       const motivo = p.motivo + (igMsg ? ' (Instagram: ' + igMsg + ')' : '');
       r0.personalizacao_falha = { em: nowIso(), motivo: motivo.slice(0, 900) }; await toca(db, e.id, 'resumo = $1', [JSON.stringify(r0)]);
@@ -594,6 +615,7 @@ function register(c) {
   async function criarRascunho(db, e0, canal, user, opts) {
     const e = comObs(e0);
     const p = await podeContatar(db, e, canal); if (!p.ok) throw new HttpError(409, p.motivo);
+    for (const velho of await db.q(`SELECT * FROM @empresa_msgs WHERE empresa_id = $1 AND canal = $2 AND status = 'rascunho' AND direcao = 'saida'`, [e.id, canal])) await registrarFb(db, user, velho, 'outra_versao');
     await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE empresa_id = $1 AND canal = $2 AND status IN ('rascunho','aprovada') AND direcao = 'saida'`, [e.id, canal]);
     const id = uid(); let texto, assunto = null;
     const resumoProj = (await cfgAg(db)).ag_resumo_projeto;
@@ -622,12 +644,14 @@ function register(c) {
     const m = await getMsg(db, params.id);
     if (m.canal !== 'email' || m.status !== 'rascunho') throw new HttpError(409, 'Só rascunhos de e-mail podem ser editados. O WhatsApp usa o modelo aprovado pela Meta.');
     const texto = str(body.texto, 4000); if (texto.length < 20) throw bad('Texto muito curto.');
+    if (texto !== m.texto) await registrarFb(db, user, m, 'editou', { antes: m.texto.slice(0, 4000), depois: texto });
     await db.q(`UPDATE @empresa_msgs SET texto = $1, assunto = $2 WHERE id = $3`, [texto, str(body.assunto, 200) || m.assunto, m.id]);
     await evento(db, user, 'editar_msg', m.empresa_id, { msg: m.id });
     return { ok: true, juiz: await julgarMsg(db, await get(db, m.empresa_id), { ...m, texto, assunto: str(body.assunto, 200) || m.assunto }) };
   });
-  route('POST', '/api/admin/empresa-msgs/:id/descartar', adminOnly, async ({ db, user, params }) => {
+  route('POST', '/api/admin/empresa-msgs/:id/descartar', adminOnly, async ({ db, user, params, body }) => {
     const m = await getMsg(db, params.id);
+    if (['rascunho', 'aprovada'].includes(m.status)) await registrarFb(db, user, m, 'descartou', { motivo: body && Object.prototype.hasOwnProperty.call(MOTIVOS_DESC, body.motivo) ? body.motivo : null });
     await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE id = $1 AND status IN ('rascunho','aprovada')`, [m.id]);
     await evento(db, user, 'descartar', m.empresa_id, { msg: m.id });
     return { ok: true };
@@ -695,6 +719,7 @@ function register(c) {
     const m = await getMsg(db, params.id), e = await get(db, m.empresa_id);
     if (m.direcao !== 'saida' || !['rascunho', 'aprovada'].includes(m.status)) throw new HttpError(409, 'Esta mensagem não está na fila.');
     if (m.autor === 'agente') { const jz = await julgarMsg(db, e, m); if (!jz.aprovado) { await evento(db, user, 'juiz_barrou', e.id, { msg: m.id, motivos: jz.motivos.map(x => x.codigo) }); throw barraJuiz(jz); } }
+    if (m.status === 'rascunho') await registrarFb(db, user, m, 'aprovou');
     await db.q(`UPDATE @empresa_msgs SET status = 'aprovada', aprovado_por = $1 WHERE id = $2`, [user.id, m.id]);
     await evento(db, user, 'aprovar', e.id, { msg: m.id, canal: m.canal });
     if (m.canal === 'whatsapp' && body.enviar !== false) {
@@ -737,6 +762,18 @@ function register(c) {
     await evento(db, user, 'opiniao_ia', e.id, { msg: m.id, nota: o.nota, pontos: o.pontos.map(x => x.tipo) });
     return { opiniao: { nota: o.nota, pontos: o.pontos, em: reg.em } };
   });
+  route('GET', '/api/admin/aprendizado', adminOnly, async ({ db }) => {
+    const desde = new Date(Date.now() - 30 * 864e5).toISOString();
+    const rows = await db.q(`SELECT acao, canal, motivo, opiniao_nota FROM @msg_feedback WHERE created_at >= $1`, [desde]);
+    const c = a => rows.filter(r => r.acao === a).length, aprov = c('aprovou'), desc = c('descartou'), outra = c('outra_versao'), edit = c('editou');
+    const motivos = {}; for (const r of rows) if (r.acao === 'descartou' && r.motivo) motivos[r.motivo] = (motivos[r.motivo] || 0) + 1;
+    const dec = aprov + desc + outra;
+    const g = await guiaEquipe(db), cg = await cfgAg(db);
+    return { dias: 30, aprovadas: aprov, descartadas: desc, outra_versao: outra, editadas: edit, taxa_aprovacao_pct: dec ? Math.round(aprov * 100 / dec) : null,
+      aprovadas_com_aviso_ia: rows.filter(r => r.acao === 'aprovou' && r.opiniao_nota === 'atencao').length, descartadas_apos_ia_ok: rows.filter(r => r.acao === 'descartou' && r.opiniao_nota === 'ok').length,
+      motivos: Object.keys(motivos).map(k => ({ motivo: k, rotulo: MOTIVOS_DESC[k] || 'outro motivo', total: motivos[k] })).sort((a, b) => b.total - a.total),
+      ligado: cg.ag_aprende !== '0', usando: g ? { frases_de_referencia: g.bons.length, cuidados: g.evitar } : null, minimo_para_usar: 5 };
+  });
   /* ---- fila de aprovacao rapida: um rascunho por vez, ja com o veredito do Juiz e a evidencia; aprovar e descartar usam as rotas de sempre ---- */
   route('GET', '/api/admin/aprovacao', adminOnly, async ({ db }) => {
     const rows = await db.q(`SELECT m.id FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.direcao = 'saida' AND m.status = 'rascunho' AND m.autor = 'agente' AND e.anonimizada = 0 AND e.precisa_humano = 0 ORDER BY ${PRIO}, COALESCE(e.afinidade,-1) DESC, m.created_at LIMIT 60`);
@@ -770,6 +807,7 @@ function register(c) {
         if (it.tipo === 'empresa') {
           if (!paraEmpresas) { out.push({ ...it, ok: false, erro: 'Parou: limite diário atingido. Continua amanhã.' }); continue; }
           const m = await getMsg(db, it.id), e = await get(db, m.empresa_id);
+          if (m.status === 'rascunho') await registrarFb(db, user, m, 'aprovou');
           await db.q(`UPDATE @empresa_msgs SET status = 'aprovada', aprovado_por = $1 WHERE id = $2`, [user.id, m.id]);
           await evento(db, user, 'aprovar', e.id, { msg: m.id, canal: m.canal, lote: true });
           if (modoWa(await cfgAg(db)) !== 'assistido') await enviarWhatsApp(db, e, m, user);

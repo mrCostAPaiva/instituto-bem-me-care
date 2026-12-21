@@ -1396,6 +1396,36 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     } finally { global.fetch = realFetch; if (ant === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = ant; }
     assert.strictEqual(op.hashTexto('a') === op.hashTexto('a'), true);
   });
+  await t('aprendizado com a equipe: registra aprovar, descartar (com motivo) e outra versao; so usa na geracao depois de 5 aprovadas e sem fato alheio', async () => {
+    const db = await getDb(), AG = require('../lib/agente'), uid = () => require('crypto').randomUUID();
+    await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, fase: 'piloto', insta_instituto: 'institutobemmecare', exige_interacao: false, so_com_base: false, rascunhos_dia: 500, aprende: true }, adm);
+    await db.q(`DELETE FROM @msg_feedback`); await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE direcao = 'saida' AND status = 'rascunho'`);
+    const mk = async (nome, tel) => { const r = await call('POST', '/api/admin/empresas', { nome, telefone: tel, cidade: 'São Paulo', origem: 'manual' }, adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j)); return r.j.empresa ? r.j.empresa.id : r.j.id; };
+    const a = await mk('Apz Aprova', '11 94444-6001'), b = await mk('Apz Descarta', '11 94444-6002'), c = await mk('Apz Outra', '11 94444-6003');
+    for (const id of [a, b, c]) assert.strictEqual((await call('POST', `/api/admin/empresas/${id}/rascunho`, { canal: 'whatsapp' }, adm)).s, 200);
+    const msg = async id => (await db.q(`SELECT id FROM @empresa_msgs WHERE empresa_id = $1 AND status = 'rascunho'`, [id]))[0].id;
+    assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${await msg(a)}/aprovar`, {}, adm)).s, 200);
+    assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${await msg(b)}/descartar`, { motivo: 'tom' }, adm)).s, 200);
+    assert.strictEqual((await call('POST', `/api/admin/empresas/${c}/rascunho`, { canal: 'whatsapp' }, adm)).s, 200, 'outra versao');
+    let st = (await call('GET', '/api/admin/aprendizado', null, adm)).j;
+    assert.strictEqual(st.aprovadas, 1); assert.strictEqual(st.descartadas, 1); assert.strictEqual(st.outra_versao, 1); assert.strictEqual(st.motivos[0].motivo, 'tom'); assert.strictEqual(st.usando, null, 'poucos dados: nao usa ainda');
+    assert.strictEqual((await call('GET', '/api/admin/aprendizado', null, null)).s >= 401, true);
+    // motivo invalido nao vira registro de motivo
+    const d = await mk('Apz Motivo', '11 94444-6004'); await call('POST', `/api/admin/empresas/${d}/rascunho`, { canal: 'whatsapp' }, adm);
+    await call('POST', `/api/admin/empresa-msgs/${await msg(d)}/descartar`, { motivo: 'qualquer coisa' }, adm);
+    assert.strictEqual((await db.q(`SELECT motivo FROM @msg_feedback WHERE empresa_id = $1`, [d]))[0].motivo, null);
+    // com 5 aprovadas com frase e 2 descartes pelo mesmo motivo, a rotina passa a usar
+    const agora = new Date().toISOString();
+    for (let k = 0; k < 5; k++) await db.q(`INSERT INTO @msg_feedback (id, acao, frase, canal, created_at) VALUES ($1,'aprovou',$2,'whatsapp',$3)`, [uid(), 'Frase aprovada numero ' + k + ' sobre o cuidado com o bairro.', agora]);
+    await db.q(`INSERT INTO @msg_feedback (id, acao, motivo, canal, created_at) VALUES ($1,'descartou','generica','whatsapp',$2)`, [uid(), agora]); await db.q(`INSERT INTO @msg_feedback (id, acao, motivo, canal, created_at) VALUES ($1,'descartou','generica','whatsapp',$2)`, [uid(), agora]);
+    st = (await call('GET', '/api/admin/aprendizado', null, adm)).j; assert(st.usando && st.usando.frases_de_referencia === 3 && /genéricas/.test(st.usando.cuidados.join(' ')), JSON.stringify(st.usando));
+    // o texto do guia vai no pedido da IA e traz a trava contra fato alheio; sem guia, nada muda
+    const guia = AG.guiaTexto({ bons: ['Frase aprovada numero 1.'], evitar: ['frases genéricas'] });
+    assert(/Frase aprovada numero 1/.test(guia) && /nunca copie frase nem use fato de outra empresa/.test(guia) && /Evite isso/.test(guia)); assert.strictEqual(AG.guiaTexto(null), ''); assert.strictEqual(AG.guiaTexto({ bons: [], evitar: [] }), '');
+    // desligado nos ajustes: nao usa
+    await call('PUT', '/api/admin/agente/config', { aprende: false }, adm); st = (await call('GET', '/api/admin/aprendizado', null, adm)).j; assert.strictEqual(st.usando, null); assert.strictEqual(st.ligado, false);
+    await call('PUT', '/api/admin/agente/config', { aprende: true }, adm);
+  });
   await t('regra do fluxo: WhatsApp so depois da interacao nas redes; Interagir conclui a empresa com um toque', async () => {
     const db = await getDb(), uid = () => require('crypto').randomUUID();
     await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, exige_interacao: true }, adm);
