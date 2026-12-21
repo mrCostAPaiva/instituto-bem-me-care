@@ -71,9 +71,9 @@ function amigoShell(tab, inner) {
    para voltar a qualquer etapa com um toque. Os numeros vem da rotina (carregados em segundo plano). */
 let _snCache = null;
 function subnavHtml() {
-  const h = (location.hash || '').split('?')[0], at = /^#\/admin\/fila/.test(h) ? 'f' : /^#\/admin\/interagir/.test(h) ? 'i' : /^#\/admin\/envio/.test(h) ? 'e' : /^#\/admin\/redes/.test(h) ? 'r' : 'm';
+  const h = (location.hash || '').split('?')[0], at = /^#\/admin\/funil/.test(h) ? 'k' : /^#\/admin\/fila/.test(h) ? 'f' : /^#\/admin\/interagir/.test(h) ? 'i' : /^#\/admin\/envio/.test(h) ? 'e' : /^#\/admin\/redes/.test(h) ? 'r' : 'm';
   const c = _snCache || {}, b = (k) => c[k] ? ` <span class="pill gold" style="padding:1px 7px">${c[k]}</span>` : '';
-  const L = [['f', '#/admin/fila', 'Fila do dia', ''], ['m', '#/admin/agente', 'Empresas', ''], ['i', '#/admin/interagir', '1. Interagir nas redes', b('i')], ['e', '#/admin/envio', '2. Enviar WhatsApp', b('e')], ['r', '#/admin/redes', 'Caixa das redes', b('r')]];
+  const L = [['f', '#/admin/fila', 'Fila do dia', ''], ['k', '#/admin/funil', 'Funil', ''], ['m', '#/admin/agente', 'Empresas', ''], ['i', '#/admin/interagir', '1. Interagir nas redes', b('i')], ['e', '#/admin/envio', '2. Enviar WhatsApp', b('e')], ['r', '#/admin/redes', 'Caixa das redes', b('r')]];
   return `<nav class="subnav" aria-label="Fluxo com empresas" style="display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding-bottom:2px">${L.map(x => `<a class="chip ${at === x[0] ? 'on' : ''}" href="${x[1]}" style="text-decoration:none;flex:none">${x[2]}${x[3]}</a>`).join('')}</nav>`;
 }
 async function subnavContagens() {
@@ -89,7 +89,7 @@ function adminShell(tab, inner) {
   /* atualizar a mesma tela nao joga o painel para o topo: mantem a moldura e a rolagem */
   if (skel && mesma && m0) { m0.style.minHeight = m0.offsetHeight + 'px'; m0.innerHTML = inner; return; }
   const y = mesma ? window.scrollY : 0; adminShell._h = location.hash;
-  const trilha = ['agente', 'redes'].includes(tab) || /^#\/admin\/fila/.test(location.hash) ? subnavHtml() : '';
+  const trilha = ['agente', 'redes'].includes(tab) || /^#\/admin\/(fila|funil)/.test(location.hash) ? subnavHtml() : '';
   app.innerHTML = `<div class="shell" style="padding-bottom:30px"><header class="topbar"><div class="wrap">${brand('#/admin/resumo')}<button class="btn btn-ghost btn-sm" id="sair">Sair</button></div><nav class="tabs" aria-label="Administração">${T.map((t, i) => `<a href="#/admin/${t[0]}" class="${tab === t[0] ? 'on' : ''}"><span class="tn">${i + 1}</span> ${t[1]}</a>`).join('')}</nav></header><main class="page wrap">${trilha}${inner}</main></div>`;
   $('#sair').onclick = logout;
   const on = app.querySelector('.tabs a.on'); if (on && on.scrollIntoView) { try { on.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* navegador antigo */ } }
@@ -403,7 +403,7 @@ function cartaoRotina(ro) {
   const lista = [item(p.envios_whatsapp, 'mensagens de WhatsApp aprovadas para enviar', 'envio'), item(p.mensagens_empresas_para_aprovar, 'mensagens para empresas aguardando a sua aprovação', 'rascunho'), item(p.empresas_precisam_de_pessoa, 'empresas que pedem atendimento humano', 'humano'), item(p.interacoes_pendentes, 'interações pendentes nas redes das empresas (antes do WhatsApp)', 'interagir'), item(p.empresas_sem_telefone, 'empresas sem telefone para o WhatsApp'), item(p.redes_para_aprovar, 'respostas das redes aguardando aprovação', 'redes'), item(p.redes_precisam_de_pessoa, 'conversas das redes que exigem a equipe', 'redes'), item(p.dm_janela_fechando, 'mensagens diretas a menos de 6 h de fechar a janela de 24 h da Meta (depois só pelo aplicativo)', 'redes'), item(p.mensagens_empresas_aprovadas_na_fila + p.redes_aprovadas_na_fila, 'respostas já aprovadas esperando horário ou limite (' + p.mensagens_empresas_aprovadas_na_fila + ' de empresas, ' + p.redes_aprovadas_na_fila + ' das redes)', p.mensagens_empresas_aprovadas_na_fila ? 'fila' : 'redes'), item(p.falhas_7d, 'falhas de envio nos últimos 7 dias')].join('');
   return `<div class="card" style="margin-top:12px"><div class="row between" style="flex-wrap:wrap;gap:6px"><b>Automação</b><span class="pill ${ro.agendador ? 'green' : 'gold'}">Agendador ${ro.agendador ? 'ligado (1 vez por dia)' : 'não configurado'}</span></div>
   <p class="small muted" style="margin-top:6px">A rotina lê os sites das empresas, monta os rascunhos de WhatsApp (depois da análise do site e das interações nas redes) e reanalisa mensagens. O <b>envio do WhatsApp é assistido</b>: a equipe aprova e envia com um toque em <a href="#/admin/envio"><b>Enviar WhatsApp</b></a>. Ela não aprova nada e passa pelas mesmas travas.</p>
-  <a class="btn btn-dark btn-sm" href="#/admin/fila" style="margin-top:8px">Abrir a fila do dia</a>
+  <a class="btn btn-dark btn-sm" href="#/admin/fila" style="margin-top:8px">Abrir a fila do dia</a> <a class="btn btn-ghost btn-sm" href="#/admin/funil" style="margin-top:8px">Ver o funil</a>
   <p class="small" style="margin-top:6px">${quando ? `Última rotina: <b>${quando}</b> (${esc(r.origem || '')}) · sites lidos: <b>${e.lidas || 0}</b> · rascunhos: <b>${e.rascunhos || 0}</b> · enviadas: <b>${(e.enviadas || 0) + (rd.enviadas || 0)}</b> · erros: <b>${e.erros || 0}</b>${rd.barrada ? ' · ' + esc(rd.barrada) : ''}` : 'A rotina ainda não rodou.'}</p>
   ${e.sem_insta_instituto ? `<p class="small" style="margin-top:8px;color:var(--red)"><b>${e.sem_insta_instituto} empresa(s) prontas para o WhatsApp, mas falta o @ oficial do Instagram do Instituto.</b> Cadastre em <a href="#/admin/ajustes">Ajustes</a>.</p>` : ''}
   ${lista ? `<p class="small" style="margin-top:8px"><b>Depende de pessoas agora:</b></p><ul class="small" style="margin:4px 0 0 18px;line-height:1.6">${lista}</ul>` : '<p class="small" style="margin-top:8px">Nada pendente com a equipe.</p>'}
@@ -714,6 +714,20 @@ async function vAdmFila() {
   };
   try { await carrega(); } catch (e) { adminShell('resumo', `<p class="err">${esc(e.message || 'Erro ao carregar')}</p>`); }
 }
+/* Funil e Kanban das empresas: a etapa e calculada pelos registros (ver /api/admin/funil), por isso o quadro e so de leitura. */
+async function vAdmFunil() {
+  adminShell('resumo', '<div class="sk"></div>');
+  try {
+    const f = await api('GET', '/api/admin/funil'), E = f.etapas, topo = Math.max(1, E[0].alcancaram), brl = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const barras = E.map((e, k) => `<div class="fnl-l" style="margin-top:8px"><div class="row between" style="gap:6px;flex-wrap:wrap"><b>${esc(e.nome)}</b><span class="small muted">${e.alcancaram} empresa(s) chegaram${k && e.conversao_pct != null ? ` · ${String(e.conversao_pct).replace('.', ',')}% da etapa anterior` : ''}</span></div><div class="fnl-t" style="background:var(--line);border-radius:8px;height:14px;margin-top:4px"><div class="fnl-b" style="background:var(--blue);height:14px;border-radius:8px;width:${Math.max(e.alcancaram ? 2 : 0, Math.round(100 * e.alcancaram / topo))}%"></div></div>${k && e.dias_medios != null ? `<div class="small muted" style="margin-top:2px">tempo médio até aqui: ${String(e.dias_medios).replace('.', ',')} dia(s) (${e.amostra_tempo} empresa(s))</div>` : ''}</div>`).join('');
+    const card = c => `<a class="card" href="#/admin/agente/${esc(c.id)}?de=funil" style="display:block;margin:8px 0;padding:10px 12px;text-decoration:none;color:inherit"><b style="font-size:14px">${esc(c.nome)}</b><div class="small muted">${esc(c.cidade)}${c.afinidade != null ? ` · afinidade ${c.afinidade}` : ''}</div><div class="small muted">${c.mobilizador ? 'Indicada por ' + esc(c.mobilizador) + ' · ' : ''}${c.parado_dias} dia(s) sem mudança${c.sem_site ? ' · sem site' : ''}${c.redes ? '' : ' · sem redes'}</div></a>`;
+    const colunas = E.map(e => `<div class="kb-col" style="flex:0 0 min(78vw,260px);scroll-snap-align:start"><div class="row between" style="gap:6px"><b>${esc(e.nome)}</b><span class="pill ${e.total ? 'gold' : ''}">${e.total}</span></div>${e.cards.map(card).join('') || '<p class="small muted" style="margin-top:8px">Ninguém aqui agora.</p>'}${e.total > e.cards.length ? `<p class="small muted">+ ${e.total - e.cards.length} nesta etapa</p>` : ''}</div>`).join('');
+    adminShell('resumo', `<h2>Funil e Kanban</h2><p class="small muted">Onde cada empresa está na jornada: descoberta, análise, aproximação nas redes, contato, conversa e apoio.</p>
+      <div class="card" style="margin-top:12px"><b>Funil</b><p class="small muted" style="margin-top:4px">${f.empresas} empresa(s) no cadastro · apoio confirmado de empresas: ${brl(f.apoio_total_cent)} · encerradas: ${f.encerradas.paradas + f.encerradas.suprimidas + f.encerradas.recusadas} (pediram para parar ${f.encerradas.paradas}, lista de saída ${f.encerradas.suprimidas}, recusaram ${f.encerradas.recusadas})</p>${barras}</div>
+      <h3 style="margin-top:18px">Kanban</h3><div class="kb" style="display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;margin-top:8px">${colunas}</div>
+      <div class="card" style="margin-top:12px"><b>Como ler</b><ul class="small muted" style="margin:6px 0 0 18px">${f.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div><div style="height:110px"></div>`);
+  } catch (e) { adminShell('resumo', `<p class="err">${esc(e.message || 'Erro ao carregar')}</p>`); }
+}
 async function vAdmAjustes() {
   adminShell('ajustes', '<div class="sk"></div>');
   const { config: c } = await api('GET', '/api/admin/config'), pc = k => (Number(c['comissao_bp_' + k]) / 100).toString();
@@ -1008,7 +1022,7 @@ async function vAdmEmpresa(id) {
   const d = await api('GET', '/api/admin/empresas/' + id), e = d.empresa, r = e.resumo || {};
   const fila = d.msgs.filter(m => m.direcao === 'saida' && ['rascunho', 'aprovada'].includes(m.status));
   const conv = d.msgs.filter(m => !['rascunho', 'aprovada', 'cancelada'].includes(m.status) || m.direcao === 'entrada');
-  const de = (location.hash.match(/[?&]de=(\w+)/) || [])[1], DE = { interagir: ['#/admin/interagir', 'Interagir nas redes'], envio: ['#/admin/envio', 'Enviar WhatsApp'], redes: ['#/admin/redes', 'Caixa das redes'] }[de] || ['#/admin/agente', 'Empresas'];
+  const de = (location.hash.match(/[?&]de=(\w+)/) || [])[1], DE = { interagir: ['#/admin/interagir', 'Interagir nas redes'], envio: ['#/admin/envio', 'Enviar WhatsApp'], redes: ['#/admin/redes', 'Caixa das redes'], funil: ['#/admin/funil', 'Funil'] }[de] || ['#/admin/agente', 'Empresas'];
   const pend = (d.interacoes || []).some(x => x.status === 'pendente');
   adminShell('agente', `<div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn btn-ghost btn-sm" href="${DE[0]}">← ${DE[1]}</a>${pend ? `<a class="btn btn-dark btn-sm" href="#/admin/interagir/${e.id}">Interagir nas redes desta empresa</a>` : ''}${d.pode && d.pode.whatsapp && d.pode.whatsapp.ok && e.telefone ? `<a class="btn btn-green btn-sm" href="#/admin/envio/${e.id}">Enviar WhatsApp</a>` : ''}</div>
   <div class="card" style="margin-top:10px"><div class="row between"><h2 style="margin:0">${esc(e.nome)}</h2>${epill(e.status)}</div><div class="small muted" style="margin-top:4px">${esc([e.contato_nome, e.contato_cargo].filter(Boolean).join(' · '))}</div>
@@ -1088,7 +1102,7 @@ async function route() {
     }
     if (p[0] === 'admin') {
       if (!need('admin')) return;
-      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila };
+      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil };
       return await (V[t] || vAdmResumo)(p[2]);
     }
     vHome();

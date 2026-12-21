@@ -1142,6 +1142,28 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert(barrou && barrou.status === 409, 'o envio e barrado' + (barrou ? ' (' + barrou.status + ': ' + barrou.message + ')' : ''));
     assert.strictEqual((await db.q(`SELECT status FROM @social_msgs WHERE id = $1`, [antigo]))[0].status, 'ignorada');
   });
+  await t('funil e kanban: a etapa vem dos registros, quem parou sai das colunas e o funil nunca cresce para a frente', async () => {
+    const db = await getDb(), crypto2 = require('crypto'), uid = () => crypto2.randomUUID(), agora = () => new Date().toISOString(), antes = d => new Date(Date.now() - d * 864e5).toISOString();
+    const mk = async (nome) => { const c = await call('POST', '/api/admin/empresas', { nome, cidade: 'São Paulo', origem: 'manual' }, adm); assert.strictEqual(c.s, 200, JSON.stringify(c.j)); return c.j.empresa ? c.j.empresa.id : c.j.id; };
+    const f = {}; for (const k of ['desc', 'anal', 'aprox', 'cont', 'conv', 'amiga', 'recor', 'parou']) f[k] = await mk('Funil ' + k + ' Teste');
+    await db.q(`UPDATE @empresas SET resumo_em = $1, afinidade = 80 WHERE id IN ($2,$3,$4,$5,$6,$7,$8)`, [antes(10), f.anal, f.aprox, f.cont, f.conv, f.amiga, f.recor, f.parou]);
+    for (const id of [f.aprox, f.cont, f.conv, f.amiga, f.recor]) await db.q(`INSERT INTO @empresa_interacoes (id, empresa_id, rede, tipo, alvo_url, status, feita_em, created_at) VALUES ($1,$2,'instagram','curtir','https://www.instagram.com/x','feita',$3,$3)`, [uid(), id, antes(8)]);
+    for (const id of [f.cont, f.conv, f.amiga, f.recor]) await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, status, autor, created_at, enviada_em) VALUES ($1,$2,'whatsapp','saida','Ola','enviada','agente',$3,$3)`, [uid(), id, antes(6)]);
+    for (const id of [f.conv, f.amiga, f.recor]) await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, status, autor, created_at) VALUES ($1,$2,'whatsapp','entrada','Oi','recebida','empresa',$3)`, [uid(), id, antes(4)]);
+    for (const id of [f.amiga, f.recor]) await db.q(`INSERT INTO @doacoes (id, codigo, valor_cent, forma, status, empresa_id, created_at, confirmada_em) VALUES ($1,$2,5000,'pix','confirmada',$3,$4,$4)`, [uid(), 'FN' + uid().slice(0, 8), id, antes(2)]);
+    await db.q(`UPDATE @empresas SET status = 'apoiadora' WHERE id IN ($1,$2)`, [f.amiga, f.recor]);
+    await db.q(`INSERT INTO @assinaturas (id, codigo, meses, valor_cent, status, empresa_id, created_at) VALUES ($1,$2,12,5000,'ativa',$3,$4)`, [uid(), 'AS' + uid().slice(0, 8), f.recor, agora()]);
+    assert.strictEqual((await call('POST', `/api/admin/empresas/${f.parou}/suprimir`, {}, adm)).s, 200);
+    const r = await call('GET', '/api/admin/funil?limite=100', null, adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j));
+    const onde = {}; for (const e of r.j.etapas) for (const c of e.cards) onde[c.id] = e.id;
+    assert.deepStrictEqual([onde[f.desc], onde[f.anal], onde[f.aprox], onde[f.cont], onde[f.conv], onde[f.amiga], onde[f.recor]], ['descoberta', 'analisada', 'aproximacao', 'contato', 'conversa', 'amiga', 'recorrente']);
+    assert.strictEqual(onde[f.parou], undefined, 'quem parou nao aparece nas colunas');
+    assert(r.j.encerradas.paradas >= 1 || r.j.encerradas.suprimidas >= 1);
+    for (let k = 1; k < r.j.etapas.length; k++) assert(r.j.etapas[k].alcancaram <= r.j.etapas[k - 1].alcancaram, 'o funil nao cresce: ' + r.j.etapas[k].id);
+    assert(r.j.etapas[1].conversao_pct != null && r.j.etapas[3].dias_medios != null && r.j.etapas[3].amostra_tempo >= 1, 'taxa e tempo medio calculados');
+    assert.strictEqual(r.j.custo_ia_por_empresa, null, 'custo de IA nao e inventado'); assert(r.j.apoio_total_cent >= 10000);
+    assert.strictEqual((await call('GET', '/api/admin/funil', null, null)).s >= 401, true);
+  });
   await t('regra do fluxo: WhatsApp so depois da interacao nas redes; Interagir conclui a empresa com um toque', async () => {
     const db = await getDb(), uid = () => require('crypto').randomUUID();
     await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50 }, adm);
