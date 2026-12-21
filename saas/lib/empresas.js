@@ -28,7 +28,9 @@ async function cfgAg(db) {
 const _rot = {};
 const parseResumo = e => { try { return e.resumo ? JSON.parse(e.resumo) : null; } catch (x) { return null; } };
 const modoWa = cg => (cg && cg.ag_wa_modo === 'api' && wa.configurado()) ? 'api' : 'assistido';
-const comObs = e => Object.assign({}, e, { resumo_obs: (parseResumo(e) || {}).observacao || '' });
+const EMAIL_ABERTURA_DIAS = 30;
+const aberturaEmail = e => { const a = (parseResumo(e) || {}).email_abertura; return a && a.texto && a.em && Date.now() - Date.parse(a.em) <= EMAIL_ABERTURA_DIAS * 864e5 ? a.texto : ''; };
+const comObs = e => Object.assign({}, e, { resumo_obs: (parseResumo(e) || {}).observacao || '', email_abertura: aberturaEmail(e) });
 // o que de fato foi feito no Instagram da empresa (atestado pela equipe ao tocar em "Ja fiz") e dados do Instituto
 async function ctxWa(db, e) {
   const cg = await cfgAg(db);
@@ -517,6 +519,62 @@ function register(c) {
     await evento(db, user, 'personalizar', e.id, { fonte: p.fonte });
     return p;
   }
+  /* ---------- tres estilos por canal: Calorosa, Direta e Institucional, com fatos conferidos e o veredito do Juiz ---------- */
+  const CANAIS_ESTILO = ['whatsapp', 'comentario', 'email'];
+  async function julgarAlternativa(db, e, canal, a) {
+    if (canal === 'whatsapp') {
+      const ctx = Object.assign(await ctxWa(db, e), { interacao: null, personalizacao: a.frase }), w = ag.parametrosWhatsApp(e, ctx), cg = await cfgAg(db);
+      const texto = ag.preencher(w.variante, w.params);
+      return { texto, juiz: juiz.julgar({ canal: 'whatsapp', texto, variante: w.variante, params: w.params }, ctx, { primeiroContato: true, max: Number(cg.ag_juiz_max_wa) > 0 ? Number(cg.ag_juiz_max_wa) : undefined }) };
+    }
+    if (canal === 'comentario') { const texto = ag.comentarioFinal(a.frase); return { texto, juiz: juiz.julgar({ canal: 'comentario', texto }, {}, {}) }; }
+    return { texto: a.frase, juiz: juiz.julgar({ canal: 'email', texto: a.frase }, {}, { primeiroContato: true }) };
+  }
+  route('POST', '/api/admin/empresas/:id/estilos', adminOnly, async ({ db, user, params, body }) => {
+    const e = await get(db, params.id), canal = str(body.canal, 20);
+    if (!CANAIS_ESTILO.includes(canal)) throw bad('Escolha o canal: whatsapp, comentario ou email.');
+    if (await paradaEmpresa(db, e)) throw new HttpError(409, 'A empresa pediu para parar. Nenhum texto novo para ela.');
+    if (await limited(db, 'est:' + e.id + canal, 4, 3600)) throw new HttpError(429, 'Aguarde um pouco antes de gerar os estilos de novo para esta empresa.');
+    const cg = await cfgAg(db), r0 = parseResumo(e) || { atividade: '', observacao: '' }; let site = null, posts = [];
+    if (e.site) { try { site = await ag.lerSite(e.site); } catch (er) { /* sem site legivel: segue so com o Instagram */ } }
+    const h = ag.handleInsta(e.instagram); let igMsg = h ? '' : 'sem Instagram cadastrado';
+    if (h) { const m = await require('./social').midiaRecente(h, db); if (m.ok) posts = m.posts; else igMsg = m.msg; }
+    const alts = await ag.alternativas(e, { site, posts, atividade: r0.atividade, projeto: cg.ag_resumo_projeto, canal });
+    const itens = [];
+    for (const a of alts) {
+      if (!a.ok) { itens.push({ estilo: a.estilo, nome: a.nome, ok: false, motivo: a.motivo + (igMsg && /Instagram|publica/.test(a.motivo) ? ' (Instagram: ' + igMsg + ')' : '') }); continue; }
+      const j = await julgarAlternativa(db, e, canal, a);
+      itens.push({ estilo: a.estilo, nome: a.nome, ok: true, frase: a.frase, texto: j.texto, fatos: a.fatos, fonte: a.fonte, juiz: j.juiz });
+    }
+    r0.estilos = Object.assign({}, r0.estilos, { [canal]: { gerada_em: nowIso(), itens } });
+    await toca(db, e.id, 'resumo = $1', [JSON.stringify(r0)]);
+    await evento(db, user, 'estilos_gerados', e.id, { canal, ok: itens.filter(x => x.ok).length, aprovadas_juiz: itens.filter(x => x.ok && x.juiz.aprovado).length });
+    return { canal, itens };
+  });
+  route('POST', '/api/admin/empresas/:id/estilos/escolher', adminOnly, async ({ db, user, params, body }) => {
+    const e = await get(db, params.id), canal = str(body.canal, 20), estilo = str(body.estilo, 20);
+    if (!CANAIS_ESTILO.includes(canal) || !ag.ESTILOS[estilo]) throw bad('Canal ou estilo inválido.');
+    if (await paradaEmpresa(db, e)) throw new HttpError(409, 'A empresa pediu para parar.');
+    const r0 = parseResumo(e) || {}, grupo = r0.estilos && r0.estilos[canal], a = grupo && grupo.itens.find(x => x.estilo === estilo && x.ok);
+    if (!a) throw new HttpError(409, 'Gere os três estilos primeiro, e escolha um que tenha saído.');
+    /* o Juiz confere de novo na hora de escolher: reprovada nao pode ser usada */
+    const j = (await julgarAlternativa(db, e, canal, a)).juiz;
+    if (!j.aprovado) throw new HttpError(422, juiz.resumo(j) + ' ' + j.motivos.map(x => x.detalhe).join(' '), { codigo: 'juiz', juiz: j });
+    let aviso = null;
+    if (canal === 'whatsapp') {
+      r0.personalizacao = { frase: a.frase, base: [], fonte: a.fonte, posts: [], estilo, fatos: a.fatos, gerada_em: nowIso() }; delete r0.personalizacao_falha;
+      const ja = num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE empresa_id = $1 AND canal = 'whatsapp' AND direcao = 'saida' AND status IN ('rascunho','aprovada')`, [e.id]))[0].c);
+      if (ja) aviso = 'Já existe uma mensagem de WhatsApp na fila com a abertura antiga. Descarte e gere outro rascunho para usar esta.';
+    } else if (canal === 'comentario') {
+      const up = await db.q(`SELECT id FROM @empresa_interacoes WHERE empresa_id = $1 AND rede = 'instagram' AND tipo = 'comentar' AND status = 'pendente'`, [e.id]);
+      if (!up.length) throw new HttpError(409, 'Não há comentário pendente para esta empresa. O texto só pode ser trocado antes de a equipe comentar.');
+      await db.q(`UPDATE @empresa_interacoes SET texto = $1 WHERE empresa_id = $2 AND rede = 'instagram' AND tipo = 'comentar' AND status = 'pendente'`, [ag.comentarioFinal(a.frase), e.id]);
+    } else { r0.email_abertura = { texto: a.frase, estilo, em: nowIso() }; }
+    r0.estilos[canal].escolhido = { estilo, em: nowIso(), por: user && user.id || null };
+    await toca(db, e.id, 'resumo = $1', [JSON.stringify(r0)]);
+    await evento(db, user, 'estilo_escolhido', e.id, { canal, estilo });
+    return { ok: true, aviso };
+  });
   route('POST', '/api/admin/empresas/:id/personalizar', adminOnly, async ({ db, user, params }) => {
     const e = await get(db, params.id);
     if (await limited(db, 'pers:' + e.id, 6, 3600)) throw new HttpError(429, 'Aguarde um pouco antes de refazer a personalização desta empresa.');

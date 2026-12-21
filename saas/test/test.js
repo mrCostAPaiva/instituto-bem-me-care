@@ -1263,6 +1263,72 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual((await call('DELETE', `/api/admin/varreduras/${c2}`, null, adm)).s, 200);
     } finally { PL._deps.fetch = real; if (oldKey === undefined) delete process.env.GOOGLE_PLACES_KEY; else process.env.GOOGLE_PLACES_KEY = oldKey; }
   });
+  await t('3 estilos por canal: Calorosa, Direta e Institucional, com fatos conferidos nos textos lidos e veredito do Juiz; escolher grava no canal certo', async () => {
+    const realFetch = global.fetch, realLookup = AG._deps.lookup; AG._deps.lookup = async () => [{ address: '93.184.216.34' }];
+    const site = { titulo: 'Padaria Boa Massa', descricao: 'Padaria artesanal na Mooca com projeto social de doação de pães.', titulos: ['Padaria Boa Massa'], texto: 'Nosso projeto social de voluntariado apoia a comunidade.' };
+    const AGORA_T = Date.parse('2026-12-15T12:00:00Z');
+    const posts = [{ legenda: 'Hoje tem oficina de pães para a vizinhança, venha aprender com a gente!', permalink: 'https://www.instagram.com/p/x/', quando: '2026-12-10T10:00:00Z' }];
+    const R = {
+      calorosa: { frase: 'Conhecemos a Boa Massa e o jeito carinhoso de fazer pão com a vizinhança. Admiramos o projeto social de doação de pães e ficamos felizes em conhecer vocês.', fatos: ['projeto social de doação de pães'] },
+      direta: { frase: 'Conhecemos a Boa Massa, a padaria artesanal da Mooca. Vimos o projeto de voluntariado de vocês e queremos conversar.', fatos: ['Padaria artesanal na Mooca'] },
+      institucional: { frase: 'A equipe do Instituto conheceu o trabalho da Padaria Boa Massa e o projeto social de voluntariado que apoia a comunidade. Reconhecemos o valor dessa iniciativa.', fatos: ['projeto social de voluntariado apoia a comunidade'] }
+    };
+    let pedidos = []; const estiloDe = c => /ESTILO CALOROSO/.test(c) ? 'calorosa' : /ESTILO DIRETO/.test(c) ? 'direta' : /ESTILO INSTITUCIONAL/.test(c) ? 'institucional' : null;
+    const ia = (mod) => async (url, o) => { if (!String(url).includes('anthropic')) return fakeSite(htmlSite)(); const b = JSON.parse(o.body), c = b.messages[0].content, k = estiloDe(c); pedidos.push({ k, sys: b.system, c }); const r = mod ? mod(k, R[k]) : R[k]; return { ok: true, json: async () => ({ content: [{ type: 'text', text: JSON.stringify(r) }] }) }; };
+    process.env.AG_PERSONALIZACAO_OFF = '0'; process.env.ANTHROPIC_API_KEY = 'sk-ant-teste-123456';
+    try {
+      const cE = await call('POST', '/api/admin/empresas', { nome: 'Padaria Estilos', site: 'https://www.padariaestilos.com.br', email: 'contato@padariaestilos.com.br', telefone: '11 93333-2211', cidade: 'São Paulo', origem: 'manual' }, adm); assert.strictEqual(cE.s, 200, JSON.stringify(cE.j)); const emp1 = cE.j.empresa ? cE.j.empresa.id : cE.j.id;
+      // unidade: as tres versoes de cada canal, com fatos conferidos; o comentario exige publicacao e o texto leva a assinatura
+      global.fetch = ia();
+      let alts = await AG.alternativas({ nome: 'Boa Massa' }, { site, posts, agora: AGORA_T, canal: 'whatsapp' });
+      assert.deepStrictEqual(alts.map(a => a.estilo), ['calorosa', 'direta', 'institucional']); assert(alts.every(a => a.ok && a.fatos.length >= 1), JSON.stringify(alts));
+      assert(new Set(alts.map(a => a.frase)).size === 3, 'tres textos diferentes'); assert(alts[0].fatos[0].onde === 'site');
+      assert(pedidos.slice(0, 3).every((p, i) => p.k === ['calorosa', 'direta', 'institucional'][i] && /"fatos"/.test(p.c)));
+      pedidos = []; const com = { calorosa: { frase: 'Que oficina bonita de pães para a vizinhança, adoramos ver a padaria ensinando o bairro!', fatos: ['oficina de pães para a vizinhança'] }, direta: { frase: 'Oficina de pães para a vizinhança é uma ótima ideia.', fatos: ['oficina de pães para a vizinhança'] }, institucional: { frase: 'Registramos com apreço a oficina de pães aberta à vizinhança.', fatos: ['oficina de pães para a vizinhança'] } };
+      global.fetch = ia((k) => com[k]); alts = await AG.alternativas({ nome: 'Boa Massa' }, { site: null, posts, agora: AGORA_T, canal: 'comentario' });
+      assert(alts.every(a => a.ok && a.fatos[0].onde === 'instagram'), JSON.stringify(alts)); assert(/COMENTÁRIO PÚBLICO/.test(pedidos[0].sys));
+      assert(AG.comentarioFinal(alts[0].frase).endsWith('Um abraço do Instituto Bem Me Care.'));
+      alts = await AG.alternativas({ nome: 'Boa Massa' }, { site, posts: [], agora: AGORA_T, canal: 'comentario' }); assert(alts.every(a => !a.ok && /publicação/.test(a.motivo)), 'comentario sem publicacao nao sai');
+      // fato inventado: a frase sem fato presente no texto lido e recusada (duas tentativas) e vira "nao saiu"
+      global.fetch = ia((k, r) => ({ frase: r.frase, fatos: ['fabrica de sorvetes premiada internacionalmente'] })); alts = await AG.alternativas({ nome: 'Boa Massa' }, { site, posts, agora: AGORA_T, canal: 'whatsapp' });
+      assert(alts.every(a => !a.ok && /fato/.test(a.motivo)), JSON.stringify(alts));
+      global.fetch = ia((k, r) => ({ frase: r.frase })); alts = await AG.alternativas({ nome: 'Boa Massa' }, { site, posts, agora: AGORA_T, canal: 'email' }); assert(alts.every(a => !a.ok), 'sem "fatos" a frase nao tem evidencia');
+
+      // integracao: gerar, ver o veredito, escolher
+      global.fetch = ia();
+      assert((await call('POST', `/api/admin/empresas/${emp1}/estilos`, { canal: 'whatsapp' }, amigo)).s === 403);
+      assert.strictEqual((await call('POST', `/api/admin/empresas/${emp1}/estilos`, { canal: 'dm' }, adm)).s, 400);
+      const g = await call('POST', `/api/admin/empresas/${emp1}/estilos`, { canal: 'whatsapp' }, adm); assert.strictEqual(g.s, 200, JSON.stringify(g.j));
+      assert.strictEqual(g.j.itens.length, 3); assert(g.j.itens.every(x => x.ok && x.juiz && x.fatos.length && /SAIR/.test(x.texto)), JSON.stringify(g.j.itens.map(x => x.juiz && x.juiz.motivos)));
+      assert(g.j.itens.every(x => x.juiz.aprovado), 'frase que cita a doacao da propria empresa nao e pedido de dinheiro: ' + JSON.stringify(g.j.itens.map(x => x.juiz.motivos)));
+      assert.strictEqual((await call('POST', `/api/admin/empresas/${emp1}/estilos/escolher`, { canal: 'whatsapp', estilo: 'direta' }, adm)).s, 200);
+      const f = (await call('GET', `/api/admin/empresas/${emp1}`, null, adm)).j.empresa.resumo; assert.strictEqual(f.personalizacao.estilo, 'direta'); assert.strictEqual(f.personalizacao.frase, R.direta.frase); assert.strictEqual(f.estilos.whatsapp.escolhido.estilo, 'direta');
+      // o Juiz barra a escolha de uma versao que passou a ser reprovada (ex.: pedido de dinheiro)
+      const db = await getDb(), emp = (await db.q(`SELECT resumo FROM @empresas WHERE id = $1`, [emp1]))[0], rj = JSON.parse(emp.resumo);
+      rj.estilos.whatsapp.itens.find(x => x.estilo === 'calorosa').frase = 'Conhecemos a Boa Massa e queremos pedir uma doação em dinheiro por Pix para o Instituto.';
+      await db.q(`UPDATE @empresas SET resumo = $1 WHERE id = $2`, [JSON.stringify(rj), emp1]);
+      const ruim = await call('POST', `/api/admin/empresas/${emp1}/estilos/escolher`, { canal: 'whatsapp', estilo: 'calorosa' }, adm); assert.strictEqual(ruim.s, 422, JSON.stringify(ruim.j)); assert(/Juiz/.test(JSON.stringify(ruim.j)));
+      assert.strictEqual((await call('POST', `/api/admin/empresas/${emp1}/estilos/escolher`, { canal: 'email', estilo: 'direta' }, adm)).s, 409, 'sem gerar o canal nao escolhe');
+      // e-mail: a abertura escolhida entra no rascunho de e-mail
+      const ge = await call('POST', `/api/admin/empresas/${emp1}/estilos`, { canal: 'email' }, adm); assert.strictEqual(ge.s, 200); assert(ge.j.itens.every(x => x.ok && x.juiz.aprovado), JSON.stringify(ge.j.itens));
+      assert.strictEqual((await call('POST', `/api/admin/empresas/${emp1}/estilos/escolher`, { canal: 'email', estilo: 'institucional' }, adm)).s, 200);
+      const txt = AG.textoEmail({ nome: 'Boa Massa', contato_nome: 'Ana', email_abertura: R.institucional.frase }, 'https://x', '').texto; assert(txt.includes(R.institucional.frase));
+      // comentario sem interacao pendente: nao ha o que trocar
+      global.fetch = ia((k) => com[k]); await db.q(`UPDATE @empresas SET instagram = 'https://www.instagram.com/boamassa' WHERE id = $1`, [emp1]);
+      const gc = await call('POST', `/api/admin/empresas/${emp1}/estilos`, { canal: 'comentario' }, adm); assert.strictEqual(gc.s, 200); assert(gc.j.itens.every(x => !x.ok), 'sem publicacao lida (Instagram nao conectado no teste) o comentario nao sai');
+      // comentario: escolher troca o texto do comentario pendente (e so ele)
+      { const rj2 = JSON.parse((await db.q(`SELECT resumo FROM @empresas WHERE id = $1`, [emp1]))[0].resumo); rj2.estilos.comentario = { gerada_em: new Date().toISOString(), itens: [{ estilo: 'direta', nome: 'Direta', ok: true, frase: com.direta.frase, fatos: [{ texto: com.direta.fatos[0], onde: 'instagram' }] }] };
+        await db.q(`UPDATE @empresas SET resumo = $1 WHERE id = $2`, [JSON.stringify(rj2), emp1]);
+        assert.strictEqual((await call('POST', `/api/admin/empresas/${emp1}/estilos/escolher`, { canal: 'comentario', estilo: 'direta' }, adm)).s, 409, 'sem comentario pendente');
+        const iid = require('crypto').randomUUID(); await db.q(`INSERT INTO @empresa_interacoes (id, empresa_id, rede, tipo, alvo_url, texto, status, created_at) VALUES ($1,$2,'instagram','comentar','https://www.instagram.com/boamassa','texto antigo','pendente',$3)`, [iid, emp1, new Date().toISOString()]);
+        assert.strictEqual((await call('POST', `/api/admin/empresas/${emp1}/estilos/escolher`, { canal: 'comentario', estilo: 'direta' }, adm)).s, 200);
+        assert.strictEqual((await db.q(`SELECT texto FROM @empresa_interacoes WHERE id = $1`, [iid]))[0].texto, AG.comentarioFinal(com.direta.frase)); }
+      // quem pediu para parar: nenhum texto novo
+      await db.q(`INSERT INTO @supressao (id, canal, chave, motivo, created_at) VALUES ($1,'empresa',$2,'teste',$3)`, [require('crypto').randomUUID(), emp1, new Date().toISOString()]);
+      assert.strictEqual((await call('POST', `/api/admin/empresas/${emp1}/estilos`, { canal: 'whatsapp' }, adm)).s, 409);
+      await db.q(`DELETE FROM @supressao WHERE canal = 'empresa' AND chave = $1`, [emp1]);
+    } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; delete process.env.ANTHROPIC_API_KEY; process.env.AG_PERSONALIZACAO_OFF = '1'; }
+  });
   await t('funil e kanban: a etapa vem dos registros, quem parou sai das colunas e o funil nunca cresce para a frente', async () => {
     const db = await getDb(), crypto2 = require('crypto'), uid = () => crypto2.randomUUID(), agora = () => new Date().toISOString(), antes = d => new Date(Date.now() - d * 864e5).toISOString();
     const mk = async (nome) => { const c = await call('POST', '/api/admin/empresas', { nome, cidade: 'São Paulo', origem: 'manual' }, adm); assert.strictEqual(c.s, 200, JSON.stringify(c.j)); return c.j.empresa ? c.j.empresa.id : c.j.id; };
