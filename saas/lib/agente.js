@@ -246,6 +246,14 @@ const CANAIS_ESTILO = {
   email: { min: 60, max: 420, faixa: 'duas ou três frases, de 80 a 400 caracteres', prefixo: 'ESTA TAREFA É OUTRA: você escreve só o PARÁGRAFO DE ABERTURA de um e-mail de apresentação a uma empresa que autorizou receber informações. O restante do e-mail (quem é o Instituto, a causa, o convite) já está escrito: não repita nada disso e não faça pergunta nem convite. Mostre que conheceu a empresa. As regras de escrita abaixo continuam valendo.\n' }
 };
 const FATOS_PEDIDO = '\n\nALÉM DA FRASE, devolva "fatos": uma lista de 1 a 3 trechos curtos, copiados ou muito próximos do texto lido (site ou publicações), em que a sua frase se apoia. Formato final: {"frase":"...","fatos":["...","..."]}. Sem fato real no texto lido, não escreva a afirmação.';
+/* o que a equipe da fila ensinou: frases aprovadas como regua de tom e cuidados que ela apontou ao descartar. Fatos continuam so do texto lido. */
+function guiaTexto(g) {
+  if (!g || (!(g.bons || []).length && !(g.evitar || []).length)) return '';
+  let t = '\n\nO QUE A EQUIPE DO INSTITUTO APRENDEU REVISANDO MENSAGENS (use só como régua de tom; nunca copie frase nem use fato de outra empresa; os fatos desta mensagem vêm só do texto lido acima):';
+  if ((g.bons || []).length) t += '\nAberturas que a equipe aprovou, como referência de jeito de escrever:\n' + g.bons.map(x => '- ' + String(x).replace(/\s+/g, ' ').slice(0, 300)).join('\n');
+  if ((g.evitar || []).length) t += '\nA equipe tem descartado mensagens por: ' + g.evitar.join('; ') + '. Evite isso.';
+  return t;
+}
 async function personalizar(e, f) {
   f = f || {};
   const site = f.site || null;
@@ -264,7 +272,7 @@ async function personalizar(e, f) {
   /* uma tentativa; as recusas por conferencia do codigo voltam com refazer:true e o motivo, para a IA corrigir na segunda */
   const tentar = async (aviso) => {
     let t;
-    try { t = await chat.chamar({ max_tokens: 500, estrito: true, system: lim.prefixo + SISTEMA_PERSONALIZAR() + String(f.projeto || RESUMO_PADRAO), messages: [{ role: 'user', content: base0 + (estilo ? `\n\n${estilo.instr}. Escreva em ${lim.faixa}.` : `\n\nESTILO DESTA MENSAGEM: ${ABERTURAS[sorteio(e, ABERTURAS.length, 0)]}; ${FECHAMENTOS[sorteio(e, FECHAMENTOS.length, 7)]}.`) + (f.exigeFatos ? FATOS_PEDIDO : '') + (aviso ? `\n\nATENÇÃO: a sua resposta anterior foi recusada porque: ${aviso} Escreva outra versão corrigindo isso.` : '') }] }); }
+    try { t = await chat.chamar({ max_tokens: 500, estrito: true, system: lim.prefixo + SISTEMA_PERSONALIZAR() + String(f.projeto || RESUMO_PADRAO), messages: [{ role: 'user', content: base0 + (estilo ? `\n\n${estilo.instr}. Escreva em ${lim.faixa}.` : `\n\nESTILO DESTA MENSAGEM: ${ABERTURAS[sorteio(e, ABERTURAS.length, 0)]}; ${FECHAMENTOS[sorteio(e, FECHAMENTOS.length, 7)]}.`) + (f.exigeFatos ? FATOS_PEDIDO : '') + guiaTexto(f.aprendizado) + (aviso ? `\n\nATENÇÃO: a sua resposta anterior foi recusada porque: ${aviso} Escreva outra versão corrigindo isso.` : '') }] }); }
     catch (err) { return { ok: false, motivo: err && err.code === 'CHAT_OFF' ? 'A IA não está conectada (falta ANTHROPIC_API_KEY).' : 'Não foi possível consultar a IA agora' + (err && err.status ? ' (a Anthropic respondeu ' + err.status + (err.detalhe ? ': ' + err.detalhe : '') + ')' : (err && err.detalhe ? ' (' + err.detalhe + ')' : '')) + '.' }; }
     let j = {}, fmt = true; try { j = JSON.parse((String(t).match(/\{[\s\S]*\}/) || ['{}'])[0]); } catch (x) { j = {}; fmt = false; }
     const no = m => ({ ok: false, refazer: true, motivo: m });
@@ -405,4 +413,4 @@ async function responderFaq(historico, ctx) {
   if (!t) return { texto: RESPOSTA_FALHA, encaminhar: true, interesse: false, ia: false };
   return { texto: t.slice(0, 900), encaminhar: enc, interesse: int, ia: true };
 }
-module.exports = { ESTILOS, CANAIS_ESTILO, alternativas, comentarioFinal, _deps, CRITERIOS_PADRAO, RESUMO_PADRAO, criterios, normSite, siteNaoLegivel, perfisDe, escolherPerfil, ipPrivado, lerSite, pontuar, resumir, textoWhatsApp, parametrosWhatsApp, personalizar, limpaFrase, preencher, variante, handleInsta, limpaTrecho, TEXTO_WA, comentarioSugerido, textoEmail, ehSair, ehPedidoParar, responderFaq, RESPOSTA_FALHA, OBS_NEUTRA, primeiro };
+module.exports = { ESTILOS, CANAIS_ESTILO, guiaTexto, alternativas, comentarioFinal, _deps, CRITERIOS_PADRAO, RESUMO_PADRAO, criterios, normSite, siteNaoLegivel, perfisDe, escolherPerfil, ipPrivado, lerSite, pontuar, resumir, textoWhatsApp, parametrosWhatsApp, personalizar, limpaFrase, preencher, variante, handleInsta, limpaTrecho, TEXTO_WA, comentarioSugerido, textoEmail, ehSair, ehPedidoParar, responderFaq, RESPOSTA_FALHA, OBS_NEUTRA, primeiro };

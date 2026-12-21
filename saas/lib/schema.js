@@ -78,6 +78,8 @@ const DDL = [
   id TEXT PRIMARY KEY, empresa_id TEXT NOT NULL, canal TEXT NOT NULL, direcao TEXT NOT NULL, texto TEXT NOT NULL, assunto TEXT,
   status TEXT NOT NULL, autor TEXT, aprovado_por TEXT, wa_id TEXT, erro TEXT, created_at TEXT NOT NULL, enviada_em TEXT)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_emsg_emp ON @empresa_msgs (empresa_id, created_at)`,
+`CREATE TABLE IF NOT EXISTS @msg_feedback (id TEXT PRIMARY KEY, msg_id TEXT, empresa_id TEXT, canal TEXT, variante TEXT, acao TEXT NOT NULL, motivo TEXT, frase TEXT, antes TEXT, depois TEXT, opiniao_nota TEXT, user_id TEXT, created_at TEXT NOT NULL)`,
+`CREATE INDEX IF NOT EXISTS idx_ibmc_fb_acao ON @msg_feedback (acao, created_at)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_emsg_wa ON @empresa_msgs (wa_id)`,
 `CREATE TABLE IF NOT EXISTS @supressao (
   id TEXT PRIMARY KEY, canal TEXT NOT NULL, chave TEXT NOT NULL, motivo TEXT, created_at TEXT NOT NULL, UNIQUE (canal, chave))`,

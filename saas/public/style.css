@@ -427,3 +427,6 @@ body.adm-on .bmc-fab,body.adm-on .bmc-panel{display:none!important}
 .adm-apr-bt .btn{min-height:46px}
 .adm-apr-bt .btn small{opacity:.7;font-weight:600}
 @media(max-width:480px){.adm-apr-bt .btn{flex:1 1 45%}.adm-apr-bt #ap_ok{flex:1 1 100%}}
+
+.adm .adm-apr-mt{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+.adm .adm-apr-mt .chip{cursor:pointer}
