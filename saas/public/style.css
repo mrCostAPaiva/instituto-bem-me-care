@@ -390,3 +390,5 @@ body.adm-on .bmc-fab,body.adm-on .bmc-panel{display:none!important}
 .adm-setup-b details.card>summary{cursor:pointer}
 .adm .pv .pv-kv{font-family:var(--a-sans);font-weight:700;letter-spacing:-.02em}
 .adm .pv h3{margin:0}
+.adm-stepw{max-width:680px;margin-top:12px}
+.adm-stepw .adm-act .btn:not(.btn-sm){min-height:44px}
