@@ -1086,7 +1086,7 @@ async function vAdmAgente(id) {
       $('#lt_go').style.display = 'none'; $('#lt_pare').style.display = '';
       try {
         for (let i = 0; i < 400 && !parar; i++) {
-          const r = await api('POST', '/api/admin/rascunhos-lote', { limite: 12, ignorar: falhas });
+          const r = await api('POST', '/api/admin/rascunhos-lote', { limite: 25, ignorar: falhas });
           tot += r.criados; semBase += r.genericos; rep += r.reprovados_juiz; falhas.push(...r.falhas);
           const feito = tot + falhas.length;
           $('#lt_b').style.width = Math.min(100, ini ? Math.round(100 * feito / ini) : 100) + '%';

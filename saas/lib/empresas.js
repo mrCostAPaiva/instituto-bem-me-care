@@ -838,7 +838,7 @@ function register(c) {
   route('POST', '/api/admin/rascunhos-lote', adminOnly, async ({ db, user, body }) => {
     const cg = await cfgAg(db);
     if (!String(cg.ag_insta_instituto || '').trim()) throw new HttpError(409, 'Cadastre o @ oficial do Instagram do Instituto em Ajustes: a mensagem de abordagem o cita.', { codigo: 'sem_insta' });
-    const lim = Math.max(1, Math.min(25, Number(body && body.limite) || 10)), ignorar = Array.isArray(body && body.ignorar) ? body.ignorar : [], exige = cg.ag_exige_interacao === '1';
+    const lim = Math.max(1, Math.min(25, Number(body && body.limite) || 25)), ignorar = Array.isArray(body && body.ignorar) ? body.ignorar : [], exige = cg.ag_exige_interacao === '1';
     const f = filtroLote(ignorar, corteLote(cg), exige);
     const cand = await db.q(`SELECT * ${f.w} ORDER BY COALESCE(afinidade,-1) DESC, created_at LIMIT ${lim}`, f.p);
     const out = { criados: 0, genericos: 0, sites_lidos: 0, reprovados_juiz: 0, falhas: [], parar: false }, t0 = Date.now();
