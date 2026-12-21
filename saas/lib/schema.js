@@ -13,6 +13,14 @@ const DDL = [
 `CREATE TABLE IF NOT EXISTS @interacoes (
   id TEXT PRIMARY KEY, lead_id TEXT NOT NULL, amigo_id TEXT NOT NULL, tipo TEXT NOT NULL, texto TEXT, created_at TEXT NOT NULL)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_inter_lead ON @interacoes (lead_id)`,
+`CREATE TABLE IF NOT EXISTS @varreduras (
+  id TEXT PRIMARY KEY, nome TEXT NOT NULL, status TEXT NOT NULL, segmentos TEXT NOT NULL, cidade TEXT, estado TEXT, zona TEXT, bairros TEXT,
+  amplo INTEGER NOT NULL DEFAULT 0, contato INTEGER NOT NULL DEFAULT 0, teto_chamadas INTEGER NOT NULL, preco_mil_cent INTEGER,
+  chamadas INTEGER NOT NULL DEFAULT 0, plano TEXT NOT NULL, consultas_total INTEGER NOT NULL, consultas_feitas INTEGER NOT NULL DEFAULT 0,
+  encontradas INTEGER NOT NULL DEFAULT 0, erro TEXT, lock_ate TEXT, criado_por TEXT, created_at TEXT NOT NULL, iniciada_em TEXT, atualizada_em TEXT, concluida_em TEXT)`,
+`CREATE TABLE IF NOT EXISTS @varredura_achados (
+  id TEXT PRIMARY KEY, varredura_id TEXT NOT NULL, place_id TEXT NOT NULL, nome TEXT, endereco TEXT, tipo TEXT, site TEXT, telefone TEXT, created_at TEXT NOT NULL)`,
+`CREATE UNIQUE INDEX IF NOT EXISTS idx_ibmc_vach_u ON @varredura_achados (varredura_id, place_id)`,
 `CREATE TABLE IF NOT EXISTS @campanhas (
   id TEXT PRIMARY KEY, nome TEXT NOT NULL, status TEXT NOT NULL, numero_autorizacao TEXT, data_autorizacao TEXT,
   orgao TEXT, data_sorteio TEXT, extracao TEXT, valor_por_numero_cent INTEGER NOT NULL, total_numeros INTEGER NOT NULL,

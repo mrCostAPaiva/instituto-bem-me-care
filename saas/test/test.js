@@ -1210,6 +1210,59 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert(it.juiz.motivos.some(x => x.codigo === 'sem_arroba'));
     await call('PUT', '/api/admin/agente/config', { limite_dia: 20 }, adm);
   });
+  await t('campanhas de varredura: estimativa antes, teto de chamadas que nunca estoura, retomar, achados sem repetir e parar', async () => {
+    const PL = require('../lib/places'), real = PL._deps.fetch, oldKey = process.env.GOOGLE_PLACES_KEY; let chamadas = 0;
+    process.env.GOOGLE_PLACES_KEY = 'AIza-chave-de-teste-1234567890-abcdef';
+    // cada consulta devolve 2 paginas; os ids se repetem entre consultas (o Google devolve a mesma empresa em buscas parecidas)
+    PL._deps.fetch = async (u, o) => { chamadas++; const b = JSON.parse(o.body), k = b.textQuery.length % 3; const pg = b.pageToken ? 1 : 0;
+      return { ok: true, json: async () => ({ places: [0, 1, 2].map(i => ({ id: 'VAR' + (pg * 3 + i + k), displayName: { text: 'Empresa ' + (pg * 3 + i + k) }, formattedAddress: 'Rua X' })), nextPageToken: pg ? undefined : 'tok' }) }; };
+    try {
+      const rec = { segmentos: ['padaria', 'confeitaria artesanal'], cidade: 'São Paulo', estado: 'SP', bairros: ['Mooca', 'Tatuapé'], teto_chamadas: 5 };
+      // estimativa nao chama o Google
+      const est = await call('POST', '/api/admin/varreduras/estimar', { ...rec, preco_mil_cent: 3500 }, adm); assert.strictEqual(est.s, 200, JSON.stringify(est.j));
+      assert.strictEqual(est.j.consultas, 4); assert.strictEqual(est.j.chamadas_max, 12); assert.strictEqual(est.j.chamadas_min, 4); assert.strictEqual(est.j.teto_basta, false);
+      assert.strictEqual(est.j.custo_max_cent, Math.round(12 * 3500 / 1000)); assert.strictEqual(est.j.empresas_provaveis, null, 'sem historico nao inventa numero'); assert.strictEqual(chamadas, 0);
+      // validacoes
+      assert.strictEqual((await call('POST', '/api/admin/varreduras', { ...rec, nome: 'Sem teto', teto_chamadas: undefined }, adm)).s, 400);
+      assert.strictEqual((await call('POST', '/api/admin/varreduras', { ...rec, nome: 'Teto grande', teto_chamadas: 99999 }, adm)).s, 400);
+      assert.strictEqual((await call('POST', '/api/admin/varreduras', { nome: 'Sem lugar', segmentos: ['padaria'], teto_chamadas: 5 }, adm)).s, 400);
+      assert.strictEqual((await call('POST', '/api/admin/varreduras', { ...rec, nome: 'Sem segmento', segmentos: [] }, adm)).s, 400);
+      const cr = await call('POST', '/api/admin/varreduras', { ...rec, nome: 'Padarias da Zona Leste', preco_mil_cent: 3500 }, adm); assert.strictEqual(cr.s, 200, JSON.stringify(cr.j));
+      const id = cr.j.id; assert.strictEqual(chamadas, 0, 'criar nao chama o Google');
+      assert.strictEqual((await call('POST', `/api/admin/varreduras/${id}/avancar`, {}, adm)).j.feito, false, 'so avanca depois de iniciar');
+      assert.strictEqual((await call('POST', `/api/admin/varreduras/${id}/iniciar`, {}, adm)).s, 200);
+      // roda ate parar; o teto de 5 chamadas nunca e passado
+      let r = null; for (let k = 0; k < 10; k++) { r = (await call('POST', `/api/admin/varreduras/${id}/avancar`, {}, adm)).j; if (r.campanha.status !== 'executando') break; }
+      assert.strictEqual(r.campanha.status, 'teto', JSON.stringify(r.campanha)); assert(r.campanha.chamadas <= 5 && chamadas <= 5, 'chamadas ' + chamadas); assert.strictEqual(chamadas, r.campanha.chamadas);
+      assert(r.campanha.consultas_feitas < 4 && r.campanha.consultas_feitas >= 1, 'parou no meio do plano');
+      assert.strictEqual((await call('POST', `/api/admin/varreduras/${id}/iniciar`, {}, adm)).s, 409, 'sem teto nao reinicia');
+      assert.strictEqual((await call('PATCH', `/api/admin/varreduras/${id}`, { teto_chamadas: 2 }, adm)).s, 400, 'teto nao fica abaixo do ja usado');
+      // aumenta o teto e continua ate o fim; achados nao se repetem
+      assert.strictEqual((await call('PATCH', `/api/admin/varreduras/${id}`, { teto_chamadas: 30 }, adm)).s, 200);
+      assert.strictEqual((await call('POST', `/api/admin/varreduras/${id}/iniciar`, {}, adm)).s, 200);
+      for (let k = 0; k < 10; k++) { r = (await call('POST', `/api/admin/varreduras/${id}/avancar`, {}, adm)).j; if (r.campanha.status !== 'executando') break; }
+      assert.strictEqual(r.campanha.status, 'concluida', JSON.stringify(r.campanha)); assert.strictEqual(r.campanha.consultas_feitas, 4); assert(r.campanha.chamadas <= 30);
+      const d = (await call('GET', `/api/admin/varreduras/${id}`, null, adm)).j, ids = d.achados.map(a => a.place_id);
+      assert(ids.length > 0 && new Set(ids).size === ids.length, 'sem repetidos'); assert.strictEqual(d.campanha.encontradas, ids.length);
+      assert.strictEqual(d.campanha.custo_cent, Math.round(d.campanha.chamadas * 3500 / 1000));
+      assert(d.achados.every(a => a.ja_cadastrada === null), 'a varredura nao cadastra nada sozinha'); assert.strictEqual(d.novas, ids.length);
+      // agora o historico existe e a estimativa passa a dar uma faixa
+      assert.strictEqual((await call('POST', '/api/admin/varreduras/estimar', rec, adm)).j.empresas_provaveis, null, 'com poucas chamadas no historico ainda nao estima');
+      await (await getDb()).q(`UPDATE @varreduras SET chamadas = 40 WHERE id = $1`, [id]);
+      assert(/^\d+–\d+$/.test((await call('POST', '/api/admin/varreduras/estimar', rec, adm)).j.empresas_provaveis));
+      // cadastrar segue o fluxo de sempre; quem ja existe aparece como cadastrada
+      const um = d.achados[0]; assert.strictEqual((await call('POST', '/api/admin/empresas', { nome: um.nome, cidade: 'São Paulo', origem: 'google_places', place_id: um.place_id }, adm)).s, 200);
+      assert.strictEqual((await call('GET', `/api/admin/varreduras/${id}`, null, adm)).j.novas, ids.length - 1);
+      // parar: uma campanha em andamento pode ser parada e nao avanca mais
+      const c2 = (await call('POST', '/api/admin/varreduras', { ...rec, nome: 'Outra', teto_chamadas: 20 }, adm)).j.id;
+      await call('POST', `/api/admin/varreduras/${c2}/iniciar`, {}, adm);
+      assert.strictEqual((await call('POST', `/api/admin/varreduras/${c2}/parar`, {}, adm)).s, 200);
+      const antes = chamadas; assert.strictEqual((await call('POST', `/api/admin/varreduras/${c2}/avancar`, {}, adm)).j.feito, false); assert.strictEqual(chamadas, antes);
+      // so administrador
+      assert.strictEqual((await call('GET', '/api/admin/varreduras', null, null)).s, 401);
+      assert.strictEqual((await call('DELETE', `/api/admin/varreduras/${c2}`, null, adm)).s, 200);
+    } finally { PL._deps.fetch = real; if (oldKey === undefined) delete process.env.GOOGLE_PLACES_KEY; else process.env.GOOGLE_PLACES_KEY = oldKey; }
+  });
   await t('funil e kanban: a etapa vem dos registros, quem parou sai das colunas e o funil nunca cresce para a frente', async () => {
     const db = await getDb(), crypto2 = require('crypto'), uid = () => crypto2.randomUUID(), agora = () => new Date().toISOString(), antes = d => new Date(Date.now() - d * 864e5).toISOString();
     const mk = async (nome) => { const c = await call('POST', '/api/admin/empresas', { nome, cidade: 'São Paulo', origem: 'manual' }, adm); assert.strictEqual(c.s, 200, JSON.stringify(c.j)); return c.j.empresa ? c.j.empresa.id : c.j.id; };

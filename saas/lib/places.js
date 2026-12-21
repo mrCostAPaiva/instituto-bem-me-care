@@ -84,6 +84,29 @@ async function buscar({ consulta, cidade, estado, zona, bairros, contato, amplo 
   grupos.forEach(g => { consultas += 1; g.forEach(p => { const m = mapa(p); if (m.place_id && !vistos.has(m.place_id)) vistos.set(m.place_id, m); }); });
   return { lista: Array.from(vistos.values()), consultas, variacoes: qs.length, locais: ls.length, termos: vs.length };
 }
+/* ---- campanhas de varredura: o plano (lista de consultas) sai do recorte salvo e a execucao respeita um teto de chamadas ----
+   Uma "chamada" e uma requisicao ao Google (uma pagina de ate 20 resultados). Uma consulta custa de 1 a 3 chamadas. */
+const MAX_PLANO = 400;
+function plano({ segmentos, cidade, estado, zona, bairros, amplo, brasil }) {
+  let ls = (!ufDe(estado) && !String(cidade || '').trim()) ? (brasil ? ['Brasil'] : []) : locais({ cidade, estado, zona, bairros });
+  ls = ls.filter(Boolean);
+  const qs = [];
+  (Array.isArray(segmentos) ? segmentos : []).forEach(sg => variacoes(sg, amplo).forEach(v => ls.forEach(l => { const q = [v, l].filter(Boolean).join(' em '); if (!qs.includes(q)) qs.push(q); })));
+  return { consultas: qs.slice(0, MAX_PLANO), cortado: qs.length > MAX_PLANO, locais: ls.length };
+}
+/* uma consulta, todas as paginas, parando quando o teto acaba. orc = { usadas, teto, estourou }. A checagem e o incremento sao sincronos: sem corrida entre consultas em paralelo */
+async function consultaOrcada(q, fields, orc) {
+  const out = []; let token = null;
+  for (let i = 0; i < MAX_PAGINAS; i++) {
+    if (orc.usadas >= orc.teto) { orc.estourou = true; return { places: out, completa: false }; }
+    orc.usadas++;
+    const j = await pagina(q, fields, token);
+    (j.places || []).forEach(p => out.push(p));
+    token = j.nextPageToken || null; if (!token) break;
+  }
+  return { places: out, completa: true };
+}
+const camposVarredura = contato => BASICO.concat(contato ? CONTATO : []).concat(['nextPageToken']).join(',');
 /* sugestao de bairros pela IA: so uma ajuda para quem opera. A pessoa confere e desmarca o que nao for da regiao antes de buscar */
 const SISTEMA_BAIRROS = 'Voce ajuda a montar buscas de empresas em cidades brasileiras. O usuario informa uma cidade e uma zona ou regiao dela (por exemplo Zona Leste, Zona Norte, Recife Antigo). Responda SOMENTE com um array JSON de strings, com no maximo 15 nomes de bairros que voce tem certeza que pertencem a essa regiao dessa cidade. Se a regiao nao existir como divisao conhecida da cidade, ou se voce nao tiver certeza, responda []. Nao invente nomes, nao repita, nao escreva explicacoes.';
 function lerBairros(txt) {
@@ -131,4 +154,4 @@ function register(c) {
     return { total: lista.length, variacoes: achados.variacoes, locais: achados.locais, amplo: body.amplo === true, resultados: lista.map(a => Object.assign({}, a, { ja_cadastrada: cad[a.place_id] || null })) };
   });
 }
-module.exports = { register, buscar, ufDe, UFS, NOME_UF, configurado, variacoes, locais, listaBairros, lerBairros, _deps };
+module.exports = { register, buscar, plano, consultaOrcada, camposVarredura, mapa, emLotes, LOTE, MAX_PAGINAS, ufDe, UFS, NOME_UF, configurado, variacoes, locais, listaBairros, lerBairros, _deps };
