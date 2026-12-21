@@ -1442,6 +1442,38 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual(r.s, 200, JSON.stringify(r.j)); assert.strictEqual(r.j.juiz.aprovado, true, JSON.stringify(r.j.juiz.motivos));
     const st = (await call('GET', '/api/admin/aprendizado', null, adm)).j; assert(st.juiz && st.juiz.rascunhos >= 1 && Array.isArray(st.juiz.por_regra), JSON.stringify(st.juiz));
   });
+  await t('classificacao das respostas: regras, IA com fallback, efeitos na ficha e o assistente nao responde sozinho a obrigado, recusa, agora nao e outra pessoa', async () => {
+    const RS = require('../lib/respostas'), db = await getDb(), realFetch = global.fetch, chave = process.env.ANTHROPIC_API_KEY;
+    const casos = [['Muito obrigado!', 'agradecimento'], ['Não temos interesse, obrigado.', 'recusa'], ['Agora não, quem sabe ano que vem', 'agora_nao'], ['Fala com o responsável do marketing, ele cuida disso', 'outra_pessoa'], ['Quero falar com uma pessoa', 'pedido_humano'], ['Vou acionar meu advogado', 'sensivel'], ['Temos interesse em apoiar', 'interesse'], ['Como funciona a doação?', 'duvida'], ['Mas quem é você?', 'duvida'], ['Hmm', null]];
+    for (const [tx, esperado] of casos) assert.strictEqual(RS.porRegra(tx), esperado, tx);
+    try {
+      // sem IA: usa a regra; sem regra, "outro"
+      delete process.env.ANTHROPIC_API_KEY;
+      assert.strictEqual((await RS.classificar('Não temos interesse', [])).classe, 'recusa'); assert.strictEqual((await RS.classificar('Hmm', [])).fonte, 'padrao');
+      // com IA: usa a classe da IA e o prazo; classe inventada cai na regra; sensivel por regra nao e suavizado
+      process.env.ANTHROPIC_API_KEY = 'sk-teste'; let resp;
+      global.fetch = async () => ({ ok: true, json: async () => ({ content: [{ type: 'text', text: JSON.stringify(resp) }] }) });
+      resp = { classe: 'agora_nao', resumo: 'Pediu para falar no próximo ano.', retomar_dias: 365 }; let r = await RS.classificar('Só no ano que vem', []); assert.deepStrictEqual([r.classe, r.retomar_dias, r.fonte], ['agora_nao', 365, 'ia']);
+      resp = { classe: 'inventada' }; r = await RS.classificar('Não temos interesse', []); assert.deepStrictEqual([r.classe, r.fonte], ['recusa', 'regra']);
+      resp = { classe: 'duvida', resumo: 'x' }; r = await RS.classificar('Vou chamar o procon', []); assert.strictEqual(r.classe, 'sensivel');
+      global.fetch = async () => { throw new Error('rede'); }; assert.strictEqual((await RS.classificar('Muito obrigado', [])).classe, 'agradecimento');
+    } finally { global.fetch = realFetch; if (chave === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = chave; }
+    // efeitos no recebimento (sem IA: regras)
+    let faqs = 0; const faq = async () => { faqs++; return { texto: 'Posso ajudar.', encaminhar: false, interesse: false, ia: true }; };
+    const entra = async (tel, id, texto) => EMP.processarEntrada(db, { entry: [{ changes: [{ value: { contacts: [{ wa_id: tel, profile: { name: 'Resp ' + tel.slice(-4) } }], messages: [{ from: tel, id, type: 'text', text: { body: texto } }] } }] }] }, { faq });
+    const emp = async tel => (await db.q(`SELECT * FROM @empresas WHERE telefone = $1`, [tel]))[0];
+    await entra('5511966660001', 'wamid.CL1', 'Muito obrigado!'); assert.strictEqual(faqs, 0, 'obrigado: sem resposta automatica'); assert.strictEqual((await emp('5511966660001')).precisa_humano, 0);
+    await entra('5511966660002', 'wamid.CL2', 'Não temos interesse no momento.'); assert.strictEqual(faqs, 0); assert.strictEqual((await emp('5511966660002')).status, 'recusada');
+    await entra('5511966660003', 'wamid.CL3', 'Agora não, quem sabe mais pra frente'); assert.strictEqual(faqs, 0); assert.strictEqual((await emp('5511966660003')).status, 'nova');
+    await entra('5511966660004', 'wamid.CL4', 'Fala com o responsável do marketing'); assert.strictEqual(faqs, 0); assert.strictEqual((await emp('5511966660004')).precisa_humano, 1);
+    await entra('5511966660005', 'wamid.CL5', 'Temos interesse em apoiar'); assert.strictEqual(faqs, 1, 'interesse: o assistente responde'); let e5 = await emp('5511966660005'); assert.strictEqual(e5.precisa_humano, 1); assert.strictEqual(e5.status, 'interessada');
+    await entra('5511966660006', 'wamid.CL6', 'Como funciona a doação?'); assert.strictEqual(faqs, 2);
+    // a ficha mostra a classe; a lista de respostas do painel conta
+    const d = (await call('GET', `/api/admin/empresas/${(await emp('5511966660002')).id}`, null, adm)).j; const m = d.msgs.find(x => x.direcao === 'entrada'); assert.strictEqual(m.classe, 'recusa'); assert(m.classe_rotulo && !('classe_info' in m));
+    const st = (await call('GET', '/api/admin/aprendizado', null, adm)).j; assert(st.respostas.some(x => x.classe === 'recusa' && x.total >= 1) && st.respostas.some(x => x.classe === 'interesse'), JSON.stringify(st.respostas));
+    // pedido de parar continua sendo tratado antes, por regra
+    await entra('5511966660007', 'wamid.CL7', 'SAIR'); assert.strictEqual((await db.q(`SELECT id FROM @supressao WHERE chave = '5511966660007'`)).length, 1);
+  });
   await t('regra do fluxo: WhatsApp so depois da interacao nas redes; Interagir conclui a empresa com um toque', async () => {
     const db = await getDb(), uid = () => require('crypto').randomUUID();
     await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, exige_interacao: true }, adm);
