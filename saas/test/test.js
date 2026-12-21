@@ -32,8 +32,8 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const fs = require('fs'), css = fs.readFileSync(__dirname + '/../public/style.css', 'utf8'), js = fs.readFileSync(__dirname + '/../public/app.js', 'utf8');
     assert(!/\.bar\b/.test(css), 'style.css nao deve definir .bar');
     assert.strictEqual((css.match(/\.topbar\{position:sticky/g) || []).length, 1);
-    assert.strictEqual((js.match(/<header class="topbar">/g) || []).length, 1); /* app do Amigo; o painel da equipe usa .adm-top */
-    assert.strictEqual((js.match(/<header class="adm-top">/g) || []).length, 1);
+    assert.strictEqual((js.match(/<header class="topbar">/g) || []).length, 0); /* o app do Amigo e o painel da equipe usam .adm-top */
+    assert.strictEqual((js.match(/<header class="adm-top">/g) || []).length, 2);
     assert(!/class="bar[" ]/.test(js), 'app.js nao deve usar class="bar"');
     assert(/\.prog\{height:10px/.test(css) && js.includes('<div class="prog">'));
   });
