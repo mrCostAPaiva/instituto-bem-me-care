@@ -86,7 +86,7 @@ function amigoShell(tab, inner) {
 }
 /* ---------- Painel da equipe: 5 areas, um menu so. Menu lateral no computador, barra inferior no celular, abas da area no topo ---------- */
 const ADM_AREAS = [
-  { id: 'hoje', nome: 'Hoje', ic: 'sun', grupo: 'Operação', itens: [['resumo', 'Visão geral'], ['fila', 'Fila do dia']] },
+  { id: 'hoje', nome: 'Hoje', ic: 'sun', grupo: 'Operação', itens: [['resumo', 'Visão geral'], ['aprovar', 'Aprovar mensagens'], ['fila', 'Fila do dia']] },
   { id: 'empresas', nome: 'Empresas', ic: 'building', grupo: 'Operação', itens: [['agente', 'Empresas'], ['funil', 'Funil'], ['varreduras', 'Campanhas'], ['interagir', 'Interagir nas redes'], ['envio', 'Enviar WhatsApp']] },
   { id: 'caixa', nome: 'Caixa', ic: 'inbox', grupo: 'Operação', itens: [['redes', 'Redes sociais'], ['mensagens', 'Mensagens']] },
   { id: 'comunidade', nome: 'Comunidade', ic: 'users', grupo: 'Gestão', itens: [['amigos', 'Amigos'], ['doacoes', 'Doações'], ['bens', 'Bens'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões']] },
@@ -712,6 +712,58 @@ async function vAdmEnvio(foco) {
 }
 /* Fila do dia: tudo o que a equipe faz hoje em um lugar so (interagir nas redes e enviar WhatsApp), um toque por cartao.
    Usa as mesmas rotas e travas das telas Interagir e Enviar WhatsApp; nao envia nada sozinha. */
+async function vAdmAprovar() {
+  adminShell('aprovar', '<div class="sk"></div>');
+  let d = await api('GET', '/api/admin/aprovacao'), i = 0, aprov = 0, desc = 0, ocupado = false, editando = false;
+  const GR = ['Site e Instagram', 'Site ou Instagram', 'Sem site nem Instagram'];
+  const fim = () => { document.onkeydown = null; };
+  const desenha = () => {
+    const L = d.itens, cur = L[i], restam = Math.max(0, L.length - i), bloq = L.filter(x => !x.aprovavel).length;
+    const kpi = (v, r) => `<div class="kpi"><b>${v}</b><span>${r}</span></div>`;
+    const topo = `<div class="adm-hello"><div><h2>Aprovar mensagens</h2><p>${d.total} rascunho(s) na fila${d.total > L.length ? ' · mostrando os ' + L.length + ' primeiros' : ''}</p></div><a class="btn" href="#/admin/envio">Enviar WhatsApp</a></div>
+      <div class="kpis"><div class="kpi"><b>${restam}</b><span>Na sua frente</span></div>${kpi(aprov, 'Aprovadas agora')}${kpi(desc, 'Descartadas agora')}${kpi(bloq, 'Barradas pelo Juiz')}</div>`;
+    if (!cur) { adminShell('aprovar', topo + `<div class="card adm-stepw adm-vazio"><b>Tudo em dia.</b><p class="small muted">Não há rascunho esperando aprovação. As mensagens aprovadas seguem para <a href="#/admin/envio"><b>Enviar WhatsApp</b></a>.</p></div>`); fim(); return; }
+    const mot = cur.juiz.motivos.map(x => `<li><b>${esc(x.titulo)}.</b> ${esc(x.detalhe)}</li>`).join('');
+    const ev = cur.evidencia ? `<details class="adm-det" ${cur.evidencia.fatos.length ? 'open' : ''}><summary>De onde veio a abertura</summary><p class="small">Fonte: <b>${esc({ site: 'site da empresa', instagram: 'Instagram', ambos: 'site e Instagram' }[cur.evidencia.fonte] || 'não registrada')}</b>${cur.evidencia.posts ? ' · ' + cur.evidencia.posts + ' publicação(ões) lida(s)' : ''}</p>${cur.evidencia.fatos.length ? '<ul class="small" style="margin:4px 0 0 18px">' + cur.evidencia.fatos.map(f => `<li>${esc(f)}</li>`).join('') + '</ul>' : ''}</details>` : (cur.variante === 'sem' ? '<p class="small muted">Modelo genérico: sem base de site ou Instagram para personalizar.</p>' : '');
+    const corpo = `<div class="card adm-stepw adm-apr">
+      <div class="row between" style="gap:8px;flex-wrap:wrap"><div><a class="adm-lk" href="#/admin/agente/${esc(cur.empresa_id)}"><b style="font-size:18px">${esc(cur.empresa)}</b></a><div class="small muted">${esc([cur.cidade, cur.categoria].filter(Boolean).join(' · '))}</div></div>
+        <div class="row" style="gap:6px;flex-wrap:wrap"><span class="pill ${cur.base.grupo === 0 ? 'green' : cur.base.grupo === 1 ? 'gold' : ''}">${GR[cur.base.grupo]}</span><span class="pill ${cur.juiz.aprovado ? 'green' : 'red'}">Juiz ${cur.juiz.aprovado ? 'aprovou' : 'reprovou'}</span><span class="pill">${cur.canal === 'email' ? 'E-mail' : 'WhatsApp'}</span></div></div>
+      ${cur.assunto ? `<p style="margin-top:12px"><b>Assunto:</b> ${esc(cur.assunto)}</p>` : ''}
+      ${editando ? `<textarea id="ap_t" rows="9" style="width:100%;margin-top:10px">${esc(cur.texto)}</textarea>` : `<div class="adm-apr-msg">${esc(cur.texto)}</div>`}
+      ${ev}
+      ${mot ? `<div class="notice" style="margin-top:10px"><ul class="small" style="margin:0 0 0 16px">${mot}</ul></div>` : ''}
+      ${cur.pode ? `<p class="small" style="margin-top:10px;color:#a3202f"><b>Não pode ser contatada agora:</b> ${esc(cur.pode)}</p>` : ''}
+      ${cur.erro ? `<p class="err" style="display:block">${esc(cur.erro)}</p>` : ''}
+      <div class="row adm-apr-bt" style="gap:8px;flex-wrap:wrap;margin-top:14px">
+        ${editando ? `<button class="btn btn-green" id="ap_sv">Salvar edição</button><button class="btn" id="ap_cn">Cancelar</button>` : `<button class="btn btn-green" id="ap_ok" ${cur.aprovavel ? '' : 'disabled'}>Aprovar <small>(A)</small></button><button class="btn" id="ap_no">Descartar <small>(D)</small></button><button class="btn btn-ghost" id="ap_sk">Pular <small>(S)</small></button><button class="btn btn-ghost" id="ap_ou">Outra versão</button>${cur.canal === 'email' ? '<button class="btn btn-ghost" id="ap_ed">Editar</button>' : ''}`}
+      </div>
+      <p class="small muted" style="margin-top:10px">${cur.canal === 'whatsapp' ? 'O WhatsApp usa o modelo aprovado pela Meta: só a frase de abertura muda, por isso a opção é "Outra versão".' : ''} Aprovar não envia: a mensagem segue para o envio assistido.</p></div>`;
+    adminShell('aprovar', topo + corpo);
+    const eu = ev2 => { ev2.preventDefault(); };
+    const passa = () => { editando = false; i++; desenha(); };
+    const age = async (fn) => { if (ocupado) return; ocupado = true; try { await fn(); } catch (e) { cur.erro = e.message || 'Não foi possível concluir.'; desenha(); } ocupado = false; };
+    const ok = $('#ap_ok'), no = $('#ap_no'), sk = $('#ap_sk'), ou = $('#ap_ou'), ed = $('#ap_ed'), sv = $('#ap_sv'), cn = $('#ap_cn');
+    if (ok) ok.onclick = () => age(async () => { await api('POST', `/api/admin/empresa-msgs/${cur.id}/aprovar`, {}); aprov++; toast('Aprovada. Segue para Enviar WhatsApp.'); passa(); });
+    if (no) no.onclick = () => age(async () => { await api('POST', `/api/admin/empresa-msgs/${cur.id}/descartar`, {}); desc++; passa(); });
+    if (sk) sk.onclick = () => { cur.erro = null; passa(); };
+    if (ou) ou.onclick = () => age(async () => {
+      if (cur.canal === 'whatsapp') await api('POST', `/api/admin/empresas/${cur.empresa_id}/personalizar`, {});
+      await api('POST', `/api/admin/empresas/${cur.empresa_id}/rascunho`, { canal: cur.canal });
+      const n = await api('GET', '/api/admin/aprovacao'), k = n.itens.findIndex(x => x.empresa_id === cur.empresa_id);
+      d = n; i = k >= 0 ? k : Math.min(i, n.itens.length); desenha(); toast('Nova versão gerada.');
+    });
+    if (ed) ed.onclick = () => { editando = true; desenha(); };
+    if (cn) cn.onclick = () => { editando = false; desenha(); };
+    if (sv) sv.onclick = () => age(async () => { const r = await api('PATCH', `/api/admin/empresa-msgs/${cur.id}`, { texto: $('#ap_t').value, assunto: cur.assunto || undefined }); cur.texto = $('#ap_t').value; cur.juiz = { aprovado: !!r.juiz.aprovado, motivos: (r.juiz.motivos || []).map(x => ({ codigo: x.codigo, titulo: x.titulo, detalhe: x.detalhe })) }; cur.aprovavel = cur.juiz.aprovado && !cur.pode; editando = false; desenha(); });
+    document.onkeydown = ev2 => {
+      if (editando || /^(INPUT|TEXTAREA|SELECT)$/.test((ev2.target || {}).tagName || '') || ev2.ctrlKey || ev2.metaKey || ev2.altKey) return;
+      const k = ev2.key.toLowerCase();
+      if (k === 'a' && ok && !ok.disabled) { eu(ev2); ok.click(); } else if (k === 'd' && no) { eu(ev2); no.click(); } else if ((k === 's' || k === 'arrowright') && sk) { eu(ev2); sk.click(); }
+    };
+  };
+  window.addEventListener('hashchange', fim, { once: true });
+  desenha();
+}
 async function vAdmFila() {
   adminShell('resumo', '<div class="sk"></div>');
   const carrega = async () => { const [it, en] = await Promise.all([api('GET', '/api/admin/interagir/fila'), api('GET', '/api/admin/envio/fila')]); desenha(it, en); };
@@ -1295,7 +1347,7 @@ async function route() {
     }
     if (p[0] === 'admin') {
       if (!need('admin')) return;
-      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil };
+      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, aprovar: vAdmAprovar, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil };
       return await (V[t] || vAdmResumo)(p[2]);
     }
     vHome();
