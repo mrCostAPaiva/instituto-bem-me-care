@@ -1474,6 +1474,24 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     // pedido de parar continua sendo tratado antes, por regra
     await entra('5511966660007', 'wamid.CL7', 'SAIR'); assert.strictEqual((await db.q(`SELECT id FROM @supressao WHERE chave = '5511966660007'`)).length, 1);
   });
+  await t('lote de rascunhos: diz o motivo de cada falha, confere o telefone antes de ler o site e tira da fila quem nao tem numero utilizavel', async () => {
+    const db = await getDb(), uid = () => require('crypto').randomUUID(), agora = new Date().toISOString();
+    await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, fase: 'piloto', insta_instituto: 'institutobemmecare', exige_interacao: false, so_com_base: false, rascunhos_dia: 500, espera_h: 0 }, adm);
+    const id = uid();
+    await db.q(`INSERT INTO @empresas (id, codigo, nome, telefone, site, instagram, origem, status, precisa_humano, created_at, updated_at) VALUES ($1,$2,'Lote Sem Numero','123','https://lotesemnumero.com.br','https://www.instagram.com/lotesem','manual','nova',0,$3,$3)`, [id, 'LS' + uid().slice(0, 8), agora]);
+    let chamouSite = false; const realFetch = global.fetch; global.fetch = async (u) => { chamouSite = true; throw new Error('nao deveria ler o site'); };
+    try {
+      const r = await call('POST', '/api/admin/rascunhos-lote', { limite: 25 }, adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j));
+      const f = r.j.falhas_detalhe.find(x => x.id === id); assert(f && /não tem telefone/.test(f.motivo), JSON.stringify(r.j.falhas_detalhe)); assert(r.j.por_motivo.some(x => /não tem telefone/.test(x.motivo)));
+      assert.strictEqual(typeof r.j.segundos, 'number'); assert(Array.isArray(r.j.por_grupo) && r.j.por_grupo.length === 3 && Array.isArray(r.j.genericos_com_base)); assert.strictEqual(chamouSite, false, 'nao le o site de quem nao tem numero');
+      assert.strictEqual((await db.q(`SELECT wa_invalido FROM @empresas WHERE id = $1`, [id]))[0].wa_invalido, 1);
+      // fora da fila: nao aparece mais como elegivel nem volta no lote seguinte
+      const r2 = await call('POST', '/api/admin/rascunhos-lote', { limite: 25 }, adm); assert(!(r2.j.falhas || []).includes(id));
+      // telefone corrigido reabre a empresa
+      assert.strictEqual((await call('PATCH', `/api/admin/empresas/${id}`, { telefone: '11 94444-7001' }, adm)).s, 200);
+      assert.strictEqual((await db.q(`SELECT wa_invalido FROM @empresas WHERE id = $1`, [id]))[0].wa_invalido, 0);
+    } finally { global.fetch = realFetch; }
+  });
   await t('regra do fluxo: WhatsApp so depois da interacao nas redes; Interagir conclui a empresa com um toque', async () => {
     const db = await getDb(), uid = () => require('crypto').randomUUID();
     await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, exige_interacao: true }, adm);
