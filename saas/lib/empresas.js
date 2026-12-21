@@ -10,6 +10,7 @@ const { migrate } = require('./schema');
 const docs = require('./doc');
 const juiz = require('./juiz');
 const opiniao = require('./opiniao');
+const resp = require('./respostas');
 
 const STATUS = ['nova', 'em_analise', 'aprovada', 'contatada', 'interessada', 'apoiadora', 'recusada', 'suprimida'];
 const TXT_EMAIL = 'Autorizo o Instituto Bem Me Care a entrar em contato com a minha empresa por e-mail e telefone sobre as ações sociais e a rede de Empresas Amigas.';
@@ -318,7 +319,8 @@ function register(c) {
   route('POST', '/api/admin/empresas', adminOnly, async ({ db, user, body }) => cadastrarEmpresa(db, user, body));
   route('GET', '/api/admin/empresas/:id', adminOnly, async ({ db, params }) => {
     const e = await get(db, params.id);
-    const msgs = await db.q(`SELECT id, canal, direcao, texto, assunto, status, autor, aprovado_por, erro, created_at, enviada_em, variante FROM @empresa_msgs WHERE empresa_id = $1 ORDER BY created_at ASC LIMIT 200`, [e.id]);
+    const msgs = await db.q(`SELECT id, canal, direcao, texto, assunto, status, autor, aprovado_por, erro, created_at, enviada_em, variante, classe, classe_info FROM @empresa_msgs WHERE empresa_id = $1 ORDER BY created_at ASC LIMIT 200`, [e.id]);
+    for (const x of msgs) { if (x.classe) { let i = {}; try { i = JSON.parse(x.classe_info || '{}'); } catch (er) { i = {}; } x.classe_rotulo = resp.CLASSES[x.classe] || x.classe; x.classe_resumo = i.resumo || ''; x.retomar_dias = i.retomar_dias || 0; } delete x.classe_info; }
     const hist = await db.q(`SELECT a.quando, a.acao, a.detalhe, u.nome AS quem FROM @auditoria a LEFT JOIN @users u ON u.id = a.user_id WHERE a.alvo = $1 ORDER BY a.quando DESC LIMIT 60`, [e.id]);
     const amigo = e.amigo_id ? (await db.q(`SELECT nome FROM @users WHERE id = $1`, [e.amigo_id]))[0] : null;
     for (const x of msgs) if (x.direcao === 'saida' && ['rascunho', 'aprovada'].includes(x.status) && x.autor !== 'faq') { const full = (await db.q(`SELECT * FROM @empresa_msgs WHERE id = $1`, [x.id]))[0]; x.juiz = await julgarMsg(db, e, full); }
@@ -772,11 +774,14 @@ function register(c) {
     const au = await db.q(`SELECT acao, detalhe FROM @auditoria WHERE acao IN ('empresa.juiz_reprovou','empresa.rascunho') AND quando >= $1`, [desde]);
     const rep = {}; let nRep = 0, nRasc = 0;
     for (const r of au) { if (r.acao === 'empresa.rascunho') { nRasc++; continue; } nRep++; try { for (const c of (JSON.parse(r.detalhe).motivos || [])) rep[c] = (rep[c] || 0) + 1; } catch (x) { /* sem detalhe */ } }
+    const rc = {}; for (const r of await db.q(`SELECT classe FROM @empresa_msgs WHERE direcao = 'entrada' AND classe IS NOT NULL AND created_at >= $1`, [desde])) rc[r.classe] = (rc[r.classe] || 0) + 1;
+    const respostas = Object.keys(rc).map(k => ({ classe: k, rotulo: resp.CLASSES[k] || k, total: rc[k] })).sort((a, b) => b.total - a.total);
     const g = await guiaEquipe(db), cg = await cfgAg(db);
     return { dias: 30, aprovadas: aprov, descartadas: desc, outra_versao: outra, editadas: edit, taxa_aprovacao_pct: dec ? Math.round(aprov * 100 / dec) : null,
       aprovadas_com_aviso_ia: rows.filter(r => r.acao === 'aprovou' && r.opiniao_nota === 'atencao').length, descartadas_apos_ia_ok: rows.filter(r => r.acao === 'descartou' && r.opiniao_nota === 'ok').length,
       motivos: Object.keys(motivos).map(k => ({ motivo: k, rotulo: MOTIVOS_DESC[k] || 'outro motivo', total: motivos[k] })).sort((a, b) => b.total - a.total),
       juiz: { rascunhos: nRasc, reprovados: nRep, taxa_reprovacao_pct: nRasc ? Math.round(nRep * 100 / nRasc) : null, por_regra: Object.keys(rep).map(k => ({ regra: k, total: rep[k] })).sort((x, y) => y.total - x.total) },
+      respostas,
       ligado: cg.ag_aprende !== '0', usando: g ? { frases_de_referencia: g.bons.length, cuidados: g.evitar } : null, minimo_para_usar: 5 };
   });
   /* ---- fila de aprovacao rapida: um rascunho por vez, ja com o veredito do Juiz e a evidencia; aprovar e descartar usam as rotas de sempre ---- */
@@ -1047,6 +1052,17 @@ function verificarDesafio(q) {
 async function porTelefone(db, tel) {
   return (await db.q(`SELECT * FROM @empresas WHERE anonimizada = 0 AND (cons_whatsapp_numero = $1 OR telefone = $1) ORDER BY created_at LIMIT 1`, [tel]))[0] || null;
 }
+/* efeitos da classificacao (so registra e organiza; nunca envia): grava a classe na mensagem e ajusta a ficha */
+async function aplicarClasse(db, e, msgId, cl, audit) {
+  const info = JSON.stringify({ resumo: cl.resumo || '', retomar_dias: cl.retomar_dias || 0, fonte: cl.fonte });
+  await db.q(`UPDATE @empresa_msgs SET classe = $1, classe_info = $2 WHERE id = $3`, [cl.classe, info, msgId]);
+  const sets = [];
+  if (resp.PEDE_EQUIPE.includes(cl.classe)) sets.push('precisa_humano = 1');
+  if (cl.classe === 'interesse' && ['nova', 'em_analise', 'aprovada', 'contatada'].includes(e.status)) sets.push(`status = 'interessada'`);
+  if (cl.classe === 'recusa' && !['apoiadora', 'suprimida', 'recusada'].includes(e.status)) sets.push(`status = 'recusada'`);
+  if (sets.length) await db.q(`UPDATE @empresas SET ${sets.join(', ')}, updated_at = $1 WHERE id = $2`, [nowIso(), e.id]);
+  await audit('classificou', e.id, { msg: msgId, classe: cl.classe, fonte: cl.fonte });
+}
 async function processarEntrada(db, payload, deps = {}) {
   const evt = wa.parseEntrada(payload), out = { mensagens: 0, status: 0 };
   const audit = (acao, alvo, det) => db.q(`INSERT INTO @auditoria (id, quando, user_id, acao, alvo, detalhe) VALUES ($1,$2,NULL,$3,$4,$5)`, [uid(), nowIso(), 'empresa.' + acao, alvo, det ? JSON.stringify(det).slice(0, 1500) : null]).catch(() => {});
@@ -1068,7 +1084,8 @@ async function processarEntrada(db, payload, deps = {}) {
       for (let i = 0; i < 5; i++) { try { await db.q(`INSERT INTO @empresas (id, codigo, nome, telefone, contato_nome, origem, status, precisa_humano, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,'whatsapp_entrada','nova',0,$6,$6)`, [id, rcode(8), (m.nome ? String(m.nome).slice(0, 100) : 'Empresa via WhatsApp ' + tel.slice(-4)), tel, m.nome ? String(m.nome).slice(0, 100) : null, t]); break; } catch (err) { if (!isUnique(err) || i === 4) throw err; } }
       e = (await db.q(`SELECT * FROM @empresas WHERE id = $1`, [id]))[0]; await audit('cadastro', id, { origem: 'whatsapp_entrada' });
     }
-    await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, status, autor, wa_id, created_at) VALUES ($1,$2,'whatsapp','entrada',$3,'recebida','empresa',$4,$5)`, [uid(), e.id, (m.texto || '[' + (m.tipo || 'mensagem') + ' sem texto]').slice(0, 1500), m.id, nowIso()]);
+    const idEntrada = uid();
+    await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, status, autor, wa_id, created_at) VALUES ($1,$2,'whatsapp','entrada',$3,'recebida','empresa',$4,$5)`, [idEntrada, e.id, (m.texto || '[' + (m.tipo || 'mensagem') + ' sem texto]').slice(0, 1500), m.id, nowIso()]);
     out.mensagens++;
     const responder = async (texto, autor) => {
       if (!wa.configurado()) { await db.q(`UPDATE @empresas SET precisa_humano = 1, updated_at = $1 WHERE id = $2`, [nowIso(), e.id]); return false; }
@@ -1088,6 +1105,10 @@ async function processarEntrada(db, payload, deps = {}) {
     const recentes = await db.q(`SELECT direcao, texto FROM @empresa_msgs WHERE empresa_id = $1 AND canal = 'whatsapp' AND status <> 'cancelada' ORDER BY created_at DESC LIMIT 8`, [e.id]);
     const hist = []; recentes.reverse().forEach(x => { const role = x.direcao === 'entrada' ? 'user' : 'assistant', tx = String(x.texto).replace(/\s+/g, ' ').slice(0, 600); if (hist.length && hist[hist.length - 1].role === role) hist[hist.length - 1].content += ' ' + tx; else hist.push({ role, content: tx }); });
     while (hist.length && hist[0].role !== 'user') hist.shift();
+    /* classifica a resposta: a equipe ve o que e; o assistente virtual nao responde sozinho a "obrigado", "nao temos interesse", "agora nao" nem a indicacao de outra pessoa */
+    const cl = await (deps.classificar || resp.classificar)(m.texto, hist);
+    await aplicarClasse(db, e, idEntrada, cl, audit);
+    if (resp.SEM_RESPOSTA_AUTOMATICA.includes(cl.classe)) { await audit('faq_pulado', e.id, { classe: cl.classe }); continue; }
     if ((await cfgAg(db)).ag_faq_auto === '0') { await db.q(`UPDATE @empresas SET precisa_humano = 1, updated_at = $1 WHERE id = $2`, [nowIso(), e.id]); continue; }
     const lim = await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE empresa_id = $1 AND autor = 'faq' AND created_at > $2`, [e.id, new Date(Date.now() - 864e5).toISOString()]);
     if (num(lim[0].c) >= 8) { await db.q(`UPDATE @empresas SET precisa_humano = 1, updated_at = $1 WHERE id = $2`, [nowIso(), e.id]); continue; }
