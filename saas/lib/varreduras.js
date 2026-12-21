@@ -12,6 +12,7 @@ const uid = () => crypto.randomUUID(), nowIso = () => new Date().toISOString();
 const num = v => Number(v) || 0;
 const TETO_MAX = 2000, SEGMENTOS_MAX = 5, LOCK_MIN = 3;
 const MAX_CHAMADAS_POR_CONSULTA = PL.MAX_PAGINAS;
+let _passo = null; // o passo de execucao, para a rotina em segundo plano usar o mesmo codigo da tela
 
 /* Estimativa sem chamar o Google. O custo em reais so existe se a equipe informou o preco por mil chamadas (nao ha preco "oficial" gravado aqui:
    confira na tabela de precos do Google Cloud). A estimativa de empresas vem so do historico das varreduras ja feitas aqui. */
@@ -123,8 +124,8 @@ function register(c) {
     return { ok: true };
   });
   /* um passo: ate LOTE consultas. A tela chama de novo enquanto o status for "executando" */
-  route('POST', '/api/admin/varreduras/:id/avancar', adminOnly, async ({ db, user, params }) => {
-    const v0 = await getV(db, params.id);
+  const passo = async (db, user, id) => {
+    const v0 = await getV(db, id);
     if (v0.status !== 'executando') return { campanha: pub(v0), feito: false };
     if (!PL.configurado()) throw bad('A busca no Google ainda não está conectada (falta a chave GOOGLE_PLACES_KEY na Vercel).');
     /* trava simples: um passo por vez (a janela de corrida e de milissegundos e o pior caso e repetir chamadas, nunca passar do teto gravado) */
@@ -161,7 +162,9 @@ function register(c) {
       [status, orc.usadas, proxima, novos, msg, nowIso(), status === 'concluida' ? nowIso() : null, v.id]);
     if (status !== 'executando') await audit(db, user, 'varredura.' + status, v.id, { chamadas: orc.usadas, consultas: proxima, de: plano.length, novas: novos });
     return { campanha: pub(await getV(db, v.id)), feito: true, novos, achadas };
-  });
+  };
+  _passo = passo;
+  route('POST', '/api/admin/varreduras/:id/avancar', adminOnly, async ({ db, user, params }) => passo(db, user, params.id));
   route('DELETE', '/api/admin/varreduras/:id', adminOnly, async ({ db, user, params }) => {
     const v = await getV(db, params.id);
     if (v.status === 'executando') throw new HttpError(409, 'Pare a campanha antes de apagar.');
@@ -170,4 +173,21 @@ function register(c) {
     return { ok: true };
   });
 }
-module.exports = { register, estimar };
+/* ROTINA EM SEGUNDO PLANO: avanca a campanha que o dono iniciou (status "executando") ate o prazo, sem tela aberta.
+   Nunca passa do teto gravado (o proprio passo confere) e para no primeiro erro do Google. */
+async function rotina(db, ate) {
+  const out = { passos: 0, achadas: 0, executando: 0 };
+  if (!_passo || !PL.configurado()) return out;
+  const vs = await db.q(`SELECT id FROM @varreduras WHERE status = 'executando' ORDER BY atualizada_em LIMIT 3`);
+  for (const v of vs) {
+    for (let k = 0; k < 40 && Date.now() < ate; k++) {
+      let r; try { r = await _passo(db, null, v.id); } catch (e) { console.error('rotina.varredura', e && e.message); break; }
+      if (!r.feito) break;
+      out.passos++; out.achadas += r.achadas || 0;
+      if (r.campanha.status !== 'executando') break;
+    }
+  }
+  out.executando = num((await db.q(`SELECT COUNT(*) AS c FROM @varreduras WHERE status = 'executando'`))[0].c);
+  return out;
+}
+module.exports = { register, estimar, rotina };

@@ -1655,6 +1655,46 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     for (const id of [a, b, c, d]) assert.strictEqual((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE empresa_id = $1 AND direcao = 'saida'`, [id]))[0].c, 1, 'nao repete quem ja tem rascunho');
     assert.strictEqual((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE status IN ('enviada','entregue','lida','aprovada') AND empresa_id IN ($1,$2,$3)`, [a, b, c]))[0].c, 0, 'nada e enviado nem aprovado');
   });
+  await t('rotina continua: trava, cadastro automatico dos achados, teto diario de rascunhos e prioridade site e Instagram', async () => {
+    const db = await getDb(), ROT = require('../lib/rotina'), uid = () => require('crypto').randomUUID();
+    await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, fase: 'piloto', insta_instituto: 'institutobemmecare', exige_interacao: false, cadastro_auto: true, so_com_base: false, rascunhos_dia: 500 }, adm);
+    // trava: com a trava no futuro a rotina nao roda; solta, roda
+    await db.q(`DELETE FROM @config WHERE chave = 'rot_trava'`); await db.q(`INSERT INTO @config (chave, valor) VALUES ('rot_trava', $1)`, [new Date(Date.now() + 60000).toISOString()]);
+    assert.strictEqual((await ROT.executar(db, 'manual')).ocupada, true);
+    await db.q(`DELETE FROM @config WHERE chave = 'rot_trava'`);
+    // cadastro automatico: so de campanha iniciada, sem duplicar
+    const vid = uid(), agora = new Date().toISOString();
+    await db.q(`INSERT INTO @varreduras (id, nome, status, segmentos, cidade, teto_chamadas, plano, consultas_total, created_at, iniciada_em) VALUES ($1,'Teste pipeline','concluida','["padaria"]','São Paulo',10,'[]',1,$2,$2)`, [vid, agora]);
+    const ach = (pid, nome, tel) => db.q(`INSERT INTO @varredura_achados (id, varredura_id, place_id, nome, endereco, tipo, site, telefone, created_at) VALUES ($1,$2,$3,$4,'Rua X','padaria',NULL,$5,$6)`, [uid(), vid, pid, nome, tel, agora]);
+    await ach('pl-pipe-1', 'Padaria Pipe Um', '11 94444-2001'); await ach('pl-pipe-2', 'Padaria Pipe Dois', '11 94444-2002');
+    const r1 = await ROT.executar(db, 'manual'); assert(r1.empresas.cadastradas >= 2, JSON.stringify(r1.empresas)); /* tambem entram achados de campanhas iniciadas em testes anteriores */
+    assert.strictEqual((await db.q(`SELECT COUNT(*) AS c FROM @empresas WHERE place_id IN ('pl-pipe-1','pl-pipe-2') AND origem = 'google_places'`))[0].c, 2);
+    const r2 = await ROT.executar(db, 'manual'); assert.strictEqual(r2.empresas.cadastradas, 0, 'nao duplica');
+    // campanha nunca iniciada nao cadastra nada
+    const vid2 = uid(); await db.q(`INSERT INTO @varreduras (id, nome, status, segmentos, teto_chamadas, plano, consultas_total, created_at) VALUES ($1,'Nao iniciada','pronta','["x"]',10,'[]',1,$2)`, [vid2, agora]);
+    await db.q(`INSERT INTO @varredura_achados (id, varredura_id, place_id, nome, endereco, tipo, site, telefone, created_at) VALUES ($1,$2,'pl-pipe-3','Nao Cadastrar','R','x',NULL,'11 94444-2003',$3)`, [uid(), vid2, agora]);
+    await ROT.executar(db, 'manual'); assert.strictEqual((await db.q(`SELECT COUNT(*) AS c FROM @empresas WHERE place_id = 'pl-pipe-3'`))[0].c, 0);
+    // cadastro automatico desligado: nada entra
+    await call('PUT', '/api/admin/agente/config', { cadastro_auto: false }, adm); await ach('pl-pipe-4', 'Padaria Pipe Quatro', '11 94444-2004');
+    await ROT.executar(db, 'manual'); assert.strictEqual((await db.q(`SELECT COUNT(*) AS c FROM @empresas WHERE place_id = 'pl-pipe-4'`))[0].c, 0); await call('PUT', '/api/admin/agente/config', { cadastro_auto: true }, adm);
+    // prioridade: site e Instagram primeiro, depois um dos dois, por ultimo nenhum
+    const mk = async (nome, tel, extra) => { const r = await call('POST', '/api/admin/empresas', Object.assign({ nome, telefone: tel, cidade: 'São Paulo', origem: 'manual' }, extra || {}), adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j)); return r.j.empresa ? r.j.empresa.id : r.j.id; };
+    const semBase = await mk('Prio Sem Base', '11 94444-3001'), soSite = await mk('Prio So Site', '11 94444-3002', { site: 'https://www.ifood.com.br/delivery/prio' }), ambos = await mk('Prio Ambos', '11 94444-3003', { site: 'https://bit.ly/prio2amb', instagram: '@prioambos' });
+    await db.q(`UPDATE @empresas SET afinidade = 99 WHERE id = $1`, [semBase]); // afinidade alta nao fura a regra: criterio de base vem antes
+    await db.q(`UPDATE @empresas SET status = 'recusada' WHERE id NOT IN ($1,$2,$3)`, [semBase, soSite, ambos]); /* so as tres da prioridade ficam elegiveis */
+    const info = (await call('GET', '/api/admin/rascunhos-lote', null, adm)).j; assert(info.site_e_instagram >= 1 && info.um_dos_dois >= 1 && info.sem_base >= 1, JSON.stringify(info));
+    const ordem = []; for (let i = 0; i < 3; i++) { const antes = new Set((await db.q(`SELECT empresa_id FROM @empresa_msgs WHERE autor = 'agente'`)).map(x => x.empresa_id)); const rr = (await call('POST', '/api/admin/rascunhos-lote', { limite: 1 }, adm)).j; assert.strictEqual(rr.criados, 1, JSON.stringify(rr)); const dep = (await db.q(`SELECT empresa_id FROM @empresa_msgs WHERE autor = 'agente'`)).map(x => x.empresa_id).filter(x => !antes.has(x)); ordem.push(dep[0]); }
+    assert.deepStrictEqual(ordem.filter(x => [ambos, soSite, semBase].includes(x)), [ambos, soSite, semBase], 'ordem: site e Instagram, um dos dois, nenhum');
+    // so com base: quem nao tem site nem Instagram fica de fora
+    await call('PUT', '/api/admin/agente/config', { so_com_base: true }, adm);
+    const outra = await mk('Prio Sem Base 2', '11 94444-3004'); const so = (await call('GET', '/api/admin/rascunhos-lote', null, adm)).j; assert.strictEqual(so.so_com_base, true);
+    await call('POST', '/api/admin/rascunhos-lote', { limite: 25 }, adm); assert.strictEqual((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE empresa_id = $1`, [outra]))[0].c, 0, 'so_com_base barra quem nao tem base');
+    await call('PUT', '/api/admin/agente/config', { so_com_base: false }, adm);
+    // teto diario da rotina: com teto 0 nao ha rascunho novo
+    await call('PUT', '/api/admin/agente/config', { rascunhos_dia: 0 }, adm);
+    const rt = await ROT.executar(db, 'manual'); assert.strictEqual(rt.empresas.rascunhos, 0, JSON.stringify(rt.empresas));
+    await call('PUT', '/api/admin/agente/config', { rascunhos_dia: 200 }, adm);
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();
 

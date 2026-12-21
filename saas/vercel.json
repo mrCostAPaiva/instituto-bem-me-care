@@ -87,5 +87,10 @@
       "path": "/api/cron/rotina",
       "schedule": "30 11 * * *"
     }
-  ]
+  ],
+  "functions": {
+    "api/*.js": {
+      "maxDuration": 60
+    }
+  }
 }

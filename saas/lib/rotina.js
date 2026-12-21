@@ -8,14 +8,47 @@ const soc = require('./social');
 const nowIso = () => new Date().toISOString();
 async function grava(db, k, v) { await db.q(`DELETE FROM @config WHERE chave = $1`, [k]); await db.q(`INSERT INTO @config (chave, valor) VALUES ($1,$2)`, [k, String(v)]); }
 
-async function executar(db, origem) {
-  const ini = Date.now(), r = { origem, quando: nowIso() };
-  for (const [k, fn] of [['empresas', emp.rotina], ['redes', soc.rotina]]) {
-    try { r[k] = await fn(db); } catch (e) { console.error('rotina.' + k, e && e.stack || e); r[k] = { erro: String(e && e.message || e).slice(0, 160) }; }
-  }
-  r.ms = Date.now() - ini;
-  await grava(db, 'rot_ultima', r.quando); await grava(db, 'rot_resultado', JSON.stringify(r).slice(0, 1500));
-  await db.q(`INSERT INTO @auditoria (id, quando, user_id, acao, alvo, detalhe) VALUES ($1,$2,NULL,'rotina.executar',$3,$4)`, [require('crypto').randomUUID(), nowIso(), origem, JSON.stringify(r).slice(0, 1500)]).catch(() => {});
+/* ROTINA CONTINUA: pode ser chamada com frequencia (agendador, botao ou a propria cadeia). Uma trava impede duas execucoes ao mesmo tempo e cada
+   execucao respeita um prazo (a funcao da Vercel tem 60 s). O pipeline anda sozinho: varreduras iniciadas pelo dono, cadastro dos achados,
+   leitura dos sites, rascunhos de WhatsApp (so rascunho: Juiz e aprovacao humana ficam como estao) e envio do que ja foi aprovado. */
+const PRAZO_MS = 50000, TRAVA_S = 90, CADEIA_MAX = 15;
+const vr = require('./varreduras');
+async function pegaTrava(db) {
+  const r = (await db.q(`SELECT valor FROM @config WHERE chave = 'rot_trava'`))[0];
+  if (r && r.valor > nowIso()) return false;
+  await grava(db, 'rot_trava', new Date(Date.now() + TRAVA_S * 1000).toISOString());
+  return true;
+}
+const soltaTrava = db => db.q(`DELETE FROM @config WHERE chave = 'rot_trava'`).catch(() => {});
+/* chama a propria rota para a proxima fatia; se a Vercel nao concluir a chamada, o agendador diario retoma (nada se perde: o estado esta no banco) */
+async function encadear(cadeia) {
+  const sec = String(process.env.CRON_SECRET || '').trim(), base = String(process.env.APP_BASE_URL || process.env.BASE_URL || 'https://amigosbemmecare.com.br').replace(/\/+$/, '');
+  if (sec.length < 16) return false;
+  if (process.env.DB_DRIVER === 'sqlite') return false; // testes e uso local: nunca chama a rede
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 4000);
+  try { await fetch(base + '/api/cron/rotina?cadeia=' + cadeia, { headers: { authorization: 'Bearer ' + sec }, signal: ac.signal }); return true; }
+  catch (e) { return !!(e && e.name === 'AbortError'); } finally { clearTimeout(t); }
+}
+async function executar(db, origem, opts) {
+  opts = opts || {};
+  const ini = Date.now(), cadeia = Number(opts.cadeia) || 0, r = { origem, quando: nowIso(), cadeia };
+  if (!(await pegaTrava(db))) return { origem, ocupada: true, quando: nowIso() };
+  let restante = 0;
+  try {
+    const ate = ini + PRAZO_MS;
+    try { r.varreduras = await vr.rotina(db, ini + 18000); } catch (e) { console.error('rotina.varreduras', e && e.stack || e); r.varreduras = { erro: String(e && e.message || e).slice(0, 160) }; }
+    for (const [k, fn] of [['empresas', () => emp.rotina(db, { ate })], ['redes', () => soc.rotina(db)]]) {
+      try { r[k] = await fn(); } catch (e) { console.error('rotina.' + k, e && e.stack || e); r[k] = { erro: String(e && e.message || e).slice(0, 160) }; }
+    }
+    const rs = (r.empresas && r.empresas.restam) || {};
+    restante = (r.varreduras && r.varreduras.executando || 0) + (rs.sites || 0) + (rs.rascunhos || 0) + (rs.achados || 0);
+    r.restante = restante;
+    r.ms = Date.now() - ini;
+    await grava(db, 'rot_ultima', r.quando); await grava(db, 'rot_resultado', JSON.stringify(r).slice(0, 1500));
+    await db.q(`INSERT INTO @auditoria (id, quando, user_id, acao, alvo, detalhe) VALUES ($1,$2,NULL,'rotina.executar',$3,$4)`, [require('crypto').randomUUID(), nowIso(), origem, JSON.stringify(r).slice(0, 1500)]);
+  } finally { await soltaTrava(db); }
+  /* ha trabalho e prazo de cadeia: pede a proxima fatia (a trava ja foi solta) */
+  if (restante > 0 && origem !== 'manual' && !opts.semCadeia && cadeia < CADEIA_MAX) r.encadeada = await encadear(cadeia + 1);
   return r;
 }
 async function pendencias(db) {
