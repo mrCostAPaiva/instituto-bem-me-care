@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Incentivos fiscais · Instituto Bem Me Care</title>
+<meta name="description" content="Entenda como parte do imposto de renda pode ser destinada a fundos e programas, com a lei à mostra, simulador e a data da última conferência. Instituto Bem Me Care.">
+<meta name="theme-color" content="#0B2338">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400..800;1,400..700&family=Open+Sans:wght@400..700&display=swap" rel="stylesheet">
+<style>
+:root{--blue:#2E4E75;--sky:#82B9FB;--green:#84A844;--gold:#DCB164;--lilac:#C4C5F9;--ink:#0E2233;--deep:#0B2338;--mist:#F2F7FC;--muted:#52677A;--line:#DCE6F0;--serif:"Montserrat",system-ui,-apple-system,"Segoe UI",sans-serif;--sans:"Open Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}html{scroll-behavior:smooth}
+body{font-family:var(--sans);background:#fff;color:var(--ink);line-height:1.65;-webkit-font-smoothing:antialiased;font-size:16px}
+a{color:var(--blue)}.wrap{max-width:1000px;margin:0 auto;padding:0 20px}
+.top{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:10px;padding-bottom:10px}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none;font-weight:700;color:var(--blue)}.brand img{border-radius:50%}
+.back{font-weight:700;text-decoration:none;color:#fff;background:var(--deep);padding:10px 16px;border-radius:999px;font-size:14px}
+.hero{background:radial-gradient(1200px 500px at 85% -10%,rgba(130,185,251,.35),transparent 60%),linear-gradient(135deg,var(--deep),var(--blue));color:#fff;padding:56px 0 64px;position:relative;overflow:hidden}
+.hero .wrap{position:relative;z-index:1;display:grid;gap:28px}
+.hero:after{content:"";position:absolute;right:-80px;bottom:-90px;width:320px;height:320px;border-radius:50%;background:rgba(220,177,100,.18)}
+.kicker{font-weight:700;letter-spacing:.16em;text-transform:uppercase;font-size:12px;color:var(--gold)}
+h1,h2,h3{font-family:var(--serif);line-height:1.1}
+h1{font-size:clamp(30px,6.6vw,52px);font-weight:800;margin:10px 0 16px}h1 em{font-style:normal;color:var(--gold)}
+.hero .lead{max-width:56ch;color:#E5EEF8;font-size:18px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.btn{display:inline-flex;align-items:center;gap:8px;font:700 15px var(--sans);text-decoration:none;padding:13px 22px;border-radius:999px;border:0;cursor:pointer;background:var(--green);color:#0B2338}
+.btn.ghost{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.4)}.btn.dark{background:var(--ink);color:#fff}
+.trust{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:26px;font-size:13px;color:#CFE0F2}.trust span:before{content:"✓ ";color:var(--gold);font-weight:700}
+section{padding:56px 0}section.mist{background:var(--mist)}
+h2{font-size:clamp(25px,4.6vw,38px);font-weight:800;margin:6px 0 12px}h2 em{font-style:normal;color:var(--blue)}
+.sub{color:var(--muted);max-width:62ch}.kick2{color:var(--blue);font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:12px}
+.grid{display:grid;gap:14px;margin-top:26px}@media(min-width:760px){.g3{grid-template-columns:repeat(3,1fr)}.g2{grid-template-columns:repeat(2,1fr)}}
+.card{background:#fff;border:1px solid var(--line);border-radius:24px;padding:22px;box-shadow:0 10px 30px rgba(14,34,51,.05)}
+.card h3{font-size:19px;margin:10px 0 6px}.card p{color:var(--muted);font-size:15px}
+.num{width:38px;height:38px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font:800 17px var(--serif)}
+.ib{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;color:var(--blue);background:#E6F0FB}
+.ib.g{background:#EAF3DA;color:#5C7A25}.ib.o{background:#FCEFD0;color:#7A5300}.ib.l{background:#ECECFE;color:#5455B8}
+ul.ck{list-style:none;margin-top:10px}ul.ck li{display:flex;gap:10px;margin:8px 0;color:var(--ink);font-size:15px}ul.ck li svg{flex:none;margin-top:3px;color:var(--green)}
+.sim{background:linear-gradient(160deg,#fff,#F2F7FC);border:1px solid var(--line);border-radius:28px;padding:24px;margin-top:26px}
+.tabs{display:inline-flex;background:var(--mist);border-radius:999px;padding:4px;gap:4px}.tabs button{border:0;background:transparent;padding:9px 18px;border-radius:999px;font:700 14px var(--sans);cursor:pointer;color:var(--muted)}.tabs button.on{background:var(--blue);color:#fff}
+.sim label{display:block;font-weight:700;margin-top:16px}.sim input{width:100%;max-width:340px;font:600 20px var(--sans);padding:12px 14px;border:2px solid var(--line);border-radius:14px;margin-top:6px}
+.res{display:grid;gap:10px;margin-top:18px}@media(min-width:700px){.res{grid-template-columns:repeat(3,1fr)}}
+.res div{background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px}.res small{color:var(--muted);display:block}.res b{font:800 22px var(--serif);color:var(--blue)}
+.note{font-size:13px;color:var(--muted);margin-top:12px}
+.prog,.q{background:#fff;border:1px solid var(--line);border-radius:20px;margin-top:10px;padding:0 20px}
+.prog summary,.q summary{cursor:pointer;list-style:none;padding:16px 28px 16px 0;position:relative}.prog summary::-webkit-details-marker,.q summary::-webkit-details-marker{display:none}
+.prog summary:after,.q summary:after{content:"+";position:absolute;right:0;top:14px;font:700 22px var(--serif);color:var(--blue)}details[open]>summary:after{content:"–"}
+.prog summary b{font:700 17px var(--serif);display:block}.prog summary small{color:var(--muted)}.q summary{font:700 16px var(--serif)}
+.pb{padding:0 0 16px}.pb p,.q p{margin-top:10px;font-size:15px}.q p{padding-bottom:16px;color:var(--muted)}.pb .src{font-size:13px;color:var(--muted)}
+.ph{background:#FFF3B0;border-radius:6px;padding:0 5px;font-weight:700;font-size:13px}
+.tag{display:inline-block;font:700 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;padding:4px 10px;border-radius:8px;background:#E6F0FB;color:var(--blue)}.tag.o{background:#FCEFD0;color:#7A5300}.tag.g{background:#EAF3DA;color:#44601A}
+.diff{background:#FCEFD0;border-radius:24px;padding:22px;color:#4C3500;margin-top:26px}.diff b{font-family:var(--serif)}
+.ass{display:grid;gap:18px;align-items:center;background:linear-gradient(135deg,var(--deep),var(--blue));color:#fff;border-radius:30px;padding:26px}@media(min-width:760px){.ass{grid-template-columns:160px 1fr}}
+.ass img{width:140px;height:auto;margin:0 auto}.ass h2{color:#fff;font-size:clamp(22px,4vw,30px)}.ass h2 em{color:var(--gold)}.ass p{color:#DCE9F7}
+.chip{border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.1);color:#fff;border-radius:999px;padding:9px 14px;font:600 13px var(--sans);cursor:pointer;margin:6px 6px 0 0;text-align:left}
+.fim{background:linear-gradient(135deg,var(--green),#A7C76A);text-align:center;color:#0B2338;padding:52px 0}.fim h2{color:#0B2338}.fim h2 em{color:#fff}.fim .btn{background:var(--deep);color:#fff}.fim .btn.w{background:#fff;color:var(--deep)}
+.aviso{background:#FCEFD0;color:#5C4000;border-radius:16px;padding:14px 16px;font-weight:700;margin-top:22px}
+footer{padding:26px 0 40px;color:var(--muted);font-size:13px;text-align:center}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="index.html"><img src="logo.jpg" alt="Logo do Instituto Bem Me Care" width="44" height="44"><span>Instituto Bem Me Care</span></a><a class="back" href="index.html">← Voltar ao site</a></div></header>
+
+<div class="hero"><div class="wrap">
+  <div><p class="kicker">Incentivos fiscais</p>
+  <h1>Parte do imposto que você já paga pode virar <em>cuidado.</em></h1>
+  <p class="lead">Em alguns casos, a lei permite destinar parte do imposto de renda a fundos que apoiam pessoas idosas, crianças e adolescentes, entre outros programas. Aqui você entende as regras com calma, com a lei à mostra e sem pegadinha.</p>
+  <div class="btns"><a class="btn" href="#como">Ver como funciona</a><button class="btn ghost" type="button" data-ask="Como posso destinar parte do meu imposto de renda a um fundo da pessoa idosa?">Perguntar ao assistente</button></div>
+  <div class="trust"><span>Regras conferidas em textos oficiais em 20/12/2026</span><span>Sem promessa de economia</span><span>Consulte seu contador</span></div></div>
+</div></div>
+
+<section id="porque"><div class="wrap">
+  <p class="kick2">Por que importa</p>
+  <h2>Cuidar de quem cuidou da gente é uma <em>escolha coletiva.</em></h2>
+  <p class="sub">O Instituto Bem Me Care trabalha por pessoas idosas em situação de vulnerabilidade e por povos e comunidades indígenas, com acolhimento, dignidade e oportunidades. Os fundos e programas desta página são formas, previstas em lei, de levar apoio a quem mais precisa. Entender como funcionam é o primeiro passo para decidir com tranquilidade.</p>
+  <div class="grid g3">
+    <div class="card"><div class="ib"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-4.6-9.3-9.2C1.2 8.6 3 5 6.4 5c2 0 3.3 1 4.1 2.2h3C14.3 6 15.6 5 17.6 5 21 5 22.8 8.6 21.3 11.8 19 16.4 12 21 12 21z"/></svg></div><h3>Para quem?</h3><p>Pessoas idosas, crianças e adolescentes e outros públicos, conforme o fundo ou o programa escolhido.</p></div>
+    <div class="card"><div class="ib g"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M5 7h14M5 7l-3 7a3.5 3.5 0 0 0 6 0zM19 7l-3 7a3.5 3.5 0 0 0 6 0z"/></svg></div><h3>Com que regra?</h3><p>Cada caminho tem limite, prazo e requisitos na lei. Mostramos o artigo e a data da conferência.</p></div>
+    <div class="card"><div class="ib o"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg></div><h3>Com que cuidado?</h3><p>O fundo emite o recibo. Você guarda o comprovante e, na dúvida, fala com o seu contador.</p></div>
+  </div>
+</div></section>
+
+<section id="como" class="mist"><div class="wrap">
+  <p class="kick2">Como funciona</p>
+  <h2>Em três passos, <em>sem complicação.</em></h2>
+  <div class="grid g3">
+    <div class="card"><div class="num">1</div><h3>Entenda o seu perfil</h3><p>Pessoa física que entrega a declaração completa? Empresa tributada pelo lucro real? Cada perfil tem regras próprias.</p></div>
+    <div class="card"><div class="num">2</div><h3>Escolha o fundo ou o programa</h3><p>Fundos gerem doações por Conselhos. Já os programas por projeto só aceitam apoio a projetos aprovados por um órgão.</p></div>
+    <div class="card"><div class="num">3</div><h3>Guarde o recibo e confira com o contador</h3><p>O recibo comprova a destinação. O contador confirma limites, prazos e o seu regime tributário.</p></div>
+  </div>
+</div></section>
+
+<section id="simulador"><div class="wrap">
+  <p class="kick2">Simulador didático</p>
+  <h2>Veja os <em>limites</em> em reais.</h2>
+  <p class="sub">É só uma ilustração dos percentuais máximos descritos nas leis. Não é cálculo do seu imposto nem orientação tributária.</p>
+  <div class="sim">
+    <div class="tabs" role="tablist"><button type="button" class="on" data-m="pf">Pessoa física</button><button type="button" data-m="pj">Empresa</button></div>
+    <label for="imp" id="lbl">Imposto de renda devido na sua declaração (R$)</label>
+    <input id="imp" inputmode="decimal" autocomplete="off" placeholder="ex.: 12.000,00" value="12000">
+    <div class="res" id="res" aria-live="polite"></div>
+    <p class="note">Pessoa física: vale no modelo completo, só em dinheiro e dentro do prazo (art. 2º-A da Lei 12.213/2010 e art. 260-A do ECA). Empresa: percentuais do imposto devido para o lucro real; a doação a entidade usa o lucro operacional (Lei 9.249/1995). Consulte seu contador. Regras e limites mudam; confira a data de atualização desta página.</p>
+  </div>
+</div></section>
+
+<section class="mist"><div class="wrap">
+  <p class="kick2">Qual é o seu caminho</p>
+  <h2>Pessoa física ou <em>empresa?</em></h2>
+  <div class="grid g2">
+    <div class="card"><div class="ib"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></div><h3>Para você, pessoa física</h3>
+      <ul class="ck"><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg><span>Declaração no modelo completo (quem usa o simplificado não deduz).</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg><span>Destinação em dinheiro, paga até o vencimento da primeira quota ou da quota única.</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg><span>Fundo da Pessoa Idosa: até 3% do imposto devido, dentro de um teto de 6%.</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg><span>Guarde o recibo emitido pelo fundo ou pelo Conselho.</span></li></ul></div>
+    <div class="card"><div class="ib g"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5l8-3 8 3v16M9 21v-5h6v5M8 9h2M14 9h2M8 13h2M14 13h2"/></svg></div><h3>Para a sua empresa</h3>
+      <ul class="ck"><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg><span>Em geral, para empresas tributadas pelo lucro real: o contador confirma.</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg><span>Fundos da Pessoa Idosa e da Criança e do Adolescente: até 1% do imposto devido em cada um.</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg><span>Doação a entidade sem fins lucrativos: até 2% do lucro operacional, em dinheiro por crédito em conta da entidade.</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg><span>A doação conta no período de apuração em que foi feita.</span></li></ul></div>
+  </div>
+  <div class="diff"><b>Destinar imposto a um fundo não é o mesmo que doar ao Instituto.</b> O fundo é gerido por um Conselho. Se você quer apoiar o Instituto diretamente, a doação direta e a Empresa Amiga Bem Me Care seguem as regras próprias. Esta página não afirma que o Instituto participa de cada programa: isso está sendo validado pelo jurídico e pela contabilidade.</div>
+</div></section>
+
+<section id="programas"><div class="wrap">
+  <p class="kick2">Os caminhos previstos em lei</p>
+  <h2>Conheça cada <em>programa.</em></h2>
+  <p class="sub">Toque para abrir. Cada item traz o que é, quem pode apoiar, limite, prazo, como proceder, a lei de onde vem e a data da conferência.</p>
+  <p style="margin-top:22px"><span class="tag">Doação a fundo, gerido por Conselho</span></p>
+<details class="prog" id="idoso"><summary><span><b>Fundo da Pessoa Idosa</b><small>Lei 12.213/2010 · atualizado em 20/12/2026</small></span></summary><div class="pb"><p><b>O que é.</b> Doação a um dos Fundos da Pessoa Idosa (nacional, estaduais ou municipais). O dinheiro vai para o fundo, que é gerido por um Conselho; no fundo nacional, o Conselho Nacional dos Direitos da Pessoa Idosa fixa os critérios (art. 4º). A doação não vai direto para uma entidade.</p><p><b>Pessoa física.</b> Pode ser possível deduzir do imposto de renda, só no modelo completo da declaração. Na própria declaração, até 3% do imposto devido (art. 2º-A, §1º), dentro de um teto geral de 6% (art. 2º-A, §2º, I). Só em dinheiro. Não vale com desconto simplificado, declaração em papel ou entregue fora do prazo.</p><p><b>Empresa.</b> Pode ser possível deduzir até 1% do imposto devido, em cada período de apuração (art. 3º e parágrafo único). O valor não pode ser contado como despesa operacional. Quem decide se a empresa pode usar é o contador, conforme o regime tributário.</p><p><b>Limite e prazo.</b> Pessoa física: o pagamento da doação deve ser feito até o vencimento da primeira quota ou da quota única do imposto (art. 2º-A, §3º). Empresa: a doação conta no período de apuração em que foi feita.</p><p><b>Como o apoiador procede.</b> Pessoa física: informar a doação na declaração, pelo caminho indicado pela Receita Federal, e guardar o comprovante. O fundo ou o Conselho emite o recibo (art. 4º-A remete aos arts. 260-C a 260-L do ECA). Empresa: o contador orienta o recolhimento e o registro.</p><p><b>O que o Instituto precisa ter.</b> Depende de como o Instituto poderia participar de um Conselho e de um fundo, e de quais projetos o Conselho aceita. Doação ao fundo não é doação ao Instituto. <span class="ph">[A VALIDAR PELO JURÍDICO/CONTABILIDADE]</span></p><p class="src">Fontes lidas em 20/12/2026: <a href="https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2010/lei/L12213.htm" target="_blank" rel="noopener">Lei 12.213/2010 (Planalto)</a> · <a href="https://www.planalto.gov.br/ccivil_03/leis/l9532.htm" target="_blank" rel="noopener">Lei 9.532/1997, art. 22 (Planalto)</a></p></div></details>
+<details class="prog" id="fia"><summary><span><b>Fundos da Criança e do Adolescente</b><small>ECA, Lei 8.069/1990, art. 260 · atualizado em 20/12/2026</small></span></summary><div class="pb"><p><b>O que é.</b> Doação aos Fundos dos Direitos da Criança e do Adolescente. A lógica é a mesma do fundo do idoso, mas o público é outro: crianças e adolescentes.</p><p><b>Pessoa física.</b> Pode ser possível deduzir até 6% do imposto apurado na declaração (art. 260, II). Na própria declaração, até 3% (art. 260-A, §1º, III), dentro de um teto de 6% (art. 260-A, §2º, I).</p><p><b>Empresa.</b> Pode ser possível deduzir até 1% do imposto devido, para empresas tributadas pelo lucro real (art. 260, I). O valor é considerado isoladamente e não conta como despesa operacional (art. 260, §5º).</p><p><b>Limite e prazo.</b> Empresa: a doação deve ser feita dentro do período a que se refere a apuração do imposto (art. 260-B, parágrafo único).</p><p><b>Como o apoiador procede.</b> O fundo emite o recibo, assinado por pessoa competente e pelo presidente do Conselho (art. 260-D). Guarde o recibo.</p><p><b>O que o Instituto precisa ter.</b> O público do Instituto é a pessoa idosa. Saber se há projeto para esse público e como o Instituto se relacionaria com esses fundos. <span class="ph">[A VALIDAR PELO JURÍDICO/CONTABILIDADE]</span></p><p class="src">Fontes lidas em 20/12/2026: <a href="https://www.planalto.gov.br/ccivil_03/leis/l8069.htm" target="_blank" rel="noopener">ECA, arts. 260 a 260-D (Planalto)</a></p></div></details>
+
+  <p style="margin-top:22px"><span class="tag g">Doação direta a entidade (empresas)</span></p>
+<details class="prog" id="direta"><summary><span><b>Doação direta a entidade sem fins lucrativos (empresas)</b><small>Lei 9.249/1995, art. 13, §2º, III · atualizado em 20/12/2026</small></span></summary><div class="pb"><p><b>O que é.</b> A lei permite que empresas tributadas pelo lucro real deduzam, como despesa, doações a entidades civis sem fins lucrativos, constituídas no Brasil, que prestem serviços gratuitos em benefício dos empregados ou da comunidade onde atuam.</p><p><b>Pessoa física.</b> Esta regra é para empresas. Para pessoa física, veja os fundos e os programas desta página.</p><p><b>Empresa.</b> Pode ser possível deduzir até 2% do lucro operacional da empresa, antes de computada a própria dedução. Vale para o lucro real e para a base da CSLL.</p><p><b>Limite e prazo.</b> A empresa conta a doação no período em que foi feita. O contador confirma o prazo.</p><p><b>Como o apoiador procede.</b> Doação em dinheiro por crédito em conta corrente em nome da entidade. A empresa mantém uma declaração, no modelo aprovado pela Receita Federal, em que a entidade se compromete a aplicar integralmente os recursos nas suas finalidades e a não distribuir lucros.</p><p><b>O que o Instituto precisa ter.</b> O texto da lei traz exigência de título ou de requisitos ligados a outra lei (Lei 9.790/1999) e a página oficial mostra duas alíneas “c”. O que o Instituto precisa ter, e se isso já está atendido, é decisão do jurídico. <span class="ph">[A VALIDAR PELO JURÍDICO/CONTABILIDADE]</span></p><p class="src">Fontes lidas em 20/12/2026: <a href="https://www.planalto.gov.br/ccivil_03/leis/l9249.htm" target="_blank" rel="noopener">Lei 9.249/1995, art. 13 (Planalto)</a></p></div></details>
+
+  <p style="margin-top:22px"><span class="tag o">Apoio a projeto aprovado por órgão</span></p>
+<details class="prog" id="pronon"><summary><span><b>PRONON e PRONAS/PCD (saúde)</b><small>Lei 12.715/2012, arts. 1º a 4º · atualizado em 20/12/2026</small></span></summary><div class="pb"><p><b>O que é.</b> Programas de apoio à atenção oncológica (PRONON) e à saúde da pessoa com deficiência (PRONAS/PCD). Só recebem apoio projetos previamente aprovados pelo Ministério da Saúde.</p><p><b>Pessoa física.</b> Para pessoa física, esta página ainda não confirma a regra deste programa. Consulte seu contador.</p><p><b>Empresa.</b> Pode ser possível deduzir até 1% do imposto devido por programa, para empresas tributadas pelo lucro real (art. 4º, §6º), sem contar como despesa operacional.</p><p><b>Limite e prazo.</b> Conforme o período de apuração da empresa e a regulamentação do Ministério da Saúde.</p><p><b>Como o apoiador procede.</b> A empresa apoia um projeto já aprovado. A instituição emite recibo e mantém conta específica (arts. 6º e 10).</p><p><b>O que o Instituto precisa ter.</b> A lei pede que a entidade seja certificada como beneficente de assistência social, qualificada como organização social ou como OSCIP. Se o Instituto tem alguma dessas condições e se quer um projeto de saúde nesses programas: <span class="ph">[A VALIDAR PELO JURÍDICO/CONTABILIDADE]</span></p><p class="src">Fontes lidas em 20/12/2026: <a href="https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12715.htm" target="_blank" rel="noopener">Lei 12.715/2012 (Planalto)</a></p></div></details>
+<details class="prog" id="cultura"><summary><span><b>Cultura (Lei Rouanet)</b><small>Lei 8.313/1991, arts. 18, 26 e 27 · atualizado em 20/12/2026</small></span></summary><div class="pb"><p><b>O que é.</b> Apoio a projetos culturais previamente aprovados pelo Ministério da Cultura.</p><p><b>Pessoa física.</b> Pode ser possível deduzir 80% do valor das doações e 60% do valor dos patrocínios (art. 26, I).</p><p><b>Empresa.</b> Para empresas tributadas pelo lucro real, 40% das doações e 30% dos patrocínios (art. 26, II). O valor máximo anual das deduções é fixado pelo Presidente da República (art. 26, §2º).</p><p><b>Limite e prazo.</b> Conforme o ano-calendário e o ato que fixa o valor máximo.</p><p><b>Como o apoiador procede.</b> Apoiar um projeto já aprovado. A doação não pode ser feita a pessoa ou instituição vinculada ao agente (art. 27).</p><p><b>O que o Instituto precisa ter.</b> Só vale para projeto cultural aprovado. Se o Instituto teria algum projeto cultural: <span class="ph">[A VALIDAR PELO JURÍDICO/CONTABILIDADE]</span></p><p class="src">Fontes lidas em 20/12/2026: <a href="https://www.planalto.gov.br/ccivil_03/leis/l8313cons.htm" target="_blank" rel="noopener">Lei 8.313/1991, texto consolidado (Planalto)</a></p></div></details>
+<details class="prog" id="audiovisual"><summary><span><b>Audiovisual</b><small>Lei 8.685/1993, arts. 1º, 1º-A e 3º · atualizado em 20/12/2026</small></span></summary><div class="pb"><p><b>O que é.</b> Apoio a obras audiovisuais brasileiras independentes, com projeto aprovado pela Ancine, até o exercício de 2029.</p><p><b>Pessoa física.</b> Investimento em quotas: até 3% do imposto devido (art. 1º, §2º). Patrocínio: até 6% (art. 1º-A, §1º).</p><p><b>Empresa.</b> Investimento em quotas: até 1% do imposto devido (art. 1º, §2º). Patrocínio: até 4% (art. 1º-A, §1º), para lucro real.</p><p><b>Limite e prazo.</b> Até o exercício fiscal de 2029, inclusive, conforme a redação lida. O teto de valores está no art. 4º, §2º.</p><p><b>Como o apoiador procede.</b> Apoiar um projeto aprovado pela Ancine, conforme a regulamentação.</p><p><b>O que o Instituto precisa ter.</b> Não é área de atuação do Instituto. <span class="ph">[A VALIDAR PELO JURÍDICO/CONTABILIDADE se for de interesse]</span></p><p class="src">Fontes lidas em 20/12/2026: <a href="https://www.planalto.gov.br/ccivil_03/leis/l8685.htm" target="_blank" rel="noopener">Lei 8.685/1993 (Planalto)</a></p></div></details>
+<details class="prog" id="esporte"><summary><span><b>Esporte</b><small>Lei Complementar 222/2025 · atualizado em 20/12/2026</small></span></summary><div class="pb"><p><b>O que é.</b> A Lei Complementar 222/2025 revogou a Lei 11.438/2006 (Lei de Incentivo ao Esporte) e passou a tratar do tema (art. 25).</p><p><b>Pessoa física.</b> Pode ser possível deduzir até 7% do imposto devido na declaração (art. 9º, §1º, II).</p><p><b>Empresa.</b> Empresas no lucro real: até 2% do imposto devido até o ano-calendário de 2027 e 3% depois (art. 23, I, e art. 9º, §1º, I). Em projetos de inclusão social em comunidades vulneráveis, até 4% (art. 9º, §4º).</p><p><b>Limite e prazo.</b> Conforme a lei e o ato do Poder Executivo que fixa o valor máximo anual (art. 12).</p><p><b>Como o apoiador procede.</b> Apoiar projeto esportivo aprovado, conforme a regulamentação.</p><p><b>O que o Instituto precisa ter.</b> Não é área de atuação do Instituto. <span class="ph">[A VALIDAR PELO JURÍDICO/CONTABILIDADE se for de interesse]</span></p><p class="src">Fontes lidas em 20/12/2026: <a href="https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp222.htm" target="_blank" rel="noopener">Lei Complementar 222/2025 (Planalto)</a></p></div></details>
+<details class="prog" id="reciclagem"><summary><span><b>Reciclagem</b><small>Lei 14.260/2021, art. 4º · atualizado em 20/12/2026</small></span></summary><div class="pb"><p><b>O que é.</b> Incentivos à indústria da reciclagem, com projetos previamente aprovados pelo Ministério do Meio Ambiente.</p><p><b>Pessoa física.</b> Pode ser possível deduzir até 6% do imposto de renda devido (art. 4º, redação da LC 222/2025).</p><p><b>Empresa.</b> Até 1% do imposto devido, em cada período de apuração, para o lucro real (art. 4º).</p><p><b>Limite e prazo.</b> A janela de vigência não ficou clara no texto lido: confira antes de apoiar.</p><p><b>Como o apoiador procede.</b> Apoiar projeto aprovado pelo Ministério do Meio Ambiente.</p><p><b>O que o Instituto precisa ter.</b> Não é área de atuação do Instituto. <span class="ph">[A VALIDAR PELO JURÍDICO/CONTABILIDADE se for de interesse]</span></p><p class="src">Fontes lidas em 20/12/2026: <a href="https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2021/lei/l14260.htm" target="_blank" rel="noopener">Lei 14.260/2021 (Planalto)</a></p></div></details>
+
+  <div class="aviso">Consulte seu contador. Regras e limites mudam; confira a data de atualização desta página. Atualizado em 20/12/2026.</div>
+</div></section>
+
+<section class="mist"><div class="wrap">
+  <p class="kick2">Perguntas frequentes</p>
+  <h2>Dúvidas <em>comuns.</em></h2>
+  <details class="q"><summary>Preciso entregar a declaração completa?</summary><p>Para a pessoa física, em geral sim: a dedução vale no modelo completo. No fundo da pessoa idosa, o texto da lei diz que a destinação na declaração não se aplica a quem usa o desconto simplificado, entrega a declaração em formulário (papel) ou fora do prazo.</p></details><details class="q"><summary>Até quando posso destinar?</summary><p>No fundo da pessoa idosa, o pagamento da destinação feita na declaração deve ser feito até o vencimento da primeira quota ou da quota única do imposto. Para empresas, a doação deve ser feita dentro do período de apuração do imposto. Confirme as datas deste ano com o seu contador.</p></details><details class="q"><summary>Destinar imposto a um fundo é o mesmo que doar ao Instituto?</summary><p>Não. A doação a um fundo vai para o fundo, que é gerido por um Conselho. Doar diretamente ao Instituto é outro caminho, com as regras da própria doação. Esta página não afirma que doar ao Instituto dá direito a dedução.</p></details><details class="q"><summary>O Instituto Bem Me Care participa desses programas?</summary><p>Isso ainda está sendo validado pelo jurídico e pela contabilidade do Instituto. Por isso esta página explica as regras gerais, com a lei à mostra, e não afirma que o Instituto está habilitado a algum programa.</p></details><details class="q"><summary>As regras podem mudar?</summary><p>Sim. As regras foram conferidas em textos oficiais em 20/12/2026. Há projetos de lei em tramitação, mas projeto não é lei: só vale depois de aprovado e sancionado. Por isso mostramos a data de atualização.</p></details><details class="q"><summary>Quanto vou economizar?</summary><p>Não prometemos economia. Cada caso depende do imposto devido, do regime tributário e das regras do ano. Use o simulador para ver os limites e fale com o seu contador para a conta do seu caso.</p></details>
+</div></section>
+
+<section><div class="wrap">
+  <div class="ass">
+    <img src="mascote.webp" alt="" width="140" height="140" loading="lazy">
+    <div><p class="kicker">Assistente do Instituto</p><h2>Ficou com <em>dúvida?</em></h2>
+    <p>Pergunte ao nosso assistente virtual. Ele explica as regras gerais, em linguagem simples, e indica quando é hora de falar com o seu contador ou com a equipe.</p>
+    <div><button class="chip" type="button" data-ask="Como funciona a destinação do imposto de renda ao Fundo da Pessoa Idosa?">Como funciona a destinação ao Fundo da Pessoa Idosa?</button><button class="chip" type="button" data-ask="Minha empresa pode deduzir uma doação?">Minha empresa pode deduzir uma doação?</button><button class="chip" type="button" data-ask="Qual a diferença entre destinar imposto a um fundo e doar ao Instituto?">Fundo ou doação direta: qual a diferença?</button></div></div>
+  </div>
+</div></section>
+
+<div class="fim"><div class="wrap"><h2>Venha ser um <em>Amigo Bem Me Care!</em></h2><p style="max-width:52ch;margin:0 auto">O bem começa com você. Apoie o Instituto diretamente ou leve a sua empresa para o programa Empresa Amiga Bem Me Care.</p><div class="btns" style="justify-content:center"><a class="btn" href="index.html#doar">Quero doar</a><a class="btn w" href="index.html#empresas">Empresa Amiga Bem Me Care</a></div></div></div>
+<footer><div class="wrap">Cuidar com amor. Transformar com coragem. Educar com sabedoria.<br>© 2026 Instituto Bem Me Care · CNPJ 01.741.695/0001-25 · Regras conferidas em 20/12/2026. Consulte seu contador.</div></footer>
+<script>
+(function(){
+  var modo='pf';var tabs=document.querySelectorAll('.tabs button'),inp=document.getElementById('imp'),out=document.getElementById('res');
+  function num(v){v=String(v||'').replace(/[^0-9,.]/g,'');if(v.indexOf(',')>-1){v=v.replace(/\./g,'').replace(',','.');}else if((v.match(/\./g)||[]).length>1||/^\d{1,3}\.\d{3}$/.test(v)){v=v.replace(/\./g,'');}var n=parseFloat(v);return isFinite(n)&&n>0?n:0;}
+  function brl(n){return n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
+  function draw(){var n=num(inp.value),h='';
+    if(!n){out.innerHTML='<p class="note">Digite um valor para ver os limites.</p>';return;}
+    if(modo==='pf'){h='<div><small>Fundo da Pessoa Idosa, na declaração</small><b>até '+brl(n*0.03)+'</b><small>3% do imposto devido</small></div><div><small>Fundos da Criança e do Adolescente, na declaração</small><b>até '+brl(n*0.03)+'</b><small>3% do imposto devido</small></div><div><small>Teto somado das duas destinações</small><b>até '+brl(n*0.06)+'</b><small>6% do imposto devido</small></div>';}
+    else{h='<div><small>Fundo da Pessoa Idosa</small><b>até '+brl(n*0.01)+'</b><small>1% do imposto devido</small></div><div><small>Fundos da Criança e do Adolescente</small><b>até '+brl(n*0.01)+'</b><small>1% do imposto devido, considerado isoladamente</small></div><div><small>Doação a entidade (Lei 9.249)</small><b>2% do lucro operacional</b><small>base é o lucro, não o imposto</small></div>';}
+    out.innerHTML=h;}
+  tabs.forEach(function(b){b.onclick=function(){modo=b.dataset.m;tabs.forEach(function(x){x.classList.toggle('on',x===b);});document.getElementById('lbl').textContent=modo==='pf'?'Imposto de renda devido na sua declaração (R$)':'Imposto de renda devido pela empresa no período (R$)';draw();};});
+  inp.addEventListener('input',draw);draw();
+  document.querySelectorAll('[data-ask]').forEach(function(b){b.onclick=function(){if(window.bmcChat){window.bmcChat.ask(b.dataset.ask);}else{location.href='index.html#contato';}};});
+})();
+</script>
+<script src="chat.js" data-api="https://amigosbemmecare.com.br" data-origem="site" defer></script>
+</body>
+</html>
