@@ -103,6 +103,13 @@ function redeUrl(x, tipo) {
   if (tipo && /^@?[A-Za-z0-9_.]{2,40}$/.test(t)) return `https://www.${tipo}.com/${t.replace(/^@/, '')}`;
   return null;
 }
+/* registro de cada tentativa de gerar rascunho (lote e rotina): alimenta o painel de acompanhamento. Nunca derruba quem chama. */
+const grupoDe = e => e.site && e.instagram ? 0 : (e.site || e.instagram ? 1 : 2);
+async function logRasc(db, origem, e, resultado, x) {
+  x = x || {};
+  try { await db.q(`INSERT INTO @rascunho_log (id, quando, origem, empresa_id, empresa, grupo, resultado, motivo, juiz_ok, ms) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [uid(), nowIso(), origem, e.id, String(e.nome || '').slice(0, 120), grupoDe(e), resultado, x.motivo ? String(x.motivo).slice(0, 240) : null, x.juiz_ok == null ? null : (x.juiz_ok ? 1 : 0), x.ms == null ? null : Math.round(x.ms)]); } catch (er) { /* so registro */ }
+}
 /* motivos que nao mudam sozinhos: a empresa sai do lote e da rotina (o telefone editado a reabre) */
 const motivoPermanenteWa = m => /não tem telefone cadastrado|lista de saída/.test(String(m || ''));
 async function marcaSemWa(db, e, motivo) { if (motivoPermanenteWa(motivo) && !e.cons_email_at) await db.q(`UPDATE @empresas SET wa_invalido = 1 WHERE id = $1`, [e.id]); }
@@ -953,6 +960,39 @@ function register(c) {
   }
   const PRIO = `(CASE WHEN site IS NOT NULL AND instagram IS NOT NULL THEN 0 WHEN site IS NOT NULL OR instagram IS NOT NULL THEN 1 ELSE 2 END)`;
   const corteLote = cg => new Date(Date.now() - num(cg.ag_espera_h) * 36e5).toISOString();
+  /* ---------- painel de acompanhamento da geracao de rascunhos (tempo real: a tela consulta de poucos em poucos segundos) ---------- */
+  route('GET', '/api/admin/rascunhos/painel', adminOnly, async ({ db }) => {
+    const cg = await cfgAg(db), agora = Date.now(), iso = ms => new Date(ms).toISOString();
+    const f = filtroLote([], corteLote(cg), cg.ag_exige_interacao === '1', cg.ag_so_com_base === '1');
+    const el = [0, 0, 0]; for (const r of await db.q(`SELECT ${PRIO} AS t, COUNT(*) AS c ${f.w} GROUP BY 1`, f.p)) el[num(r.t)] = num(r.c);
+    const soBase = cg.ag_so_com_base === '1', pendentes = el[0] + el[1] + (soBase ? 0 : el[2]);
+    const d24 = iso(agora - 864e5), d10 = iso(agora - 600000), d60 = iso(agora - 3600000);
+    const log = await db.q(`SELECT quando, origem, empresa_id, empresa, grupo, resultado, motivo, juiz_ok, ms FROM @rascunho_log WHERE quando >= $1 ORDER BY quando DESC LIMIT 2000`, [d24]);
+    const cont = (rows, fn) => rows.filter(fn).length;
+    const ok = r => r.resultado === 'criado' || r.resultado === 'generico';
+    const porGrupo = [0, 1, 2].map(g => ({ grupo: g, elegiveis: el[g], criados: cont(log, r => r.grupo === g && r.resultado === 'criado'), genericos: cont(log, r => r.grupo === g && r.resultado === 'generico'), falhas: cont(log, r => r.grupo === g && r.resultado === 'falhou') }));
+    const soma = (rows, campo) => { const o = {}; for (const r of rows) { const k = r[campo] || 'Sem descrição'; o[k] = (o[k] || 0) + 1; } return Object.keys(o).map(k => ({ motivo: k, total: o[k] })).sort((a, b) => b.total - a.total).slice(0, 8); };
+    const serie = []; for (let h = 23; h >= 0; h--) { const ini = agora - (h + 1) * 36e5, fim = agora - h * 36e5; const nr = log.filter(r => Date.parse(r.quando) >= ini && Date.parse(r.quando) < fim); serie.push({ ate: iso(fim), criados: nr.filter(ok).length, falhas: nr.filter(r => r.resultado === 'falhou').length }); }
+    const v10 = cont(log, r => ok(r) && r.quando >= d10) / 10, v60 = cont(log, r => ok(r) && r.quando >= d60) / 60, vel = v10 > 0 ? v10 : v60;
+    const hoje = num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND autor = 'agente' AND created_at > $1`, [d24]))[0].c);
+    const q = async sql => num((await db.q(sql, [d24]))[0].c);
+    const trava = (await db.q(`SELECT valor FROM @config WHERE chave = 'rot_trava'`))[0], ult = await require('./rotina').ultima(db);
+    const resumo = ult.resultado || {}, rem = (resumo.empresas && resumo.empresas.restam) || {};
+    const ultimoRegistro = log[0] ? log[0].quando : null, ativo = !!ultimoRegistro && agora - Date.parse(ultimoRegistro) < 120000;
+    return {
+      agora: iso(agora), atualizado_em: iso(agora),
+      estado: { rotina_rodando: !!(trava && trava.valor > iso(agora)), gerando_agora: ativo, ultimo_registro: ultimoRegistro, ultima_rotina: ult.quando || null, origem_ultima: resumo.origem || null, ms_ultima: resumo.ms || null, cadeia: resumo.cadeia || 0, restam_rotina: rem },
+      prontidao: { ia: !!String(process.env.ANTHROPIC_API_KEY || '').trim(), insta_instituto: !!String(cg.ag_insta_instituto || '').trim(), rotina_automatica: cg.ag_auto !== '0', agendador: String(process.env.CRON_SECRET || '').trim().length >= 16, so_com_base: soBase },
+      elegiveis: { total: pendentes, por_grupo: el },
+      ultimas_24h: { tentativas: log.length, criados: cont(log, r => r.resultado === 'criado'), genericos: cont(log, r => r.resultado === 'generico'), falhas: cont(log, r => r.resultado === 'falhou'), pulados: cont(log, r => r.resultado === 'pulado'), reprovados_juiz: cont(log, r => ok(r) && r.juiz_ok === 0), ms_medio: log.filter(r => r.ms != null).length ? Math.round(log.filter(r => r.ms != null).reduce((a, r) => a + r.ms, 0) / log.filter(r => r.ms != null).length) : null },
+      teto: { por_dia: num(cg.ag_rascunhos_dia), usados_24h: hoje, restante: Math.max(0, num(cg.ag_rascunhos_dia) - hoje) },
+      velocidade: { por_minuto: Math.round(vel * 10) / 10, eta_horas: vel > 0 ? Math.round(pendentes / vel / 60 * 10) / 10 : null },
+      por_grupo: porGrupo, serie_24h: serie,
+      falhas_por_motivo: soma(log.filter(r => r.resultado === 'falhou' || r.resultado === 'pulado'), 'motivo'), genericos_motivos: soma(log.filter(r => r.resultado === 'generico' && r.grupo < 2), 'motivo'),
+      funil_24h: { gerados: await q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND autor = 'agente' AND created_at > $1`), aguardando_aprovacao: num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND autor = 'agente' AND status = 'rascunho'`))[0].c), aprovados_24h: await q(`SELECT COUNT(*) AS c FROM @msg_feedback WHERE acao = 'aprovou' AND created_at > $1`), descartados_24h: await q(`SELECT COUNT(*) AS c FROM @msg_feedback WHERE acao IN ('descartou','outra_versao') AND created_at > $1`), enviados_24h: await q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND canal = 'whatsapp' AND status IN ('enviada','entregue','lida') AND enviada_em > $1`) },
+      feed: log.slice(0, 40)
+    };
+  });
   route('GET', '/api/admin/rascunhos-lote', adminOnly, async ({ db }) => {
     const cg = await cfgAg(db), f = filtroLote([], corteLote(cg), cg.ag_exige_interacao === '1', cg.ag_so_com_base === '1');
     const t = { 0: 0, 1: 0, 2: 0 }; for (const r of await db.q(`SELECT ${PRIO} AS t, COUNT(*) AS c ${f.w} GROUP BY 1`, f.p)) t[num(r.t)] = num(r.c);
@@ -970,10 +1010,11 @@ function register(c) {
     const out = { criados: 0, genericos: 0, sites_lidos: 0, reprovados_juiz: 0, falhas: [], falhas_detalhe: [], por_motivo: [], por_grupo: [{ criados: 0, genericos: 0 }, { criados: 0, genericos: 0 }, { criados: 0, genericos: 0 }], genericos_com_base: [], parar: false, tentadas: cand.length }, t0 = Date.now(), motivos = {};
     const falhou = (e, motivo) => { out.falhas.push(e.id); const m = String(motivo || 'Erro sem descrição').slice(0, 200); motivos[m] = (motivos[m] || 0) + 1; if (out.falhas_detalhe.length < 20) out.falhas_detalhe.push({ id: e.id, nome: e.nome, motivo: m }); };
     const processa = async (e) => {
+      const ti = Date.now();
       try {
         /* confere o que e barato ANTES de ler o site: sem numero utilizavel nao ha o que gerar (e a empresa sai da fila) */
         const pc = await podeContatar(db, e, 'whatsapp');
-        if (!pc.ok) { await marcaSemWa(db, e, pc.motivo); falhou(e, pc.motivo); return; }
+        if (!pc.ok) { await marcaSemWa(db, e, pc.motivo); falhou(e, pc.motivo); await logRasc(db, 'lote', e, 'falhou', { motivo: pc.motivo, ms: Date.now() - ti }); return; }
         if (e.site && !e.resumo_em) {
           const nl = ag.siteNaoLegivel(e.site);
           if (nl) await toca(db, e.id, `resumo_em = $1, resumo_modo = 'ignorado', resumo_fonte = $2`, [nowIso(), nl.slice(0, 160)]);
@@ -983,11 +1024,12 @@ function register(c) {
         const r = await criarRascunho(db, e, 'whatsapp', user, { generico: true });
         out.criados++; if (r.generico) out.genericos++; if (!r.juiz.aprovado) out.reprovados_juiz++;
         /* a ordem da fila e por grupo; aqui se mostra a que grupo cada rascunho pertence e, se saiu generico mesmo com site ou Instagram, por que nao deu para ler */
-        const gr = e.site && e.instagram ? 0 : (e.site || e.instagram ? 1 : 2); out.por_grupo[gr].criados++;
+        const gr = grupoDe(e); out.por_grupo[gr].criados++;
+        await logRasc(db, 'lote', e, r.generico ? 'generico' : 'criado', { motivo: r.motivo_generico, juiz_ok: r.juiz.aprovado, ms: Date.now() - ti });
         if (r.generico) { out.por_grupo[gr].genericos++; if (gr < 2 && out.genericos_com_base.length < 10) out.genericos_com_base.push({ id: e.id, nome: e.nome, motivo: String(r.motivo_generico || 'sem texto legível').slice(0, 240) }); }
       } catch (err) {
-        if (err.extra && err.extra.codigo === 'sem_insta') { out.parar = true; falhou(e, err.message); return; }
-        falhou(e, err.message);
+        if (err.extra && err.extra.codigo === 'sem_insta') { out.parar = true; falhou(e, err.message); await logRasc(db, 'lote', e, 'falhou', { motivo: err.message, ms: Date.now() - ti }); return; }
+        falhou(e, err.message); await logRasc(db, 'lote', e, 'falhou', { motivo: err.message, ms: Date.now() - ti });
       }
     };
     /* quatro empresas ao mesmo tempo (ler site e consultar a IA e que demora); nenhuma nova comeca depois de 30 s para caber no limite da funcao */
@@ -1061,8 +1103,9 @@ function register(c) {
     for (const e of cand) {
       if (Date.now() > ate - 5000 || out.rascunhos >= capDia) break;
       for (const canal of ['whatsapp', 'email']) {
-        { const pc = await podeContatar(db, e, canal); if (!pc.ok) { if (canal === 'whatsapp') await marcaSemWa(db, e, pc.motivo); continue; } }
-        try { await criarRascunho(db, e, canal, null, { generico: true }); out.rascunhos++; break; } catch (err) { if (err.extra && err.extra.codigo === 'sem_insta') { out.sem_insta_instituto = (out.sem_insta_instituto || 0) + 1; break; } if (err.extra && err.extra.codigo === 'sem_personalizacao') { out.sem_base = (out.sem_base || 0) + 1; continue; } out.erros++; }
+        { const pc = await podeContatar(db, e, canal); if (!pc.ok) { if (canal === 'whatsapp') { await marcaSemWa(db, e, pc.motivo); await logRasc(db, 'rotina', e, 'pulado', { motivo: pc.motivo }); } continue; } }
+        const ti = Date.now();
+        try { const rr = await criarRascunho(db, e, canal, null, { generico: true }); out.rascunhos++; await logRasc(db, 'rotina', e, rr.generico ? 'generico' : 'criado', { motivo: rr.motivo_generico, juiz_ok: rr.juiz.aprovado, ms: Date.now() - ti }); break; } catch (err) { await logRasc(db, 'rotina', e, 'falhou', { motivo: err.message, ms: Date.now() - ti }); if (err.extra && err.extra.codigo === 'sem_insta') { out.sem_insta_instituto = (out.sem_insta_instituto || 0) + 1; break; } if (err.extra && err.extra.codigo === 'sem_personalizacao') { out.sem_base = (out.sem_base || 0) + 1; continue; } out.erros++; }
       }
     }
     // o que ainda resta (a rotina se encadeia enquanto houver trabalho e prazo)

@@ -87,7 +87,7 @@ function amigoShell(tab, inner) {
 /* ---------- Painel da equipe: 5 areas, um menu so. Menu lateral no computador, barra inferior no celular, abas da area no topo ---------- */
 const ADM_AREAS = [
   { id: 'hoje', nome: 'Hoje', ic: 'sun', grupo: 'Operação', itens: [['resumo', 'Visão geral'], ['aprovar', 'Aprovar mensagens'], ['fila', 'Fila do dia']] },
-  { id: 'empresas', nome: 'Empresas', ic: 'building', grupo: 'Operação', itens: [['agente', 'Empresas'], ['funil', 'Funil'], ['varreduras', 'Campanhas'], ['interagir', 'Interagir nas redes'], ['envio', 'Enviar WhatsApp']] },
+  { id: 'empresas', nome: 'Empresas', ic: 'building', grupo: 'Operação', itens: [['agente', 'Empresas'], ['rascunhos', 'Acompanhamento'], ['funil', 'Funil'], ['varreduras', 'Campanhas'], ['interagir', 'Interagir nas redes'], ['envio', 'Enviar WhatsApp']] },
   { id: 'caixa', nome: 'Caixa', ic: 'inbox', grupo: 'Operação', itens: [['redes', 'Redes sociais'], ['mensagens', 'Mensagens']] },
   { id: 'comunidade', nome: 'Comunidade', ic: 'users', grupo: 'Gestão', itens: [['amigos', 'Amigos'], ['doacoes', 'Doações'], ['bens', 'Bens'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões']] },
   { id: 'sistema', nome: 'Sistema', ic: 'gear', grupo: 'Gestão', itens: [['ajustes', 'Ajustes'], ['auditoria', 'Auditoria']] }
@@ -830,6 +830,77 @@ async function vAdmFila() {
   };
   try { await carrega(); } catch (e) { adminShell('resumo', `<p class="err">${esc(e.message || 'Erro ao carregar')}</p>`); }
 }
+
+/* Acompanhamento da geracao de rascunhos em tempo real: a tela consulta o painel de poucos em poucos segundos enquanto estiver aberta e visivel */
+async function vAdmRascunhos() {
+  adminShell('rascunhos', '<div class="sk"></div>');
+  const GN = ['Site e Instagram', 'Site ou Instagram', 'Sem site nem Instagram'], RES = { criado: ['Criado', 'green'], generico: ['Modelo genérico', 'gold'], falhou: ['Falhou', 'red'], pulado: ['Pulado', ''] };
+  const num = n => (n == null ? '–' : Number(n).toLocaleString('pt-BR')), hora = i => (i ? new Date(i).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '–');
+  let pausado = false, timer = null, lote = null, msgLote = '', ultimo = null, falhaRede = 0;
+  const viva = () => admSeg() === 'rascunhos' && document.getElementById('pn');
+  const eta = h => (h == null ? 'sem ritmo ainda' : h < 1 ? Math.max(1, Math.round(h * 60)) + ' min' : h < 48 ? String(h).replace('.', ',') + ' h' : Math.round(h / 24) + ' dias');
+  const kpi = (v, t, d) => `<div class="kpi"><b>${v}</b><span>${t}${d ? ' · ' + d : ''}</span></div>`;
+  const barras = serie => {
+    const max = Math.max(1, ...serie.map(x => x.criados + x.falhas));
+    return `<div class="pn-bars" role="img" aria-label="Rascunhos criados e falhas por hora nas últimas 24 horas">${serie.map(x => `<div class="pn-b" title="${hora(x.ate).slice(0, 5)}: ${x.criados} criados, ${x.falhas} falhas"><i class="f" style="height:${Math.round(100 * x.falhas / max)}%"></i><i class="c" style="height:${Math.round(100 * x.criados / max)}%"></i></div>`).join('')}</div>
+      <div class="pn-leg"><span><i class="c"></i> Criados</span><span><i class="f"></i> Falhas</span><span class="muted">últimas 24 h, uma barra por hora (pico: ${max})</span></div>
+      <details class="adm-det"><summary>Ver em tabela</summary><table class="pn-t"><tr><th>Até</th><th>Criados</th><th>Falhas</th></tr>${serie.filter(x => x.criados + x.falhas).map(x => `<tr><td>${esc(hora(x.ate).slice(0, 5))}</td><td>${x.criados}</td><td>${x.falhas}</td></tr>`).join('') || '<tr><td colspan="3">Sem atividade nas últimas 24 h.</td></tr>'}</table></details>`;
+  };
+  const desenha = p => {
+    const e = p.estado, pr = p.prontidao, u = p.ultimas_24h, f = p.funil_24h, alertas = [];
+    if (!pr.insta_instituto) alertas.push('O @ do Instagram do Instituto não está cadastrado (Ajustes): <b>nenhum rascunho de WhatsApp é gerado</b>.');
+    if (!pr.ia) alertas.push('A IA não está conectada (chave ausente): as aberturas não são personalizadas e tudo sai no modelo genérico.');
+    if (!pr.rotina_automatica) alertas.push('A rotina automática está desligada em Ajustes: só o lote manual gera rascunhos.');
+    if (!pr.agendador) alertas.push('O agendador não está configurado (segredo do cron): a rotina só roda pelo botão.');
+    const estado = lote ? ['Lote manual em andamento', 'green'] : e.rotina_rodando ? ['Rotina rodando agora', 'green'] : e.gerando_agora ? ['Gerando agora', 'green'] : ['Parado', ''];
+    const grupos = p.por_grupo.map(g => `<tr><td><b>${GN[g.grupo]}</b></td><td>${num(g.elegiveis)}</td><td>${num(g.criados)}</td><td>${num(g.genericos)}</td><td>${num(g.falhas)}</td></tr>`).join('');
+    const lista = (l, vazio) => l.length ? `<ul class="small" style="margin:6px 0 0 18px;line-height:1.5">${l.map(x => `<li>${esc(x.motivo)} <b>(${x.total})</b></li>`).join('')}</ul>` : `<p class="small muted" style="margin-top:6px">${vazio}</p>`;
+    const feed = p.feed.length ? p.feed.map(x => { const r = RES[x.resultado] || [x.resultado, '']; return `<div class="pn-f"><span class="pn-h">${hora(x.quando)}</span><span class="pn-e"><a href="#/admin/agente/${esc(x.empresa_id)}"><b>${esc(x.empresa)}</b></a> <span class="small muted">${esc(GN[x.grupo] || '')}</span></span><span class="pill ${r[1]}">${r[0]}${x.resultado !== 'falhou' && x.juiz_ok === 0 ? ' · Juiz reprovou' : ''}</span><span class="small muted pn-m">${esc(x.motivo || '')}${x.ms != null ? (x.motivo ? ' · ' : '') + (x.ms / 1000).toFixed(1).replace('.', ',') + ' s' : ''}</span></div>`; }).join('') : '<p class="small muted">Nenhuma tentativa nas últimas 24 h. Clique em "Gerar agora" ou rode a rotina.</p>';
+    $('#pn').innerHTML = `
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0 4px"><span class="pill ${estado[1]}">${estado[0]}</span><span class="pill ${pr.ia ? 'green' : 'red'}">IA ${pr.ia ? 'ligada' : 'sem chave'}</span><span class="pill ${pr.insta_instituto ? 'green' : 'red'}">@ do Instituto ${pr.insta_instituto ? 'cadastrado' : 'faltando'}</span><span class="pill ${pr.agendador ? 'green' : 'gold'}">Agendador ${pr.agendador ? 'configurado' : 'não configurado'}</span>${pr.so_com_base ? '<span class="pill gold">Só com site ou Instagram</span>' : ''}</div>
+      <p class="small muted">Última rotina: ${e.ultima_rotina ? dtt(e.ultima_rotina) + ' (' + esc(e.origem_ultima || '') + (e.ms_ultima ? ', ' + (e.ms_ultima / 1000).toFixed(0) + ' s' : '') + ')' : 'nunca'} · último rascunho: ${e.ultimo_registro ? dtt(e.ultimo_registro) : 'nenhum nas últimas 24 h'}</p>
+      ${alertas.length ? `<div class="notice" style="margin-top:8px"><ul class="small" style="margin:0 0 0 16px">${alertas.map(a => '<li>' + a + '</li>').join('')}</ul></div>` : ''}
+      ${msgLote ? `<p class="small" role="status" style="margin-top:8px"><b>${esc(msgLote)}</b></p>` : ''}
+      <div class="kpis pn-k">${kpi(num(p.elegiveis.total), 'Faltam gerar', 'elegíveis agora')}${kpi(num(u.criados + u.genericos), 'Criados', '24 h')}${kpi(num(u.genericos), 'Modelo genérico', '24 h')}${kpi(num(u.falhas + u.pulados), 'Falhas e pulados', '24 h')}${kpi(num(u.reprovados_juiz), 'Reprovados no Juiz', 'na criação, 24 h')}${kpi(String(p.velocidade.por_minuto).replace('.', ',') + '/min', 'Ritmo', u.ms_medio != null ? (u.ms_medio / 1000).toFixed(1).replace('.', ',') + ' s por empresa' : '')}${kpi(eta(p.velocidade.eta_horas), 'Tempo para zerar', 'no ritmo atual')}${kpi(num(p.teto.usados_24h) + '/' + num(p.teto.por_dia), 'Teto diário', 'restam ' + num(p.teto.restante))}</div>
+      <div class="adm-h"><h3>Por grupo de prioridade</h3></div>
+      <div class="card"><table class="pn-t"><tr><th>Grupo</th><th>Faltam</th><th>Criados 24 h</th><th>Genéricos</th><th>Falhas</th></tr>${grupos}</table><p class="small muted" style="margin-top:8px">A fila segue esta ordem: primeiro quem tem site e Instagram, depois um dos dois, por último nenhum. Dentro do grupo, maior afinidade primeiro.</p></div>
+      <div class="adm-h"><h3>Do rascunho ao envio (24 h)</h3></div>
+      <div class="card"><div class="pn-fn">${[['Gerados', f.gerados], ['Aguardando aprovação', f.aguardando_aprovacao], ['Aprovados', f.aprovados_24h], ['Descartados', f.descartados_24h], ['Enviados', f.enviados_24h]].map(x => `<div><b>${num(x[1])}</b><span>${x[0]}</span></div>`).join('')}</div><p class="small" style="margin-top:8px"><a href="#/admin/aprovar"><b>Aprovar mensagens ›</b></a> · <a href="#/admin/envio"><b>Enviar WhatsApp ›</b></a></p></div>
+      <div class="adm-h"><h3>Ritmo nas últimas 24 horas</h3></div><div class="card">${barras(p.serie_24h)}</div>
+      <div class="adm-h"><h3>Por que falharam</h3></div><div class="card">${lista(p.falhas_por_motivo, 'Nenhuma falha nas últimas 24 h.')}</div>
+      <div class="adm-h"><h3>Genéricos em empresas que têm site ou Instagram</h3></div><div class="card">${lista(p.genericos_motivos, 'Nenhum nas últimas 24 h.')}<p class="small muted" style="margin-top:8px">Quando uma empresa com site ou Instagram sai no modelo genérico, o motivo aparece aqui (site ilegível, Instagram sem permissão de leitura, falha da IA).</p></div>
+      <div class="adm-h"><h3>Ao vivo</h3><span class="pill green">últimas 40</span></div><div class="card pn-feed">${feed}</div>`;
+    const lv = $('#pn_live'); if (lv) { lv.className = 'pill ' + (pausado ? 'gold' : falhaRede ? 'red' : 'green'); lv.textContent = pausado ? 'Pausado' : falhaRede ? 'Sem conexão: tentando de novo' : 'Ao vivo · ' + hora(p.atualizado_em); }
+  };
+  const busca = async () => {
+    if (!viva()) { clearInterval(timer); return; }
+    if (pausado || document.hidden) return;
+    try { ultimo = await api('GET', '/api/admin/rascunhos/painel'); falhaRede = 0; desenha(ultimo); } catch (er) { falhaRede++; const lv = $('#pn_live'); if (lv) { lv.className = 'pill red'; lv.textContent = 'Sem conexão: tentando de novo'; } if (!ultimo) $('#pn').innerHTML = `<p class="err" style="display:block">${esc(er.message || 'Não foi possível carregar o painel.')}</p>`; }
+  };
+  const gerar = async () => {
+    const b = $('#pn_gerar'), pare = $('#pn_pare'); lote = { parar: false, criados: 0, falhas: 0 }; b.style.display = 'none'; pare.style.display = '';
+    try {
+      const ign = [];
+      for (let i = 0; i < 400 && !lote.parar && viva(); i++) {
+        const r = await api('POST', '/api/admin/rascunhos-lote', { limite: 25, ignorar: ign });
+        lote.criados += r.criados; lote.falhas += r.falhas.length; ign.push(...r.falhas);
+        msgLote = `Lote manual: ${lote.criados} criado(s), ${lote.falhas} falha(s), restam ${r.restantes}` + (r.segundos ? ` · último passo ${r.segundos} s` : '');
+        busca();
+        if (r.parar || !r.restantes || (!r.criados && !r.falhas.length)) break;
+      }
+      msgLote = (lote.parar ? 'Lote parado. ' : 'Lote concluído. ') + `${lote.criados} criado(s), ${lote.falhas} falha(s).`;
+    } catch (er) { msgLote = 'O lote parou: ' + (er.message || 'erro') + `. Criados até aqui: ${lote.criados}.`; }
+    lote = null; if ($('#pn_gerar')) { $('#pn_gerar').style.display = ''; $('#pn_pare').style.display = 'none'; } busca();
+  };
+  adminShell('rascunhos', `<div class="adm-hello"><div><h2>Acompanhamento dos rascunhos</h2><p>Geração de mensagens de WhatsApp em tempo real: o que está sendo feito, o que falhou e por quê.</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><span class="pill green" id="pn_live" role="status" aria-live="polite">Carregando...</span><button class="btn btn-ghost btn-sm" id="pn_pausa">Pausar</button></div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn btn-green btn-sm" id="pn_gerar">Gerar agora</button><button class="btn btn-sm" id="pn_pare" style="display:none">Parar</button><button class="btn btn-sm" id="pn_rot">Rodar a rotina agora</button><a class="btn btn-ghost btn-sm" href="#/admin/agente">Empresas</a></div>
+    <p class="small muted">Nada é enviado por aqui: cada mensagem gerada passa pelo Juiz e espera a sua aprovação.</p><div id="pn"><div class="sk"></div></div>`);
+  $('#pn_pausa').onclick = () => { pausado = !pausado; $('#pn_pausa').textContent = pausado ? 'Retomar' : 'Pausar'; if (pausado) { const lv = $('#pn_live'); lv.className = 'pill gold'; lv.textContent = 'Pausado'; } else busca(); };
+  $('#pn_gerar').onclick = gerar; $('#pn_pare').onclick = () => { if (lote) lote.parar = true; msgLote = 'Parando ao fim do passo atual...'; };
+  $('#pn_rot').onclick = () => run($('#pn_rot'), async () => { const r = await api('POST', '/api/admin/rotina/executar', {}); toast(r.ocupada ? 'Já há uma rotina rodando' : 'Rotina concluída'); busca(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && viva()) busca(); });
+  await busca(); timer = setInterval(busca, 4000);
+}
 /* Funil e Kanban das empresas: a etapa e calculada pelos registros (ver /api/admin/funil), por isso o quadro e so de leitura. */
 async function vAdmFunil() {
   adminShell('resumo', '<div class="sk"></div>');
@@ -1375,7 +1446,7 @@ async function route() {
     }
     if (p[0] === 'admin') {
       if (!need('admin')) return;
-      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, aprovar: vAdmAprovar, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil };
+      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, aprovar: vAdmAprovar, rascunhos: vAdmRascunhos, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil };
       return await (V[t] || vAdmResumo)(p[2]);
     }
     vHome();
