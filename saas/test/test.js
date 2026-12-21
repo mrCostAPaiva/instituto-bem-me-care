@@ -1521,6 +1521,14 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     await entra(T[3], 'Pensamos melhor, temos interesse', { classe: 'interesse', resumo: '', retomar_dias: 0, fonte: 'regra' }); await db.q(`UPDATE @empresas SET status = 'recusada' WHERE id = $1`, [(await emp(T[4])).id]);
     g = (await call('GET', '/api/admin/retomadas', null, adm)).j; assert.strictEqual(g.itens.filter(x => [T[3], T[4]].includes(x.telefone)).length, 0);
   });
+  await t('esquema do banco: mudou tabela, coluna ou indice? entao SCHEMA_V sobe (senao a producao fica sem a coluna e as telas dao erro 500)', async () => {
+    const SC = require('../lib/schema'); const ESPERADO = { v: '16', fp: '46ea93fa258f' };
+    assert(SC.SCHEMA_V === ESPERADO.v && SC.fingerprint() === ESPERADO.fp, 'O esquema mudou (impressao ' + SC.fingerprint() + ', versao ' + SC.SCHEMA_V + '). Suba SCHEMA_V em lib/schema.js e atualize ESPERADO neste teste: a migracao so roda quando a versao sobe.');
+    // um banco que ficou na versao anterior recebe as tabelas e colunas novas na proxima partida
+    const db = await getDb(); await db.q(`DELETE FROM @config WHERE chave = 'schema_v'`); await db.q(`INSERT INTO @config (chave, valor) VALUES ('schema_v', '15')`);
+    const ok = (await db.q(`SELECT valor FROM @config WHERE chave = 'schema_v'`))[0]; assert(Number(ok.valor) < Number(SC.SCHEMA_V), 'versao antiga gravada: a migracao deve rodar');
+    await db.q(`DELETE FROM @config WHERE chave = 'schema_v'`); await db.q(`INSERT INTO @config (chave, valor) VALUES ('schema_v', $1)`, [SC.SCHEMA_V]);
+  });
   await t('regra do fluxo: WhatsApp so depois da interacao nas redes; Interagir conclui a empresa com um toque', async () => {
     const db = await getDb(), uid = () => require('crypto').randomUUID();
     await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, exige_interacao: true }, adm);
