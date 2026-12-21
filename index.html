@@ -183,6 +183,25 @@ section{padding:72px 0;position:relative}
 .pj small{font:700 10px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
 .pj h3{font-size:19.6px;margin-top:2px;color:#fff}
 
+/* campanha de Natal e Ano Novo (destaque no hero) */
+.natal{position:relative;margin:0 0 26px;max-width:640px;padding:20px 18px 18px;border-radius:26px;background:linear-gradient(145deg,rgba(11,35,56,.78),rgba(46,78,117,.62));border:1.5px solid var(--gold);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);box-shadow:0 30px 60px -30px rgba(0,0,0,.7),0 0 0 6px rgba(220,177,100,.14);animation:fade 1s .35s both;overflow:hidden}
+.natal::before{content:"";position:absolute;right:-60px;top:-60px;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,rgba(220,177,100,.45),transparent 68%);pointer-events:none}
+.natal-top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}
+.natal-tag{display:inline-flex;align-items:center;gap:8px;background:var(--gold);color:var(--ink);font:800 11px var(--sans);letter-spacing:.12em;text-transform:uppercase;padding:7px 13px;border-radius:999px}
+.natal-tag svg{flex:none}
+.natal-cd{font:700 13px var(--sans);color:#fff;background:rgba(255,255,255,.14);border-radius:999px;padding:7px 13px}
+.natal h2{font:700 clamp(24px,6.4vw,34px)/1.1 var(--serif);color:#fff;margin:14px 0 6px;max-width:none}
+.natal h2 em{color:var(--gold);font-style:normal}
+.natal p.nl{font-size:15px;color:#e3edf7;margin:0 0 14px;max-width:52ch}
+.natal-g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.natal-g a{display:flex;flex-direction:column;gap:3px;text-decoration:none;color:var(--ink);background:rgba(255,255,255,.96);border-radius:18px;padding:12px 13px 13px;transition:transform .3s var(--ease),box-shadow .3s;min-height:44px}
+.natal-g a:hover{transform:translateY(-3px);box-shadow:0 14px 26px -14px rgba(0,0,0,.6)}
+.natal-g b{font:700 25px/1 var(--serif);color:var(--blue)}
+.natal-g span{font-size:12.8px;line-height:1.3;color:var(--muted)}
+.natal-g a.top{outline:2px solid var(--gold);outline-offset:-2px}
+.natal-foot{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:14px}
+.natal-foot small{font-size:12.5px;color:#cfe0f2;flex:1 1 220px}
+@media(min-width:760px){.natal-g{grid-template-columns:repeat(4,1fr)}.natal{padding:24px 24px 22px}}
 /* doação estilo campanha */
 .give{background:var(--deep);color:#fff;overflow:hidden;isolation:isolate;padding-bottom:80px}
 .give-bg{position:absolute;inset:0;z-index:-2}
@@ -485,6 +504,24 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
   <div class="grain" aria-hidden="true"></div>
   <div class="wrap hero-in">
     <div class="hero-main">
+      <aside class="natal" id="natal" aria-label="Campanha de Natal e Ano Novo">
+        <div class="natal-top">
+          <span class="natal-tag"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 6.6L21 9.3l-5.2 4.4L17.4 21 12 17.3 6.6 21l1.6-7.3L3 9.3l6.6-.7z"/></svg>Natal e Ano Novo</span>
+          <span class="natal-cd" id="natal-cd" role="status"></span>
+        </div>
+        <h2>Uma ceia e um presente para <em>quem cuidou de nós.</em></h2>
+        <p class="nl">Há 17 anos o IBMC cuida de pessoas idosas. Escolha o que a sua doação entrega neste fim de ano. Pagamento por Pix, em poucos toques.</p>
+        <div class="natal-g">
+          <a href="https://amigosbemmecare.com.br/#/doar?valor=30"><b>R$ 30</b><span>Garante a sobremesa e o panetone da ceia de uma pessoa idosa.</span></a>
+          <a href="https://amigosbemmecare.com.br/#/doar?valor=60"><b>R$ 60</b><span>Custeia um kit de higiene pessoal completo ou um presente de Natal.</span></a>
+          <a href="https://amigosbemmecare.com.br/#/doar?valor=90" class="top"><b>R$ 90</b><span>Paga a ceia completa de fim de ano e a participação nas atividades festivas.</span></a>
+          <a href="https://amigosbemmecare.com.br/#/doar?valor=150"><b>R$ 150</b><span>Apadrinha o fim de ano de uma pessoa idosa: ceia, presente e cuidados extras.</span></a>
+        </div>
+        <div class="natal-foot">
+          <a class="btn btn-gold" href="#doar">Outro valor ou doação mensal</a>
+          <small>Pagamento somente em canal oficial do Instituto.</small>
+        </div>
+      </aside>
       <p class="kicker">Instituto Bem Me Care · IBMC</p>
       <h1><span class="ln"><span>O bem começa</span></span><span class="ln"><span><em>com você.</em></span></span></h1>
       <p class="sub">Venha ser um Amigo Bem Me Care! Uma rede que une doadores, mobilizadores e empresas para levar cuidado a quem precisa, com transparência em cada passo.</p>
@@ -936,6 +973,18 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
     $('#pm-pix').style.display=S.pm==='Pix'?'':'none';$('#pm-card').style.display=S.pm==='Pix'?'none':'';refresh();
   })});
   $('#pixcopy').addEventListener('click',function(){try{navigator.clipboard.writeText($('#pixkey').textContent);this.textContent='Copiado'}catch(e){this.textContent='Selecione e copie'}});
+
+  // campanha de Natal e Ano Novo: contagem regressiva (some depois de 1º de janeiro)
+  (function(){var box=$('#natal'),cd=$('#natal-cd');if(!box||!cd)return;
+    var h=new Date(),y=h.getFullYear(),d0=new Date(y,h.getMonth(),h.getDate()),
+        nat=new Date(y,11,24),ano=new Date(y,11,31);
+    function dias(a){return Math.round((a-d0)/864e5)}
+    var t;
+    if(d0<=nat){var n=dias(nat);t=n===0?'É hoje: véspera de Natal':n===1?'Falta 1 dia para o Natal':'Faltam '+n+' dias para o Natal'}
+    else if(d0<=ano){var m=dias(ano);t=m===0?'Hoje é a virada do ano':m===1?'Falta 1 dia para o Ano Novo':'Faltam '+m+' dias para o Ano Novo'}
+    else{box.hidden=true;return}
+    cd.textContent=t;
+  })();
 
   // abrir pelos cartões
   var DOAR='https://amigosbemmecare.com.br/#/doar?valor=';
