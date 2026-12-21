@@ -1569,6 +1569,47 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert(q2.grupos.some(x => x.empresas.some(e => e.id === a1)), 'as outras continuam');
     assert.strictEqual((await db.q(`SELECT id FROM @empresas WHERE id IN ($1,$2,$3,$4)`, [a1, a2, c1, c2])).length, 4, 'nada e apagado');
   });
+  await t('mesclar duplicadas: previa sem alterar nada; confirmacao com token; move historico, preenche vazios, mantem a lista de saida; nao desfaz', async () => {
+    const db = await getDb(), uid = () => require('crypto').randomUUID(), agora = new Date().toISOString();
+    const mk = async (nome, o) => { const id = uid(); await db.q(`INSERT INTO @empresas (id, codigo, nome, cidade, telefone, email, site, site_host, instagram, cnpj, origem, status, precisa_humano, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'manual',$11,0,$12,$12)`, [id, 'MG' + uid().slice(0, 8), nome, o.cidade || null, o.tel || null, o.email || null, o.site || null, o.host || null, o.insta || null, o.cnpj || null, o.status || 'nova', agora]); return id; };
+    const msg = async (emp, texto) => { const id = uid(); await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, status, autor, created_at) VALUES ($1,$2,'whatsapp','entrada',$3,'recebida','empresa',$4)`, [id, emp, texto, agora]); return id; };
+    const k = await mk('Mescla Mantida', { cidade: 'Santos', tel: '11 95555-1101', cnpj: '55666777000188' }), d = await mk('Mescla Duplicada', { cidade: 'Praia Grande', tel: '11 95555-1101', email: 'mescla@dupla.com.br', insta: 'https://www.instagram.com/mescladupla', cnpj: '55666777000188', status: 'interessada' });
+    const m1 = await msg(k, 'oi da mantida'), m2 = await msg(d, 'oi da duplicada');
+    const antes = JSON.stringify(await db.q(`SELECT id, nome, status, email FROM @empresas WHERE id IN ($1,$2) ORDER BY id`, [k, d]));
+    assert.strictEqual((await call('POST', '/api/admin/qualidade/mesclar/previa', { manter: k, remover: [d] }, null)).s >= 401, true);
+    assert.strictEqual((await call('POST', '/api/admin/qualidade/mesclar/previa', { manter: k, remover: [k] }, adm)).s, 400);
+    assert.strictEqual((await call('POST', '/api/admin/qualidade/mesclar/previa', { manter: k, remover: ['nao-existe'] }, adm)).s, 404);
+    const pv = (await call('POST', '/api/admin/qualidade/mesclar/previa', { manter: k, remover: [d] }, adm)).j;
+    assert(pv.token && pv.mover.mensagens === 1 && pv.status_final === 'interessada' && pv.preenche.some(x => x.campo === 'email') && pv.preenche.some(x => x.campo === 'instagram') && pv.conflitos.some(x => x.campo === 'cidade' && x.mantida === 'Santos' && x.descartada === 'Praia Grande'), JSON.stringify(pv));
+    assert.strictEqual(JSON.stringify(await db.q(`SELECT id, nome, status, email FROM @empresas WHERE id IN ($1,$2) ORDER BY id`, [k, d])), antes, 'a previa nao altera nada');
+    // sem confirmacao ou com token errado: nao mescla
+    assert.strictEqual((await call('POST', '/api/admin/qualidade/mesclar', { manter: k, remover: [d], token: pv.token }, adm)).s, 400);
+    assert.strictEqual((await call('POST', '/api/admin/qualidade/mesclar', { manter: k, remover: [d], token: 'errado', confirmo: true }, adm)).s, 409);
+    assert.strictEqual((await db.q(`SELECT nome FROM @empresas WHERE id = $1`, [d]))[0].nome, 'Mescla Duplicada');
+    // a ficha mudou depois da previa: a confirmacao e recusada
+    await db.q(`UPDATE @empresas SET updated_at = $1 WHERE id = $2`, ['2030-01-01T00:00:00.000Z', d]);
+    assert.strictEqual((await call('POST', '/api/admin/qualidade/mesclar', { manter: k, remover: [d], token: pv.token, confirmo: true }, adm)).s, 409);
+    const pv2 = (await call('POST', '/api/admin/qualidade/mesclar/previa', { manter: k, remover: [d] }, adm)).j;
+    const r = await call('POST', '/api/admin/qualidade/mesclar', { manter: k, remover: [d], token: pv2.token, confirmo: true }, adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j));
+    const K = (await db.q(`SELECT * FROM @empresas WHERE id = $1`, [k]))[0], D = (await db.q(`SELECT * FROM @empresas WHERE id = $1`, [d]))[0];
+    assert(K.status === 'interessada' && K.email === 'mescla@dupla.com.br' && /mescladupla/.test(K.instagram) && K.cidade === 'Santos' && Number(K.anonimizada) === 0);
+    assert(D.nome === 'Empresa mesclada' && Number(D.anonimizada) === 1 && D.email === null && D.cnpj === null && D.telefone === null && /mesclada em/.test(D.nota));
+    assert.strictEqual((await db.q(`SELECT id FROM @empresa_msgs WHERE empresa_id = $1`, [k])).length, 2, 'historico das duas fichas fica na mantida');
+    assert((await db.q(`SELECT 1 FROM @auditoria WHERE acao = 'empresa.mesclar' AND alvo = $1`, [k])).length === 1);
+    assert.strictEqual((await call('POST', '/api/admin/qualidade/mesclar/previa', { manter: k, remover: [d] }, adm)).s, 409, 'nao mescla duas vezes');
+    // quem pediu para parar: a mantida tambem para, para sempre
+    const k2 = await mk('Mescla Livre', { cidade: 'Santos', tel: '11 95555-2202' }), d2 = await mk('Mescla Parou', { cidade: 'Santos', tel: '11 95555-2202' });
+    await db.q(`INSERT INTO @supressao (id, canal, chave, motivo, created_at) VALUES ($1,'empresa',$2,'pediu para parar',$3)`, [uid(), d2, agora]);
+    const pv3 = (await call('POST', '/api/admin/qualidade/mesclar/previa', { manter: k2, remover: [d2] }, adm)).j; assert(pv3.parou === true && pv3.status_final === 'suprimida' && pv3.avisos.length >= 1);
+    assert.strictEqual((await call('POST', '/api/admin/qualidade/mesclar', { manter: k2, remover: [d2], token: pv3.token, confirmo: true }, adm)).s, 200);
+    assert.strictEqual((await db.q(`SELECT id FROM @supressao WHERE canal = 'empresa' AND chave = $1`, [k2])).length, 1, 'a mantida passa a constar na lista de saida');
+    assert.strictEqual((await db.q(`SELECT id FROM @supressao WHERE canal = 'empresa' AND chave = $1`, [d2])).length, 1, 'a marca antiga continua');
+    // Amigos diferentes: bloqueia
+    const k3 = await mk('Mescla Amigo A', { cidade: 'Santos' }), d3 = await mk('Mescla Amigo B', { cidade: 'Santos' });
+    await db.q(`UPDATE @empresas SET amigo_id = 'amigo-a' WHERE id = $1`, [k3]); await db.q(`UPDATE @empresas SET amigo_id = 'amigo-b' WHERE id = $1`, [d3]);
+    const pv4 = (await call('POST', '/api/admin/qualidade/mesclar/previa', { manter: k3, remover: [d3] }, adm)).j; assert(pv4.bloqueios.length === 1);
+    assert.strictEqual((await call('POST', '/api/admin/qualidade/mesclar', { manter: k3, remover: [d3], token: pv4.token, confirmo: true }, adm)).s, 409);
+  });
   await t('regra do fluxo: WhatsApp so depois da interacao nas redes; Interagir conclui a empresa com um toque', async () => {
     const db = await getDb(), uid = () => require('crypto').randomUUID();
     await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, exige_interacao: true }, adm);

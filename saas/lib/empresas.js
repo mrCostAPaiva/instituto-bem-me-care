@@ -1014,6 +1014,74 @@ function register(c) {
     await evento(db, user, 'duplicada_ignorada', ids[0], { empresas: ids.length, pares: n });
     return { ok: true, pares: n };
   });
+  /* ---------- mesclar duplicadas: SEMPRE com previa e confirmacao; irreversivel ----------
+     A ficha mantida recebe as mensagens, interacoes, doacoes, assinaturas e lembretes das outras; campos vazios sao preenchidos;
+     em conflito vale o da ficha mantida; o status mais restritivo (parou, recusou) prevalece. A mesclada vira "Empresa mesclada" (anonimizada).
+     A lista de saida NUNCA e desfeita. O token da previa amarra a confirmacao ao que a pessoa viu: se algo mudou, a previa e refeita. */
+  const CAMPOS_MESCLA = ['site', 'site_host', 'cidade', 'categoria', 'contato_nome', 'contato_cargo', 'email', 'telefone', 'instagram', 'facebook', 'cnpj', 'place_id', 'campanha', 'nota', 'resumo', 'resumo_fonte', 'resumo_em', 'resumo_modo', 'afinidade', 'afinidade_detalhe', 'amigo_id'];
+  const CONSENT_MESCLA = ['cons_email_at', 'cons_email_texto', 'cons_whatsapp_at', 'cons_whatsapp_texto', 'cons_whatsapp_numero', 'permissao_via', 'permissao_em'];
+  const SEM_CONFLITO = ['resumo', 'resumo_fonte', 'resumo_em', 'resumo_modo', 'afinidade', 'afinidade_detalhe', 'nota', 'campanha'];
+  const RANK_ST = { nova: 0, analisada: 1, contatada: 2, interessada: 3, apoiadora: 4 };
+  const TABELAS_MESCLA = [['empresa_msgs', 'mensagens'], ['empresa_interacoes', 'interacoes_nas_redes'], ['doacoes', 'doacoes'], ['assinaturas', 'assinaturas'], ['retomadas', 'lembretes_de_retomada'], ['msg_feedback', 'avaliacoes_de_mensagens'], ['rascunho_log', 'registros_de_rascunho']];
+  const vazio = v => v == null || String(v).trim() === '';
+  async function planoMescla(db, manterId, removerIds) {
+    const ids = [manterId].concat(Array.isArray(removerIds) ? removerIds : []);
+    if (!Array.isArray(removerIds) || removerIds.length < 1 || removerIds.length > 5 || ids.some(x => typeof x !== 'string' || !/^[\w-]{1,64}$/.test(x)) || new Set(ids).size !== ids.length) throw bad('Escolha a ficha que fica e de 1 a 5 fichas para mesclar nela.');
+    const rows = await db.q(`SELECT * FROM @empresas WHERE id IN (${ids.map((_, i) => '$' + (i + 1)).join(',')})`, ids);
+    if (rows.length !== ids.length) throw new HttpError(404, 'Empresa não encontrada.');
+    if (rows.some(r => num(r.anonimizada) === 1)) throw new HttpError(409, 'Uma das fichas já foi anonimizada ou mesclada.');
+    const m = rows.find(r => r.id === manterId), outras = ids.slice(1).map(i => rows.find(r => r.id === i));
+    const preenche = [], conflitos = [], avisos = [], bloqueios = [];
+    const efetivo = Object.assign({}, m);
+    for (const o of outras) {
+      for (const k of CAMPOS_MESCLA) {
+        if (vazio(efetivo[k]) && !vazio(o[k])) { efetivo[k] = o[k]; preenche.push({ campo: k, de: o.id, valor: SEM_CONFLITO.includes(k) ? null : String(o[k]).slice(0, 120) }); }
+        else if (!vazio(efetivo[k]) && !vazio(o[k]) && String(efetivo[k]).trim().toLowerCase() !== String(o[k]).trim().toLowerCase() && !SEM_CONFLITO.includes(k)) conflitos.push({ campo: k, mantida: String(efetivo[k]).slice(0, 120), descartada: String(o[k]).slice(0, 120), de: o.id });
+      }
+      if (vazio(efetivo.cons_whatsapp_at) && !vazio(o.cons_whatsapp_at)) for (const k of ['cons_whatsapp_at', 'cons_whatsapp_texto', 'cons_whatsapp_numero']) efetivo[k] = o[k];
+      if (vazio(efetivo.cons_email_at) && !vazio(o.cons_email_at)) for (const k of ['cons_email_at', 'cons_email_texto']) efetivo[k] = o[k];
+      if (vazio(efetivo.permissao_via) && !vazio(o.permissao_via)) for (const k of ['permissao_via', 'permissao_em']) efetivo[k] = o[k];
+      if (!vazio(m.amigo_id) && !vazio(o.amigo_id) && m.amigo_id !== o.amigo_id) bloqueios.push('As fichas estão ligadas a Amigos diferentes. Resolva isso à mão antes de mesclar.');
+    }
+    // status: o mais restritivo prevalece (parou, recusou); senao o mais avancado
+    const parou = [];
+    for (const r of rows) if (await paradaEmpresa(db, r)) parou.push(r.id);
+    let status;
+    if (parou.length || rows.some(r => r.status === 'suprimida')) status = 'suprimida';
+    else if (rows.some(r => r.status === 'recusada')) status = 'recusada';
+    else status = rows.map(r => r.status).filter(x => x in RANK_ST).sort((a, b) => RANK_ST[b] - RANK_ST[a])[0] || m.status;
+    if (parou.length) avisos.push('Uma das fichas pediu para parar: a ficha mantida também fica em "parar", para sempre.');
+    else if (rows.some(r => r.status === 'suprimida')) avisos.push('Uma das fichas está na lista de saída: a ficha mantida passa a ficar na lista de saída.');
+    const tel = x => (x.cons_whatsapp_numero || (x.telefone ? wa.normTel(x.telefone) : null));
+    for (const o of outras) if (tel(o) && tel(m) && tel(o) !== tel(m)) avisos.push(`A ficha "${o.nome}" tem outro número de WhatsApp: respostas futuras desse número deixam de ser ligadas a uma empresa. Anote o número, se precisar.`);
+    const mover = {};
+    for (const [t, rot] of TABELAS_MESCLA) { let n = 0; for (const o of outras) n += num((await db.q(`SELECT COUNT(*) AS c FROM @${t} WHERE empresa_id = $1`, [o.id]))[0].c); mover[rot] = n; }
+    const plano = { mantida: { id: m.id, nome: m.nome, status_atual: m.status }, removidas: outras.map(o => ({ id: o.id, nome: o.nome, status: o.status })), status_final: status, parou: parou.length > 0, preenche, conflitos, avisos, bloqueios, mover, efetivo, precisa_humano: Math.max(...rows.map(r => num(r.precisa_humano))), wa_invalido: tel(efetivo) ? num(m.wa_invalido) : num(outras[0].wa_invalido) };
+    const token = crypto.createHash('sha256').update(JSON.stringify({ a: plano.mantida, r: plano.removidas, s: status, p: preenche.map(x => x.campo + x.de), c: conflitos.map(x => x.campo + x.de), m: mover, u: rows.map(r => r.updated_at) })).digest('hex').slice(0, 24);
+    return Object.assign({ token }, plano);
+  }
+  route('POST', '/api/admin/qualidade/mesclar/previa', adminOnly, async ({ db, body }) => {
+    const pl = await planoMescla(db, body && body.manter, body && body.remover);
+    delete pl.efetivo; return pl;
+  });
+  route('POST', '/api/admin/qualidade/mesclar', adminOnly, async ({ db, user, body }) => {
+    if (!body || body.confirmo !== true) throw bad('Confirme a mesclagem: ela não pode ser desfeita.');
+    const pl = await planoMescla(db, body.manter, body.remover);
+    if (pl.bloqueios.length) throw new HttpError(409, pl.bloqueios[0]);
+    if (body.token !== pl.token) throw new HttpError(409, 'Os cadastros mudaram desde a prévia. Veja a prévia de novo antes de confirmar.');
+    const ef = pl.efetivo, id = pl.mantida.id, agora = nowIso(), rem = pl.removidas.map(r => r.id);
+    // 1) ficha mantida: campos preenchidos, consentimentos, status; se alguma parou, a mantida para tambem
+    const cols = CAMPOS_MESCLA.concat(CONSENT_MESCLA), n = cols.length;
+    await db.q(`UPDATE @empresas SET ${cols.map((k, i) => k + ' = $' + (i + 1)).join(', ')}, status = $${n + 1}, precisa_humano = $${n + 2}, wa_invalido = $${n + 3}, updated_at = $${n + 4} WHERE id = $${n + 5}`,
+      cols.map(k => (vazio(ef[k]) ? null : ef[k])).concat([pl.status_final, pl.precisa_humano, pl.wa_invalido, agora, id]));
+    if (pl.parou) await suprimir(db, 'empresa', id, 'mesclada com ficha que pediu para parar');
+    // 2) o que era das outras passa para a mantida (nenhuma linha e apagada)
+    for (const r of rem) for (const t of TABELAS_MESCLA) await db.q(`UPDATE @${t[0]} SET empresa_id = $1 WHERE empresa_id = $2`, [id, r]);
+    // 3) as mescladas viram "Empresa mesclada" (sem dados; a lista de saida e preservada; os numeros NAO entram na lista de saida porque agora pertencem a mantida)
+    for (const r of rem) await db.q(`UPDATE @empresas SET nome = 'Empresa mesclada', site = NULL, site_host = NULL, cnpj = NULL, campanha = NULL, cidade = NULL, categoria = NULL, contato_nome = NULL, contato_cargo = NULL, email = NULL, telefone = NULL, instagram = NULL, facebook = NULL, place_id = NULL, nota = $1, resumo = NULL, resumo_fonte = NULL, afinidade = NULL, afinidade_detalhe = NULL, cons_email_at = NULL, cons_email_texto = NULL, cons_whatsapp_at = NULL, cons_whatsapp_texto = NULL, cons_whatsapp_numero = NULL, permissao_via = NULL, permissao_em = NULL, amigo_id = NULL, status = 'suprimida', precisa_humano = 0, anonimizada = 1, updated_at = $2 WHERE id = $3`, ['mesclada em ' + id, agora, r]);
+    await evento(db, user, 'mesclar', id, { removidas: rem, movidas: pl.mover, campos_preenchidos: pl.preenche.map(x => x.campo), campos_em_conflito: pl.conflitos.map(x => x.campo), status_final: pl.status_final });
+    return { ok: true, mantida: id, mescladas: rem.length, movidas: pl.mover, status_final: pl.status_final };
+  });
   /* ---------- painel de acompanhamento da geracao de rascunhos (tempo real: a tela consulta de poucos em poucos segundos) ---------- */
   route('GET', '/api/admin/rascunhos/painel', adminOnly, async ({ db }) => {
     const cg = await cfgAg(db), agora = Date.now(), iso = ms => new Date(ms).toISOString();
