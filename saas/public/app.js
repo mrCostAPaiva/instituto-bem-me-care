@@ -1073,7 +1073,7 @@ async function vAdmAgente(id) {
   ligaRotina(vAdmAgente);
   $('#gr').onclick = async () => {
     const info = await api('GET', '/api/admin/rascunhos-lote');
-    sheet('Gerar rascunhos de WhatsApp', `<p class="small muted">Gera o rascunho da primeira mensagem para as empresas que já chegaram ao fim do fluxo (site analisado; com redes, interações feitas e espera cumprida), em lotes pequenos. <b>Nada é enviado:</b> cada mensagem passa pelo Juiz e pela sua aprovação.</p>
+    sheet('Gerar rascunhos de WhatsApp', `<p class="small muted">O sistema lê o site de cada empresa, consulta o Instagram pela API oficial, personaliza a abertura e, sem base nenhuma, usa o modelo genérico aprovado. Ninguém precisa interagir antes. <b>Nada é enviado:</b> cada mensagem passa pelo Juiz e pela sua aprovação.</p>
       <p style="margin:12px 0"><b id="lt_n">${info.elegiveis}</b> empresa(s) elegível(is) agora.</p>
       ${info.instagram_instituto ? '' : '<p class="err" style="display:block">Cadastre o @ oficial do Instagram do Instituto em Ajustes antes de gerar.</p>'}
       <div class="prog" style="margin:10px 0"><i id="lt_b" style="width:0%"></i></div>
@@ -1087,11 +1087,11 @@ async function vAdmAgente(id) {
       try {
         for (let i = 0; i < 400 && !parar; i++) {
           const r = await api('POST', '/api/admin/rascunhos-lote', { limite: 5, ignorar: falhas });
-          tot += r.criados; semBase += r.sem_base; rep += r.reprovados_juiz; falhas.push(...r.falhas);
+          tot += r.criados; semBase += r.genericos; rep += r.reprovados_juiz; falhas.push(...r.falhas);
           const feito = tot + falhas.length;
           $('#lt_b').style.width = Math.min(100, ini ? Math.round(100 * feito / ini) : 100) + '%';
           $('#lt_n').textContent = r.restantes;
-          $('#lt_s').textContent = tot + ' rascunho(s) criado(s)' + (semBase ? ' · ' + semBase + ' sem base para personalizar (não geradas)' : '') + (rep ? ' · ' + rep + ' reprovado(s) pelo Juiz' : '') + ' · restam ' + r.restantes;
+          $('#lt_s').textContent = tot + ' rascunho(s) criado(s)' + (semBase ? ' · ' + semBase + ' com o modelo genérico (sem base no site nem no Instagram)' : '') + (rep ? ' · ' + rep + ' reprovado(s) pelo Juiz' : '') + ' · restam ' + r.restantes;
           if (r.parar || !r.restantes || (!r.criados && !r.falhas.length)) break;
         }
       } catch (e) { $('#lt_s').textContent = 'Parou: ' + (e.message || 'erro') + '. Criados até aqui: ' + tot + '.'; }
@@ -1159,6 +1159,7 @@ async function vAdmAgente(id) {
     <label class="f" for="a_rh">"Acabamos de passar" só vale até quantas horas depois da interação</label><input id="a_rh" type="number" min="1" max="168" value="${esc(cf.ag_recente_h || '12')}">
     <label class="f" for="a_id">Empresas novas por dia na etapa de redes</label><input id="a_id" type="number" min="1" max="100" value="${esc(cf.ag_interacoes_dia || '8')}">
     <label class="f" for="a_eh">Espera entre a última interação e o WhatsApp (horas)</label><input id="a_eh" type="number" min="0" max="720" value="${esc(cf.ag_espera_h || '2')}">
+    <label class="chk" style="margin-top:10px"><input type="checkbox" id="a_ei" ${cf.ag_exige_interacao === '1' ? 'checked' : ''}><span>Exigir curtida e comentário feitos pela equipe nas redes antes do WhatsApp (desligado: o sistema lê site e Instagram sozinho e prepara o rascunho sem esperar pessoa)</span></label>
     <label class="chk" style="margin-top:10px"><input type="checkbox" id="a_ep" ${cf.ag_exige_permissao === '1' ? 'checked' : ''}><span>Exigir autorização registrada da empresa antes do primeiro WhatsApp (a política do WhatsApp Business pede opt-in para mensagens iniciadas pela empresa)</span></label>
     <label class="chk" style="margin-top:10px"><input type="checkbox" id="a_au" ${cf.ag_auto === '0' ? '' : 'checked'}><span>Rotina automática: ler sites, montar rascunhos e enviar o que já foi aprovado</span></label>
     <label class="chk" style="margin-top:10px"><input type="checkbox" id="a_ra" ${cf.ag_retencao_auto === '1' ? 'checked' : ''}><span>Anonimizar automaticamente cadastros antigos que saíram ou recusaram (apaga os dados e não pode ser desfeito)</span></label>
@@ -1167,7 +1168,7 @@ async function vAdmAgente(id) {
     <label class="f" for="a_d">Retenção de cadastros que saíram ou recusaram (dias)</label><input id="a_d" type="number" min="30" max="3650" value="${esc(cf.ag_retencao_dias || '365')}">
     <p class="err" id="er" role="alert"></p><button class="btn btn-green btn-block" id="go" type="submit" style="margin-top:12px">Salvar ajustes</button></form>
     <div class="card" style="margin-top:14px"><p class="small"><b>Retenção:</b> ${rt.elegiveis} cadastro(s) elegível(is) para anonimização. A lista de saída é preservada.</p><button class="btn btn-ghost btn-sm" id="rr" ${rt.elegiveis ? '' : 'disabled'}>Anonimizar agora</button></div>`);
-    $('#fc').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => { await api('PUT', '/api/admin/agente/config', { fase: $('#a_f').value, limite_dia: Number($('#a_l').value), faq_auto: $('#a_q').checked, auto: $('#a_au').checked, exige_permissao: $('#a_ep').checked, insta_instituto: $('#a_ii').value, wa_modo: $('#a_wm').value, recente_h: Number($('#a_rh').value), espera_h: Number($('#a_eh').value), interacoes_dia: Number($('#a_id').value), retencao_auto: $('#a_ra').checked, resumo_projeto: $('#a_r').value, retencao_dias: Number($('#a_d').value), criterios: { ...cr, palavras: $('#a_k').value } }); closeSheet(); toast('Ajustes salvos'); vAdmAgente(); }, $('#er')); };
+    $('#fc').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => { await api('PUT', '/api/admin/agente/config', { fase: $('#a_f').value, limite_dia: Number($('#a_l').value), faq_auto: $('#a_q').checked, auto: $('#a_au').checked, exige_permissao: $('#a_ep').checked, exige_interacao: $('#a_ei').checked, insta_instituto: $('#a_ii').value, wa_modo: $('#a_wm').value, recente_h: Number($('#a_rh').value), espera_h: Number($('#a_eh').value), interacoes_dia: Number($('#a_id').value), retencao_auto: $('#a_ra').checked, resumo_projeto: $('#a_r').value, retencao_dias: Number($('#a_d').value), criterios: { ...cr, palavras: $('#a_k').value } }); closeSheet(); toast('Ajustes salvos'); vAdmAgente(); }, $('#er')); };
     $('#rr').onclick = () => run($('#rr'), async () => { const r = await api('POST', '/api/admin/agente/retencao', {}); closeSheet(); toast(r.anonimizadas + ' cadastro(s) anonimizado(s)'); vAdmAgente(); });
   };
 }
