@@ -54,47 +54,76 @@ const IC = {
   cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   heart: '<path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/>',
   coin: '<circle cx="12" cy="12" r="9"/><path d="M14.5 9a3 3 0 0 0-5 1.5c0 3 5 1.5 5 4.5a3 3 0 0 1-5 1.5M12 6.5v2M12 15.5v2"/>',
-  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  building: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3"/>',
+  inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  arrow: '<path d="M9 6l6 6-6 6"/>'
 };
 const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
 const brand = (href) => `<a class="brand" href="${href || '#/'}" aria-label="Amigos Bem Me Care"><img src="/logo.jpg" alt="Logo do Instituto Bem Me Care" width="44" height="44"><span><b>Instituto Bem Me Care</b><small>Amigos Bem Me Care</small></span></a>`;
 function publicShell(inner, back) {
+  document.body.classList.remove('adm-on');
   app.innerHTML = `<div class="wrap"><div class="top">${brand('#/')}${me ? `<a class="btn btn-ghost btn-sm" href="${me.role === 'admin' ? '#/admin/resumo' : '#/painel/inicio'}">Meu painel</a>` : `<a class="btn btn-ghost btn-sm" href="#/entrar">Entrar</a>`}</div>${back ? `<p class="small" style="margin:4px 0 10px"><a href="#/">← Voltar</a></p>` : ''}${inner}<p class="small muted center" style="padding:26px 0 130px">Instituto Bem Me Care · CNPJ 01.741.695/0001-25<br>O bem começa com você.</p></div>`;
   window.scrollTo(0, 0);
 }
 function amigoShell(tab, inner) {
+  document.body.classList.remove('adm-on');
   const T = [['inicio', 'Início', 'home'], ['contatos', 'Contatos', 'users'], ['agenda', 'Agenda', 'cal'], ['doacoes', 'Doações', 'heart'], ['mais', 'Mais', 'user']];
   app.innerHTML = `<div class="shell"><header class="topbar"><div class="wrap">${brand('#/painel/inicio')}<span class="small muted">${esc(first(me.nome))}</span></div></header>
   <main class="page wrap">${inner}</main><nav class="nav" aria-label="Painel do Amigo">${T.map(t => `<a href="#/painel/${t[0]}" class="${tab === t[0] ? 'on' : ''}" ${tab === t[0] ? 'aria-current="page"' : ''}>${ic(t[2])}${t[1]}</a>`).join('')}</nav></div>`;
 }
-/* Trilha do fluxo com empresas: aparece em Empresas, na ficha da empresa, em Interagir, Enviar WhatsApp e na caixa das Redes,
-   para voltar a qualquer etapa com um toque. Os numeros vem da rotina (carregados em segundo plano). */
-let _snCache = null;
-function subnavHtml() {
-  const h = (location.hash || '').split('?')[0], at = /^#\/admin\/varreduras/.test(h) ? 'v' : /^#\/admin\/funil/.test(h) ? 'k' : /^#\/admin\/fila/.test(h) ? 'f' : /^#\/admin\/interagir/.test(h) ? 'i' : /^#\/admin\/envio/.test(h) ? 'e' : /^#\/admin\/redes/.test(h) ? 'r' : 'm';
-  const c = _snCache || {}, b = (k) => c[k] ? ` <span class="pill gold" style="padding:1px 7px">${c[k]}</span>` : '';
-  const L = [['f', '#/admin/fila', 'Fila do dia', ''], ['k', '#/admin/funil', 'Funil', ''], ['v', '#/admin/varreduras', 'Campanhas', ''], ['m', '#/admin/agente', 'Empresas', ''], ['i', '#/admin/interagir', '1. Interagir nas redes', b('i')], ['e', '#/admin/envio', '2. Enviar WhatsApp', b('e')], ['r', '#/admin/redes', 'Caixa das redes', b('r')]];
-  return `<nav class="subnav" aria-label="Fluxo com empresas" style="display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding-bottom:2px">${L.map(x => `<a class="chip ${at === x[0] ? 'on' : ''}" href="${x[1]}" style="text-decoration:none;flex:none">${x[2]}${x[3]}</a>`).join('')}</nav>`;
+/* ---------- Painel da equipe: 5 areas, um menu so. Menu lateral no computador, barra inferior no celular, abas da area no topo ---------- */
+const ADM_AREAS = [
+  { id: 'hoje', nome: 'Hoje', ic: 'sun', grupo: 'Operação', itens: [['resumo', 'Visão geral'], ['fila', 'Fila do dia']] },
+  { id: 'empresas', nome: 'Empresas', ic: 'building', grupo: 'Operação', itens: [['agente', 'Empresas'], ['funil', 'Funil'], ['varreduras', 'Campanhas'], ['interagir', 'Interagir nas redes'], ['envio', 'Enviar WhatsApp']] },
+  { id: 'caixa', nome: 'Caixa', ic: 'inbox', grupo: 'Operação', itens: [['redes', 'Redes sociais'], ['mensagens', 'Mensagens']] },
+  { id: 'comunidade', nome: 'Comunidade', ic: 'users', grupo: 'Gestão', itens: [['amigos', 'Amigos'], ['doacoes', 'Doações'], ['bens', 'Bens'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões']] },
+  { id: 'sistema', nome: 'Sistema', ic: 'gear', grupo: 'Gestão', itens: [['ajustes', 'Ajustes'], ['auditoria', 'Auditoria']] }
+];
+let _snCache = null, _snAt = 0;
+const admSeg = () => (((location.hash || '').split('?')[0].split('/')[2]) || 'resumo');
+const admArea = seg => ADM_AREAS.find(a => a.itens.some(x => x[0] === seg)) || ADM_AREAS[0];
+const admB = n => n ? `<span class="adm-badge">${n}</span>` : '';
+const admN = { empresas: c => (c.i || 0) + (c.e || 0), caixa: c => c.r || 0 }, admNi = { interagir: c => c.i || 0, envio: c => c.e || 0, redes: c => c.r || 0 };
+function admSideInner(seg) {
+  const A = admArea(seg), c = _snCache || {}, nome = (me && me.nome) || '', ini = nome.split(' ').filter(Boolean).map(x => x[0]).slice(0, 2).join('').toUpperCase() || '?';
+  const grupo = g => `<div class="adm-nav-l">${g}</div>` + ADM_AREAS.filter(a => a.grupo === g).map(a => `<a href="#/admin/${a.itens[0][0]}" class="${a.id === A.id ? 'on' : ''}" ${a.id === A.id ? 'aria-current="page"' : ''}>${ic(a.ic)}${a.nome}${admB(admN[a.id] && admN[a.id](c))}</a>`).join('');
+  return `${brand('#/admin/resumo')}<nav class="adm-nav" aria-label="Áreas do painel">${grupo('Operação')}${grupo('Gestão')}</nav><div class="adm-user"><i>${esc(ini)}</i><div><b>${esc(first(nome) || 'Equipe')}</b><span>Administração</span></div><button class="adm-out" type="button" data-sair title="Sair" aria-label="Sair">${ic('logout')}</button></div>`;
 }
-async function subnavContagens() {
+function admSubInner(seg) {
+  const A = admArea(seg), c = _snCache || {};
+  return A.itens.map(x => `<a href="#/admin/${x[0]}" class="${x[0] === seg ? 'on' : ''}" ${x[0] === seg ? 'aria-current="page"' : ''}>${x[1]}${admB(admNi[x[0]] && admNi[x[0]](c))}</a>`).join('');
+}
+function admBottomInner(seg) {
+  const A = admArea(seg), c = _snCache || {};
+  return ADM_AREAS.map(a => `<a href="#/admin/${a.itens[0][0]}" class="${a.id === A.id ? 'on' : ''}" ${a.id === A.id ? 'aria-current="page"' : ''}>${ic(a.ic)}${a.nome}${admB(admN[a.id] && admN[a.id](c))}</a>`).join('');
+}
+async function admContagens() {
+  _snAt = Date.now();
   try {
     const r = await api('GET', '/api/admin/rotina'), p = r.pendencias || {};
-    _snCache = { i: p.interacoes_pendentes || 0, e: p.envios_whatsapp || 0, r: (p.redes_para_aprovar || 0) + (p.redes_precisam_de_pessoa || 0) };
-    const n = document.querySelector('nav.subnav'); if (n) n.outerHTML = subnavHtml();
-  } catch (e) { /* sem numeros: a trilha continua funcionando */ }
+    const novo = { i: p.interacoes_pendentes || 0, e: p.envios_whatsapp || 0, r: (p.redes_para_aprovar || 0) + (p.redes_precisam_de_pessoa || 0) };
+    const mudou = JSON.stringify(novo) !== JSON.stringify(_snCache); _snCache = novo;
+    if (!mudou) return;
+    const seg = admSeg(), a = $('#adm-side'), b = $('#adm-sub'), d = $('#adm-bottom');
+    if (a) a.innerHTML = admSideInner(seg); if (b) b.innerHTML = admSubInner(seg); if (d) d.innerHTML = admBottomInner(seg);
+    $$('[data-sair]').forEach(x => x.onclick = logout);
+  } catch (e) { /* sem numeros: a navegacao continua funcionando */ }
 }
 function adminShell(tab, inner) {
-  const T = [['resumo', 'Hoje'], ['amigos', 'Amigos'], ['agente', 'Empresas'], ['redes', 'Redes'], ['mensagens', 'Mensagens'], ['doacoes', 'Doações'], ['bens', 'Bens'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões'], ['auditoria', 'Auditoria'], ['ajustes', 'Ajustes']];
   const skel = inner.startsWith('<div class="sk"'), mesma = adminShell._h === location.hash, m0 = document.querySelector('main.page');
   /* atualizar a mesma tela nao joga o painel para o topo: mantem a moldura e a rolagem */
-  if (skel && mesma && m0) { m0.style.minHeight = m0.offsetHeight + 'px'; m0.innerHTML = inner; return; }
+  if (skel && mesma && m0 && document.querySelector('.adm')) { m0.style.minHeight = m0.offsetHeight + 'px'; m0.innerHTML = inner; return; }
   const y = mesma ? window.scrollY : 0; adminShell._h = location.hash;
-  const trilha = ['agente', 'redes'].includes(tab) || /^#\/admin\/(fila|funil|varreduras)/.test(location.hash) ? subnavHtml() : '';
-  app.innerHTML = `<div class="shell" style="padding-bottom:30px"><header class="topbar"><div class="wrap">${brand('#/admin/resumo')}<button class="btn btn-ghost btn-sm" id="sair">Sair</button></div><nav class="tabs" aria-label="Administração">${T.map((t, i) => `<a href="#/admin/${t[0]}" class="${tab === t[0] ? 'on' : ''}"><span class="tn">${i + 1}</span> ${t[1]}</a>`).join('')}</nav></header><main class="page wrap">${trilha}${inner}</main></div>`;
-  $('#sair').onclick = logout;
-  const on = app.querySelector('.tabs a.on'); if (on && on.scrollIntoView) { try { on.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* navegador antigo */ } }
+  const seg = admSeg(); document.body.classList.add('adm-on');
+  app.innerHTML = `<div class="adm"><aside class="adm-side" id="adm-side">${admSideInner(seg)}</aside><div class="adm-main"><header class="adm-top">${brand('#/admin/resumo')}<button class="adm-out" type="button" data-sair>${ic('logout')}Sair</button></header><nav class="adm-sub" id="adm-sub" aria-label="Seções da área">${admSubInner(seg)}</nav><main class="page wrap">${inner}</main></div><nav class="adm-bottom" id="adm-bottom" aria-label="Áreas do painel">${admBottomInner(seg)}</nav></div>`;
+  $$('[data-sair]').forEach(x => x.onclick = logout);
+  const on = app.querySelector('.adm-sub a.on'); if (on && on.scrollIntoView) { try { on.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* navegador antigo */ } }
   window.scrollTo(0, y);
-  if (trilha && !skel) subnavContagens();
+  if (!skel && Date.now() - _snAt > 20000) admContagens();
 }
 async function logout() { try { await api('POST', '/api/auth/logout', {}); } catch (e) { /* ok */ } me = null; location.hash = '#/'; route(); }
 const loading = () => { const m = $('main.page'); if (m) m.innerHTML = '<div class="sk"></div><div class="sk" style="margin-top:12px"></div>'; };
@@ -345,12 +374,12 @@ function passoHtml(p, fase) {
 }
 function jornadaHtml(j) {
   const pr = j.prontidao, nx = j.proximo, f3 = j.fases.find(f => f.n === 3);
-  const lote = `<button class="btn btn-green btn-block" id="lote" style="margin-top:10px">Aprovar em lote o que é seguro</button>`;
-  return `<h2>Hoje</h2><p class="small muted">Tudo na ordem em que acontece. Faça de cima para baixo. O sistema marca sozinho o que consegue conferir.</p>
+  return `<details class="adm-setup" ${pr.percentual === 100 ? '' : 'open'}><summary><span>Configuração do sistema</span><span class="pill ${pr.percentual === 100 ? 'green' : 'gold'}">${pr.feitos} de ${pr.total}</span></summary><div class="adm-setup-b">
+  <p class="small muted" style="margin-bottom:10px">Tudo na ordem em que acontece. Faça de cima para baixo. O sistema marca sozinho o que consegue conferir.</p>
   <div class="card"><div class="row between"><b>Sistema pronto</b><span class="pill ${pr.percentual === 100 ? 'green' : 'gold'}">${pr.feitos} de ${pr.total}</span></div><div class="prog"><i style="width:${pr.percentual}%"></i></div>
   ${nx ? `<p class="small" style="margin-top:8px"><b>Próximo passo (fase ${nx.fase}):</b> ${esc(nx.titulo)}${nx.onde ? '<br><span class="muted">Onde: ' + esc(nx.onde) + '</span>' : ''}</p>${nx.link ? `<a class="btn btn-dark btn-sm" href="${esc(nx.link)}" style="margin-top:6px">Abrir</a>` : ''}` : '<p class="small" style="margin-top:8px">Tudo pronto. Só falta a rotina do dia.</p>'}
-  <p class="small muted" style="margin-top:8px">Última rotina automática: ${j.rotina.ultima ? dt(j.rotina.ultima) : 'ainda não rodou (a primeira roda às 08:30)'}</p>${lote}</div>
-  ${j.fases.map(f => { const aberto = f.n === 3 || f.passos.some(p => p.status !== 'ok'); const pend = f.passos.filter(p => p.status !== 'ok').length; return `<details class="fase" ${aberto ? 'open' : ''}><summary><span class="fn">${f.n}</span><span><b>${esc(f.titulo)}</b><br><small class="muted">${esc(f.quando)}${f.n === 3 ? '' : ' · ' + (pend ? pend + ' pendente' + (pend > 1 ? 's' : '') : 'completa')}</small></span></summary>${f.passos.map(p => passoHtml(p, f.n)).join('')}</details>`; }).join('')}`;
+  <p class="small muted" style="margin-top:8px">Última rotina automática: ${j.rotina.ultima ? dt(j.rotina.ultima) : 'ainda não rodou (a primeira roda às 08:30)'}</p></div>
+  ${j.fases.map(f => { const aberto = f.n === 3 || f.passos.some(p => p.status !== 'ok'); const pend = f.passos.filter(p => p.status !== 'ok').length; return `<details class="fase" ${aberto ? 'open' : ''}><summary><span class="fn">${f.n}</span><span><b>${esc(f.titulo)}</b><br><small class="muted">${esc(f.quando)}${f.n === 3 ? '' : ' · ' + (pend ? pend + ' pendente' + (pend > 1 ? 's' : '') : 'completa')}</small></span></summary>${f.passos.map(p => passoHtml(p, f.n)).join('')}</details>`; }).join('')}</div></details>`;
 }
 function ligaJornada(recarrega) {
   $$('[data-jt]').forEach(b => b.onclick = () => run(b, async () => { b.textContent = 'Testando…'; const r = await api('POST', '/api/admin/jornada/testar', { alvo: b.dataset.jt }); toast(r.ok ? 'Conexão confirmada' : (r.msg || 'Falhou')); const y = window.scrollY; await recarrega(); window.scrollTo(0, y); }));
@@ -369,14 +398,16 @@ function ligaJornada(recarrega) {
 }
 async function vAdmResumo() {
   adminShell('resumo', '<div class="sk"></div>');
-  const [d, jr] = await Promise.all([api('GET', '/api/admin/dashboard'), api('GET', '/api/admin/jornada')]), dn = d.doacoes, g = k => dn[k] || { qtd: 0, valor_cent: 0 };
-  const c = d.campanha;
-  adminShell('resumo', `${jornadaHtml(jr)}<h2 style="margin-top:22px">Números do Instituto</h2><div class="kpis"><div class="kpi"><b>${brl(g('confirmada').valor_cent)}</b><span>Arrecadado (${g('confirmada').qtd} doações)</span></div><div class="kpi"><b>${g('aguardando').qtd}</b><span>Aguardando confirmação (${brl(g('aguardando').valor_cent)})</span></div><div class="kpi"><b>${d.amigos.ativo}</b><span>Amigos ativos</span></div><div class="kpi"><b>${brl(d.comissoes.a_pagar || 0)}</b><span>Comissões a pagar</span></div></div>
-  ${d.bens_novos ? `<div class="warn"><b>${d.bens_novos} oferta(s) de bens aguardando análise.</b> <a href="#/admin/bens">Ver</a></div>` : ''}
-  ${d.mensagens_novas ? `<div class="warn"><b>${d.mensagens_novas} mensagem(ns) nova(s) do atendimento.</b> <a href="#/admin/mensagens">Ver</a></div>` : ''}
-  ${d.amigos.pendente ? `<div class="warn"><b>${d.amigos.pendente} cadastro(s) de Amigos aguardando aprovação.</b> <a href="#/admin/amigos">Revisar</a></div>` : ''}
+  const [d, jr, ro] = await Promise.all([api('GET', '/api/admin/dashboard'), api('GET', '/api/admin/jornada'), api('GET', '/api/admin/rotina').catch(() => null)]), dn = d.doacoes, g = k => dn[k] || { qtd: 0, valor_cent: 0 };
+  const c = d.campanha, p = (ro && ro.pendencias) || {};
+  const tarefas = [[p.interacoes_pendentes, 'Interagir nas redes', 'Curtir e comentar, uma a uma', '#/admin/interagir'], [p.envios_whatsapp, 'WhatsApps para enviar', 'Aprovados, prontos para um toque', '#/admin/envio'], [p.mensagens_empresas_para_aprovar, 'Mensagens para aprovar', 'Rascunhos para empresas', '#/admin/fila'], [(p.redes_para_aprovar || 0) + (p.redes_precisam_de_pessoa || 0), 'Redes para responder', 'Comentários e mensagens', '#/admin/redes'], [p.empresas_precisam_de_pessoa, 'Empresas pedem atendimento', 'Precisam de uma pessoa', '#/admin/agente'], [d.amigos && d.amigos.pendente, 'Amigos para aprovar', 'Cadastros aguardando', '#/admin/amigos'], [d.mensagens_novas, 'Mensagens novas', 'Do atendimento do site', '#/admin/mensagens'], [d.bens_novos, 'Ofertas de bens', 'Aguardando análise', '#/admin/bens']].filter(x => x[0]);
+  const hoje = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  adminShell('resumo', `<div class="adm-hello"><div><h2>Hoje</h2><p>${esc(hoje.charAt(0).toUpperCase() + hoje.slice(1))}</p></div><button class="btn btn-green" id="lote">Aprovar em lote o que é seguro</button></div>
+  <div class="adm-h" style="margin-top:0"><h3>Precisa de você agora</h3></div>
+  ${tarefas.length ? `<div class="adm-todo">${tarefas.map(x => `<a href="${x[3]}"><b class="n">${x[0]}</b><span><strong>${esc(x[1])}</strong><small>${esc(x[2])}</small></span>${ic('arrow')}</a>`).join('')}</div>` : '<div class="adm-ok">Tudo em dia. Nada espera por você agora.</div>'}
+  <div class="adm-h"><h3>Números do Instituto</h3></div><div class="kpis"><div class="kpi"><b>${brl(g('confirmada').valor_cent)}</b><span>Arrecadado (${g('confirmada').qtd} doações)</span></div><div class="kpi"><b>${g('aguardando').qtd}</b><span>Aguardando confirmação (${brl(g('aguardando').valor_cent)})</span></div><div class="kpi"><b>${d.amigos.ativo}</b><span>Amigos ativos</span></div><div class="kpi"><b>${brl(d.comissoes.a_pagar || 0)}</b><span>Comissões a pagar</span></div></div>
   <div class="card" style="margin-top:12px"><b>Esta semana</b><p class="small muted">${d.semana.qtd} doações confirmadas · ${brl(d.semana.valor_cent)}</p></div>
-  <div class="card"><b>Gratidão Bem Me Care</b>${c ? `<p style="margin-top:6px"><span class="pill ${c.status === 'autorizada' ? 'green' : 'gold'}">${esc(c.status)}</span> ${esc(c.nome)}</p><p class="small muted" style="margin-top:6px">${c.emitidos} de ${c.total} números emitidos · ${c.pendentes_emissao} aguardando emissão</p>${c.pode_emitir.ok ? '' : `<p class="small" style="margin-top:6px;color:var(--red)">Emissão bloqueada: ${esc(c.pode_emitir.motivo)}</p>`}` : '<p class="small muted" style="margin-top:6px">Nenhuma campanha criada.</p>'}<a class="btn btn-ghost btn-sm" style="margin-top:10px" href="#/admin/gratidao">Abrir campanha</a></div>`);
+  <div class="card"><b>Gratidão Bem Me Care</b>${c ? `<p style="margin-top:6px"><span class="pill ${c.status === 'autorizada' ? 'green' : 'gold'}">${esc(c.status)}</span> ${esc(c.nome)}</p><p class="small muted" style="margin-top:6px">${c.emitidos} de ${c.total} números emitidos · ${c.pendentes_emissao} aguardando emissão</p>${c.pode_emitir.ok ? '' : `<p class="small" style="margin-top:6px;color:var(--red)">Emissão bloqueada: ${esc(c.pode_emitir.motivo)}</p>`}` : '<p class="small muted" style="margin-top:6px">Nenhuma campanha criada.</p>'}<a class="btn btn-ghost btn-sm" style="margin-top:10px" href="#/admin/gratidao">Abrir campanha</a></div>${jornadaHtml(jr)}`);
   ligaJornada(vAdmResumo);
 }
 let amFiltro = 'pendente';
