@@ -1426,6 +1426,22 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     await call('PUT', '/api/admin/agente/config', { aprende: false }, adm); st = (await call('GET', '/api/admin/aprendizado', null, adm)).j; assert.strictEqual(st.usando, null); assert.strictEqual(st.ligado, false);
     await call('PUT', '/api/admin/agente/config', { aprende: true }, adm);
   });
+  await t('Juiz: o rascunho de e-mail padrao (que cita doacao porque a empresa autorizou) passa; "uma doacao" como assunto da empresa passa; a reprovacao e medida', async () => {
+    const J = require('../lib/juiz'), AG = require('../lib/agente'), db = await getDb();
+    const m = AG.textoEmail({ nome: 'Padaria Boa Massa', cidade: 'São Paulo' }, 'https://amigosbemmecare.com.br', 'reúne empresas e pessoas em uma rede de solidariedade');
+    assert.strictEqual(J.julgar({ canal: 'email', texto: m.texto, assunto: m.assunto }, {}, { primeiroContato: false }).aprovado, true);
+    const ctx = { instaInstituto: '@institutobemmecare' };
+    const w = (frase) => { const p = AG.parametrosWhatsApp({ nome: 'Padaria Boa Massa' }, { instaInstituto: ctx.instaInstituto, personalizacao: frase }); return J.julgar({ canal: 'whatsapp', texto: AG.preencher(p.variante, p.params), variante: p.variante, params: p.params }, { ...ctx, personalizacao: frase }, {}); };
+    assert.strictEqual(w('Vocês realizam uma doação mensal de pães para o bairro, e esse cuidado nos tocou. Podemos conversar?').aprovado, true);
+    assert.strictEqual(w('Conhecemos a Boa Massa. Faça uma doação por Pix para o Instituto.').aprovado, false, 'o pedido de verdade continua barrado');
+    // e-mail do agente: criado pela rota, o Juiz aprova (so a abertura da empresa e conferida como primeiro contato)
+    await call('PUT', '/api/admin/agente/config', { fase: 'piloto', limite_dia: 50, exige_permissao: false }, adm);
+    const c = await call('POST', '/api/admin/empresas', { nome: 'Juiz Email Teste', email: 'contato@juizemail.com.br', cidade: 'São Paulo', origem: 'manual' }, adm); assert.strictEqual(c.s, 200, JSON.stringify(c.j));
+    const id = c.j.empresa ? c.j.empresa.id : c.j.id; await db.q(`UPDATE @empresas SET cons_email_at = $1 WHERE id = $2`, [new Date().toISOString(), id]);
+    const r = await call('POST', `/api/admin/empresas/${id}/rascunho`, { canal: 'email' }, adm);
+    assert.strictEqual(r.s, 200, JSON.stringify(r.j)); assert.strictEqual(r.j.juiz.aprovado, true, JSON.stringify(r.j.juiz.motivos));
+    const st = (await call('GET', '/api/admin/aprendizado', null, adm)).j; assert(st.juiz && st.juiz.rascunhos >= 1 && Array.isArray(st.juiz.por_regra), JSON.stringify(st.juiz));
+  });
   await t('regra do fluxo: WhatsApp so depois da interacao nas redes; Interagir conclui a empresa com um toque', async () => {
     const db = await getDb(), uid = () => require('crypto').randomUUID();
     await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, exige_interacao: true }, adm);
