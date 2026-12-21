@@ -56,6 +56,12 @@ async function julgarMsg(db, e, m) {
   return juiz.julgar({ canal: m.canal, texto: m.texto, assunto: m.assunto, variante: m.variante, params }, ctx, { primeiroContato: m.canal === 'email' ? false : !jaEnviou, max: Number(cg.ag_juiz_max_wa) > 0 && m.canal === 'whatsapp' ? Number(cg.ag_juiz_max_wa) : undefined });
 }
 
+/* O Juiz e consultivo para a equipe: reprovada, a mensagem so segue se uma pessoa aprovar "mesmo assim" (fica gravado quem, quando e por quais regras).
+   Duas regras seguem duras porque a Meta recusa o envio: mensagem vazia e acima do tamanho. */
+const JUIZ_DURAS = ['vazia', 'tamanho'];
+const juizDuro = jz => (jz.motivos || []).some(x => JUIZ_DURAS.includes(x.codigo));
+const juizLibera = (m, jz) => jz.aprovado || (!!m.juiz_ignorado && !juizDuro(jz));
+
 async function suprimido(db, canal, chave) {
   if (!chave) return false;
   return !!(await db.q(`SELECT id FROM @supressao WHERE canal = $1 AND chave = $2`, [canal, chave]))[0];
@@ -705,7 +711,7 @@ function register(c) {
       if (variante === 'recente' && ag.variante(await ctxWa(db, e)) !== 'recente') variante = 'anterior';
       const texto = ag.preencher(variante, params);
       const jzF = await julgarMsg(db, e, { ...m, texto, variante });
-      if (!jzF.aprovado) { itens.push({ ...base, ok: false, motivo: juiz.resumo(jzF), juiz: jzF }); continue; }
+      if (!juizLibera(m, jzF)) { itens.push({ ...base, ok: false, motivo: juiz.resumo(jzF), juiz: jzF }); continue; }
       if (variante !== m.variante || texto !== m.texto) await db.q(`UPDATE @empresa_msgs SET variante = $1, texto = $2 WHERE id = $3`, [variante, texto, m.id]);
       const liberado = livres < restante; livres++;
       itens.push({ ...base, ok: true, liberado, texto, link: `https://wa.me/${numero}?text=${encodeURIComponent(texto)}` });
@@ -731,7 +737,17 @@ function register(c) {
   route('POST', '/api/admin/empresa-msgs/:id/aprovar', adminOnly, async ({ db, user, params, body }) => {
     const m = await getMsg(db, params.id), e = await get(db, m.empresa_id);
     if (m.direcao !== 'saida' || !['rascunho', 'aprovada'].includes(m.status)) throw new HttpError(409, 'Esta mensagem não está na fila.');
-    if (m.autor === 'agente') { const jz = await julgarMsg(db, e, m); if (!jz.aprovado) { await evento(db, user, 'juiz_barrou', e.id, { msg: m.id, motivos: jz.motivos.map(x => x.codigo) }); throw barraJuiz(jz); } }
+    if (m.autor === 'agente') {
+      const jz = await julgarMsg(db, e, m);
+      if (!jz.aprovado) {
+        if (body && body.mesmo_assim === true && !juizDuro(jz)) {
+          const cods = jz.motivos.map(x => x.codigo);
+          await db.q(`UPDATE @empresa_msgs SET juiz_ignorado = $1 WHERE id = $2`, [JSON.stringify({ por: user.id, em: nowIso(), motivos: cods }), m.id]);
+          m.juiz_ignorado = '1';
+          await evento(db, user, 'juiz_ignorado', e.id, { msg: m.id, motivos: cods });
+        } else { await evento(db, user, 'juiz_barrou', e.id, { msg: m.id, motivos: jz.motivos.map(x => x.codigo) }); throw barraJuiz(jz); }
+      }
+    }
     if (m.status === 'rascunho') await registrarFb(db, user, m, 'aprovou');
     await db.q(`UPDATE @empresa_msgs SET status = 'aprovada', aprovado_por = $1 WHERE id = $2`, [user.id, m.id]);
     await evento(db, user, 'aprovar', e.id, { msg: m.id, canal: m.canal });
@@ -825,21 +841,22 @@ function register(c) {
   });
   /* ---- fila de aprovacao rapida: um rascunho por vez, ja com o veredito do Juiz e a evidencia; aprovar e descartar usam as rotas de sempre ---- */
   route('GET', '/api/admin/aprovacao', adminOnly, async ({ db }) => {
-    const rows = await db.q(`SELECT m.id FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.direcao = 'saida' AND m.status = 'rascunho' AND m.autor = 'agente' AND e.anonimizada = 0 AND e.precisa_humano = 0 ORDER BY ${PRIO}, COALESCE(e.afinidade,-1) DESC, m.created_at LIMIT 60`);
+    const rows = await db.q(`SELECT m.id FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.direcao = 'saida' AND m.status = 'rascunho' AND m.autor = 'agente' AND e.anonimizada = 0 AND e.precisa_humano = 0 ORDER BY ${PRIO}, COALESCE(e.afinidade,-1) DESC, m.created_at LIMIT 20`);
     const total = num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.direcao = 'saida' AND m.status = 'rascunho' AND m.autor = 'agente' AND e.anonimizada = 0 AND e.precisa_humano = 0`))[0].c);
-    const itens = [];
-    for (const r of rows) {
+    const um = async r => {
       const m = (await db.q(`SELECT * FROM @empresa_msgs WHERE id = $1`, [r.id]))[0], e = await get(db, m.empresa_id);
       const jz = await julgarMsg(db, e, m), p = await podeContatar(db, e, m.canal), r0 = parseResumo(e) || {}, pers = r0.personalizacao || null;
-      itens.push({
+      return {
         id: m.id, empresa_id: e.id, empresa: e.nome, cidade: e.cidade || null, categoria: e.categoria || null, canal: m.canal, variante: m.variante || null,
         texto: m.texto, assunto: m.assunto || null, afinidade: e.afinidade == null ? null : num(e.afinidade),
         base: { site: !!e.site, instagram: !!e.instagram, grupo: e.site && e.instagram ? 0 : (e.site || e.instagram ? 1 : 2) },
         evidencia: pers ? { frase: pers.frase || null, fonte: pers.fonte || null, fatos: (pers.fatos || []).map(x => x && x.texto ? x.texto : x).slice(0, 3), posts: (pers.posts || []).length } : null,
         juiz: { aprovado: !!jz.aprovado, motivos: (jz.motivos || []).map(x => ({ codigo: x.codigo, titulo: x.titulo, detalhe: x.detalhe })) },
-        opiniao: opiniaoGuardada(m), pode: p.ok ? null : p.motivo, aprovavel: !!jz.aprovado && p.ok
-      });
-    }
+        opiniao: opiniaoGuardada(m), pode: p.ok ? null : p.motivo, aprovavel: !!jz.aprovado && p.ok, mesmo_assim: !jz.aprovado && p.ok && !juizDuro(jz)
+      };
+    };
+    const itens = [];
+    for (let k = 0; k < rows.length; k += 5) itens.push(...await Promise.all(rows.slice(k, k + 5).map(um)));
     /* quem pode ser aprovado vem primeiro; dentro disso, site e Instagram antes (a ordem da consulta e mantida) */
     itens.sort((x, y) => (y.aprovavel ? 1 : 0) - (x.aprovavel ? 1 : 0) || x.base.grupo - y.base.grupo);
     return { total, prontas: itens.filter(x => x.aprovavel).length, itens };
