@@ -410,7 +410,7 @@ async function vAdmResumo() {
   adminShell('resumo', '<div class="sk"></div>');
   const [d, jr, ro] = await Promise.all([api('GET', '/api/admin/dashboard'), api('GET', '/api/admin/jornada'), api('GET', '/api/admin/rotina').catch(() => null)]), dn = d.doacoes, g = k => dn[k] || { qtd: 0, valor_cent: 0 };
   const c = d.campanha, p = (ro && ro.pendencias) || {};
-  const tarefas = [[p.interacoes_pendentes, 'Interagir nas redes', 'Curtir e comentar, uma a uma', '#/admin/interagir'], [p.envios_whatsapp, 'WhatsApps para enviar', 'Aprovados, prontos para um toque', '#/admin/envio'], [p.mensagens_empresas_para_aprovar, 'Mensagens para aprovar', 'Rascunhos para empresas', '#/admin/fila'], [(p.redes_para_aprovar || 0) + (p.redes_precisam_de_pessoa || 0), 'Redes para responder', 'Comentários e mensagens', '#/admin/redes'], [p.empresas_precisam_de_pessoa, 'Empresas pedem atendimento', 'Precisam de uma pessoa', '#/admin/agente'], [d.amigos && d.amigos.pendente, 'Amigos para aprovar', 'Cadastros aguardando', '#/admin/amigos'], [d.mensagens_novas, 'Mensagens novas', 'Do atendimento do site', '#/admin/mensagens'], [d.bens_novos, 'Ofertas de bens', 'Aguardando análise', '#/admin/bens']].filter(x => x[0]);
+  const tarefas = [[p.interacoes_pendentes, 'Interagir nas redes', 'Curtir e comentar, uma a uma', '#/admin/interagir'], [p.envios_whatsapp, 'WhatsApps para enviar', 'Aprovados, prontos para um toque', '#/admin/envio'], [p.mensagens_empresas_para_aprovar, 'Mensagens para aprovar', 'Rascunhos para empresas', '#/admin/fila'], [p.empresas_para_retomar, 'Retomar contato', 'Empresas que pediram para falar depois', '#/admin/fila'], [(p.redes_para_aprovar || 0) + (p.redes_precisam_de_pessoa || 0), 'Redes para responder', 'Comentários e mensagens', '#/admin/redes'], [p.empresas_precisam_de_pessoa, 'Empresas pedem atendimento', 'Precisam de uma pessoa', '#/admin/agente'], [d.amigos && d.amigos.pendente, 'Amigos para aprovar', 'Cadastros aguardando', '#/admin/amigos'], [d.mensagens_novas, 'Mensagens novas', 'Do atendimento do site', '#/admin/mensagens'], [d.bens_novos, 'Ofertas de bens', 'Aguardando análise', '#/admin/bens']].filter(x => x[0]);
   const hoje = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
   adminShell('resumo', `<div class="adm-hello"><div><h2>Hoje</h2><p>${esc(hoje.charAt(0).toUpperCase() + hoje.slice(1))}</p></div><button class="btn btn-green" id="lote">Aprovar em lote o que é seguro</button></div>
   <div class="adm-h" style="margin-top:0"><h3>Precisa de você agora</h3></div>
@@ -778,8 +778,8 @@ async function vAdmAprovar() {
 }
 async function vAdmFila() {
   adminShell('resumo', '<div class="sk"></div>');
-  const carrega = async () => { const [it, en] = await Promise.all([api('GET', '/api/admin/interagir/fila'), api('GET', '/api/admin/envio/fila')]); desenha(it, en); };
-  const desenha = (it, en) => {
+  const carrega = async () => { const [it, en, rt] = await Promise.all([api('GET', '/api/admin/interagir/fila'), api('GET', '/api/admin/envio/fila'), api('GET', '/api/admin/retomadas').catch(() => ({ itens: [], total: 0, aguardando_data: 0 }))]); desenha(it, en, rt); };
+  const desenha = (it, en, rt) => {
     const L = en.itens, prontos = L.filter(x => x.ok && x.liberado), esperando = L.filter(x => x.ok && !x.liberado).length;
     const aguardaRede = L.filter(x => !x.ok && /^Aguardando a interação/.test(x.motivo || '')).length, aten = L.filter(x => !x.ok && !/^Aguardando a interação/.test(x.motivo || ''));
     const ig = it.itens.filter(x => x.rede === 'instagram').length, fb = it.itens.length - ig, MAX = 10;
@@ -794,16 +794,26 @@ async function vAdmFila() {
       <div class="adm-msgt">${esc(x.texto)}</div>
       <div class="adm-act"><a class="btn btn-green btn-sm" href="${esc(x.link)}" target="_blank" rel="noopener">1. Abrir no WhatsApp ↗</a></div>
       <p class="err ferr" role="alert"></p><div class="adm-act"><button class="btn btn-dark btn-sm" data-f="enviei">2. Já enviei ✓</button><button class="btn btn-ghost btn-sm" data-f="copiar-wa">Copiar texto</button><button class="btn btn-ghost btn-sm" data-f="descartar">Descartar</button><button class="btn btn-ghost btn-sm" data-f="parar">Pediu para parar</button></div></div>`;
+    const cRet = x => `<div class="adm-msg fcard" data-k="ret" data-id="${esc(x.id)}"><div class="row between" style="gap:8px"><a class="adm-lk" href="#/admin/agente/${esc(x.empresa_id)}?de=fila"><b>${esc(x.empresa)}</b> ›</a><span class="pill ${x.dias_atraso > 7 ? 'red' : 'gold'}">${x.dias_atraso ? x.dias_atraso + ' dia(s) de atraso' : 'combinado para hoje'}</span></div>
+      <p class="small muted">${esc([x.cidade, x.contato, x.telefone].filter(Boolean).join(' · '))}</p>
+      <p class="small">Disseram em ${dtt(x.pedida_em)}: <i>${esc(x.resposta)}</i>${x.resumo ? '<br>' + esc(x.resumo) : ''}</p>
+      <p class="err ferr" role="alert"></p><div class="adm-act"><a class="btn btn-green btn-sm" href="#/admin/agente/${esc(x.empresa_id)}?de=fila">1. Abrir a ficha</a><button class="btn btn-dark btn-sm" data-f="ret-feita">2. Já retomei ✓</button><button class="btn btn-ghost btn-sm" data-f="ret-adiar">Adiar 30 dias</button><button class="btn btn-ghost btn-sm" data-f="ret-fim">Não retomar</button></div></div>`;
     const sec = (tit, n, html, mais) => `<div class="adm-h"><h3>${tit}</h3><span class="pill ${n ? 'gold' : 'green'}">${n}</span></div>${html ? `<div class="adm-fila">${html}</div>` : '<div class="adm-vazio card">Nada por aqui.</div>'}${mais > 0 ? `<p class="small muted" style="margin-top:8px">+ ${mais} depois destes.</p>` : ''}`;
     const atenc = aten.length ? `<div class="adm-h"><h3>Precisam de atenção</h3><span class="pill red">${aten.length}</span></div><div class="card">${aten.map(x => `<div class="adm-kv" style="display:block"><a href="#/admin/agente/${esc(x.empresa_id)}"><b>${esc(x.empresa)}</b></a><div class="small muted">${esc(x.motivo)}</div></div>`).join('')}</div>` : '';
     adminShell('resumo', `<div class="adm-hello"><div><h2>Fila do dia</h2><p>Um toque por cartão. Nada é enviado por aqui: você abre o aplicativo, faz a ação e confirma. O sistema confia no seu "Já". Quem pediu para parar sai de todas as filas.</p></div></div>${cont}
       ${sec('1. Interagir nas redes', it.itens.length, it.itens.slice(0, MAX).map(cRede).join(''), it.itens.length - MAX)}
-      ${sec('2. Enviar WhatsApp', prontos.length, prontos.slice(0, MAX).map(cWa).join(''), prontos.length - MAX)}${esperando ? `<p class="small muted" style="margin-top:8px">${esperando} mensagem(ns) ficam para amanhã por causa do limite diário.</p>` : ''}${atenc}`);
+      ${sec('2. Enviar WhatsApp', prontos.length, prontos.slice(0, MAX).map(cWa).join(''), prontos.length - MAX)}${esperando ? `<p class="small muted" style="margin-top:8px">${esperando} mensagem(ns) ficam para amanhã por causa do limite diário.</p>` : ''}${sec('3. Retomar contato', rt.total, rt.itens.slice(0, MAX).map(cRet).join(''), rt.total - MAX)}<p class="small muted" style="margin-top:8px">${rt.aguardando_data ? rt.aguardando_data + ' empresa(s) pediram para falar depois e voltam aqui na data' + (rt.proxima_em ? ' (a próxima em ' + dtt(rt.proxima_em) + ')' : '') + '. ' : ''}O sistema só lembra: o WhatsApp só permite uma nova mensagem a quem não escreveu nas últimas 24 h com um modelo aprovado pela Meta, e ainda não há modelo de retomada. Retome pelo seu meio e marque "Já retomei".</p>${atenc}`);
     $$('[data-f]').forEach(b => b.onclick = () => {
       const card = b.closest('.fcard'), er = card.querySelector('.ferr'), f = b.dataset.f, val = c => { const el = card.querySelector(c); return el ? el.value : ''; };
       const depois = async msg => { toast(msg); await carrega(); };
       if (f === 'copiar-co') { copy(val('.fco'), 'Comentário copiado'); return; }
       if (f === 'copiar-wa') { const x = prontos.find(y => y.id === card.dataset.m); copy(x ? x.texto : '', 'Mensagem copiada'); return; }
+      if (card.dataset.k === 'ret') {
+        const rid = card.dataset.id;
+        if (f === 'ret-feita') return run(b, async () => { await api('POST', `/api/admin/retomadas/${rid}/feita`, {}); await depois('Registrado'); }, er);
+        if (f === 'ret-adiar') return run(b, async () => { await api('POST', `/api/admin/retomadas/${rid}/adiar`, { dias: 30 }); await depois('Adiado por 30 dias'); }, er);
+        if (f === 'ret-fim') { if (confirm('Não retomar esta empresa? O lembrete some e nada mais é feito por ela.')) run(b, async () => { await api('POST', `/api/admin/retomadas/${rid}/encerrar`, {}); await depois('Encerrado'); }, er); return; }
+      }
       if (card.dataset.k === 'rede') {
         const base = `/api/admin/interagir/${card.dataset.e}/${card.dataset.r}`;
         if (f === 'buscar') return run(b, async () => { await api('POST', `/api/admin/interacoes/${card.dataset.t}/publicacao`, {}); await depois('Publicação encontrada'); }, er);

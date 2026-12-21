@@ -7,7 +7,7 @@ Leia primeiro `docs/CONTEXTO-IBMC.md` (decisões já tomadas, nomes oficiais) e 
 - `main` publica em produção sozinho (projeto Vercel `amigos-bem-me-care`). O site institucional é outro projeto Vercel, não ligado a este repositório para deploy.
 
 ## Comandos
-- Testes: `cd saas && node test/test.js` (95 testes, sem rede, sem segredos). Rode antes de todo commit.
+- Testes: `cd saas && node test/test.js` (96 testes, sem rede, sem segredos). Rode antes de todo commit.
 - Fluxo: ramo novo, commit, PR, e merge só com "Sim" explícito do dono. Depois do merge, confirmar o deploy READY e `get_runtime_errors`.
 - Mudou `saas/public/app.js` ou arquivos em cache: aumente `VERSION` em `saas/public/sw.js`.
 
