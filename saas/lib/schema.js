@@ -1,4 +1,4 @@
-const SCHEMA_V = '15';
+const SCHEMA_V = '16';
 const DDL = [
 `CREATE TABLE IF NOT EXISTS @config (chave TEXT PRIMARY KEY, valor TEXT)`,
 `CREATE TABLE IF NOT EXISTS @users (
@@ -103,6 +103,11 @@ const IDX = [
   `CREATE INDEX IF NOT EXISTS idx_ibmc_doa_emp ON @doacoes (empresa_id)`
 ];
 let ready = null;
+/* colunas acrescentadas depois da criacao das tabelas; ignora quando ja existem */
+const ALTERS = [`ALTER TABLE @empresas ADD COLUMN campanha TEXT`, `ALTER TABLE @empresas ADD COLUMN site_host TEXT`, `ALTER TABLE @empresas ADD COLUMN cnpj TEXT`,
+      `ALTER TABLE @empresas ADD COLUMN permissao_via TEXT`, `ALTER TABLE @empresas ADD COLUMN instagram TEXT`, `ALTER TABLE @empresas ADD COLUMN facebook TEXT`, `ALTER TABLE @empresas ADD COLUMN permissao_em TEXT`, `ALTER TABLE @doacoes ADD COLUMN empresa_id TEXT`, `ALTER TABLE @doacoes ADD COLUMN assinatura_id TEXT`,
+      `ALTER TABLE @empresa_interacoes ADD COLUMN publicacao TEXT`, `ALTER TABLE @empresa_interacoes ADD COLUMN post_url TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN variante TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN params TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN opiniao TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN classe TEXT`, `ALTER TABLE @empresas ADD COLUMN wa_invalido INTEGER DEFAULT 0`, `ALTER TABLE @empresa_msgs ADD COLUMN classe_info TEXT`, `ALTER TABLE @social_msgs ADD COLUMN via TEXT`];
+
 async function migrate(db) {
   if (ready) return ready;
   ready = (async () => {
@@ -113,9 +118,7 @@ async function migrate(db) {
     // bancos criados em versoes anteriores: acrescenta a coluna do CPF/CNPJ do doador
     try { await db.exec(`ALTER TABLE @doacoes ADD COLUMN documento TEXT`); } catch (e) { /* ja existe */ }
     // colunas acrescentadas depois da v8 (agente de empresas); ignora quando ja existem
-    for (const alt of [`ALTER TABLE @empresas ADD COLUMN campanha TEXT`, `ALTER TABLE @empresas ADD COLUMN site_host TEXT`, `ALTER TABLE @empresas ADD COLUMN cnpj TEXT`,
-      `ALTER TABLE @empresas ADD COLUMN permissao_via TEXT`, `ALTER TABLE @empresas ADD COLUMN instagram TEXT`, `ALTER TABLE @empresas ADD COLUMN facebook TEXT`, `ALTER TABLE @empresas ADD COLUMN permissao_em TEXT`, `ALTER TABLE @doacoes ADD COLUMN empresa_id TEXT`, `ALTER TABLE @doacoes ADD COLUMN assinatura_id TEXT`,
-      `ALTER TABLE @empresa_interacoes ADD COLUMN publicacao TEXT`, `ALTER TABLE @empresa_interacoes ADD COLUMN post_url TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN variante TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN params TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN opiniao TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN classe TEXT`, `ALTER TABLE @empresas ADD COLUMN wa_invalido INTEGER DEFAULT 0`, `ALTER TABLE @empresa_msgs ADD COLUMN classe_info TEXT`, `ALTER TABLE @social_msgs ADD COLUMN via TEXT`]) { try { await db.exec(alt); } catch (e) { /* ja existe */ } }
+    for (const alt of ALTERS) { try { await db.exec(alt); } catch (e) { /* ja existe */ } }
     for (const ix of IDX) { try { await db.exec(ix); } catch (e) { /* indice e so otimizacao */ } }
     // rascunhos de WhatsApp no modelo antigo (com oferta de apoio) nao devem sair: sao cancelados e refeitos no modelo novo
     try { await db.exec(`UPDATE @empresa_msgs SET status = 'cancelada', autor = 'agente_antigo' WHERE canal = 'whatsapp' AND direcao = 'saida' AND autor = 'agente' AND status IN ('rascunho','aprovada') AND variante IS NULL`); } catch (e) { /* tabela nova */ }
@@ -124,4 +127,7 @@ async function migrate(db) {
   })().catch(e => { ready = null; throw e; });
   return ready;
 }
-module.exports = { migrate };
+/* impressao digital do que o banco precisa ter. QUALQUER mudanca em DDL, IDX ou ALTERS exige subir SCHEMA_V: a migracao so roda quando a versao gravada e menor.
+   (Esquecer isso deixa producao sem a tabela ou coluna nova e quebra as telas com erro 500.) O teste compara esta impressao com a versao. */
+const fingerprint = () => require('crypto').createHash('sha1').update(JSON.stringify([DDL, IDX, ALTERS])).digest('hex').slice(0, 12);
+module.exports = { migrate, SCHEMA_V, fingerprint };
