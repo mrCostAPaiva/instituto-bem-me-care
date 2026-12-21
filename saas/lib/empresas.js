@@ -387,6 +387,47 @@ function register(c) {
     await evento(db, user, 'config', null, Object.keys(out));
     return { ok: true };
   });
+  /* Funil e Kanban: a etapa de cada empresa e DERIVADA dos registros (analise, interacoes, mensagens, doacoes, assinaturas), nunca arrastada
+     a mao; por isso o quadro e so de leitura. "Alcancaram" conta quem chegou a etapa ou alem, mesmo que depois tenha parado. */
+  route('GET', '/api/admin/funil', adminOnly, async ({ db, query }) => {
+    const lim = Math.min(100, Math.max(5, parseInt(query.limite, 10) || 30)), dias = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
+    const [emps, ints, saidas, entradas, doas, assin, paradas] = await Promise.all([
+      db.q(`SELECT id, nome, cidade, status, site, resumo_em, created_at, updated_at, amigo_id, afinidade, instagram, facebook FROM @empresas WHERE anonimizada = 0`),
+      db.q(`SELECT empresa_id, MIN(feita_em) AS p FROM @empresa_interacoes WHERE status = 'feita' GROUP BY empresa_id`),
+      db.q(`SELECT empresa_id, MIN(COALESCE(enviada_em, created_at)) AS p FROM @empresa_msgs WHERE direcao = 'saida' AND autor = 'agente' AND status IN ('enviada','entregue','lida') GROUP BY empresa_id`),
+      db.q(`SELECT empresa_id, MIN(created_at) AS p FROM @empresa_msgs WHERE direcao = 'entrada' GROUP BY empresa_id`),
+      db.q(`SELECT empresa_id, MIN(confirmada_em) AS p, COALESCE(SUM(valor_cent), 0) AS v FROM @doacoes WHERE empresa_id IS NOT NULL AND status = 'confirmada' GROUP BY empresa_id`),
+      db.q(`SELECT DISTINCT empresa_id FROM @assinaturas WHERE empresa_id IS NOT NULL AND status = 'ativa'`),
+      db.q(`SELECT chave FROM @supressao WHERE canal = 'empresa'`)
+    ]);
+    const mapa = r => new Map(r.map(x => [x.empresa_id, x])), I = mapa(ints), S = mapa(saidas), R = mapa(entradas), D = mapa(doas), A = new Set(assin.map(x => x.empresa_id)), P = new Set(paradas.map(x => x.chave));
+    const ETAPAS = [['descoberta', 'Descoberta'], ['analisada', 'Analisada'], ['aproximacao', 'Aproximação'], ['contato', 'Contato enviado'], ['conversa', 'Conversa'], ['amiga', 'Empresa Amiga'], ['recorrente', 'Apoiadora recorrente']];
+    const ids = [...new Set(emps.map(e => e.amigo_id).filter(Boolean))], nomes = new Map();
+    for (let i = 0; i < ids.length; i += 200) { const lote = ids.slice(i, i + 200); for (const u of await db.q(`SELECT id, nome FROM @users WHERE id IN (${lote.map((_, k) => '$' + (k + 1)).join(',')})`, lote)) nomes.set(u.id, String(u.nome || '').split(' ')[0] || null); }
+    const col = ETAPAS.map(([id, nome]) => ({ id, nome, total: 0, alcancaram: 0, cards: [], _t: [] }));
+    const enc = { suprimidas: 0, recusadas: 0, paradas: 0 }, t = { a: [], b: [], c: [], d: [], e: [] };
+    let apoio = 0;
+    for (const e of emps) {
+      const i1 = I.get(e.id), s1 = S.get(e.id), r1 = R.get(e.id), d1 = D.get(e.id);
+      const idx = A.has(e.id) ? 6 : (e.status === 'apoiadora' || d1) ? 5 : (r1 || e.status === 'interessada') ? 4 : s1 ? 3 : i1 ? 2 : e.resumo_em ? 1 : 0;
+      for (let k = 0; k <= idx; k++) col[k].alcancaram++;
+      if (d1) apoio += num(d1.v);
+      const ts = [e.created_at, e.resumo_em, i1 && i1.p, s1 && s1.p, r1 && r1.p, d1 && d1.p];
+      for (let k = 0; k < 5; k++) if (ts[k] && ts[k + 1] && dias(ts[k], ts[k + 1]) >= 0) col[k + 1]._t.push(dias(ts[k], ts[k + 1]));
+      const fechada = P.has(e.id) || e.status === 'suprimida' || e.status === 'recusada';
+      if (fechada) { if (P.has(e.id)) enc.paradas++; else if (e.status === 'suprimida') enc.suprimidas++; else enc.recusadas++; continue; }
+      col[idx].total++;
+      col[idx].cards.push({ id: e.id, nome: e.nome, cidade: e.cidade || '', afinidade: e.afinidade == null ? null : num(e.afinidade), mobilizador: e.amigo_id ? (nomes.get(e.amigo_id) || null) : null, redes: !!(e.instagram || e.facebook), sem_site: !e.site, parado_dias: Math.max(0, Math.floor(dias(e.updated_at || e.created_at, new Date().toISOString()))), _u: e.updated_at || e.created_at });
+    }
+    const etapas = col.map((c, k) => {
+      const med = c._t.length ? Math.round(10 * c._t.reduce((x, y) => x + y, 0) / c._t.length) / 10 : null;
+      const ant = k ? col[k - 1].alcancaram : null;
+      c.cards.sort((x, y) => (y.afinidade || 0) - (x.afinidade || 0) || String(y._u).localeCompare(String(x._u)));
+      return { id: c.id, nome: c.nome, total: c.total, alcancaram: c.alcancaram, conversao_pct: k && ant ? Math.round(1000 * c.alcancaram / ant) / 10 : null, dias_medios: k ? med : null, amostra_tempo: k ? c._t.length : 0, cards: c.cards.slice(0, lim).map(({ _u, ...r }) => r) };
+    });
+    return { etapas, encerradas: enc, empresas: emps.length, apoio_total_cent: apoio, custo_ia_por_empresa: null,
+      avisos: ['A etapa é calculada pelos registros; não dá para arrastar um cartão sem fazer a ação real.', 'Empresa Amiga = empresa com doação confirmada ou status apoiadora; o sistema não tem um passo separado de credenciamento.', 'Apoiadora recorrente = assinatura ativa; o tempo até essa etapa ainda não é medido.', 'Custo de IA por empresa ainda não é registrado.'] };
+  });
   route('GET', '/api/admin/agente/metricas', adminOnly, async ({ db }) => {
     const n = (sql, p) => db.q(sql, p || []).then(r => num(r[0].c)), d30 = new Date(Date.now() - 30 * 864e5).toISOString();
     const base0 = `FROM @empresas WHERE anonimizada = 0`;
