@@ -1,6 +1,6 @@
 /* Service worker do Instituto Bem Me Care. Altere VERSION a cada publicação para renovar o cache. */
-const VERSION = 'ibmc-v17';
-const SHELL = ['./', './index.html', './offline.html','./transparencia.html', './manifest.webmanifest', './logo.jpg','./images/caminho.webp','./images/mobilizar.webp','./images/hero-entrega.webp','./images/hero-mutirao.webp','./images/rede-campo1.webp','./images/rede-campo2.webp','./images/mesa.webp','./images/salao.webp','./images/grupo.webp','./images/voluntaria.webp','./images/criancas.webp','./images/multidao.webp',
+const VERSION = 'ibmc-v18';
+const SHELL = ['./', './index.html', './offline.html','./transparencia.html','./incentivos-fiscais.html', './manifest.webmanifest', './logo.jpg','./images/caminho.webp','./images/mobilizar.webp','./images/hero-entrega.webp','./images/hero-mutirao.webp','./images/rede-campo1.webp','./images/rede-campo2.webp','./images/mesa.webp','./images/salao.webp','./images/grupo.webp','./images/voluntaria.webp','./images/criancas.webp','./images/multidao.webp',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
