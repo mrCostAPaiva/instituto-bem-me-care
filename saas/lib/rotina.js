@@ -56,7 +56,7 @@ async function pendencias(db) {
   const d7 = new Date(Date.now() - 7 * 864e5).toISOString();
   // as consultas sao independentes: rodam juntas (um unico tempo de ida e volta ao banco em vez de onze em fila)
   const d18 = new Date(Date.now() - 18 * 36e5).toISOString(), d24 = new Date(Date.now() - 864e5).toISOString();
-  const [humano, aprovar, whats, fila, inter, semTel, redesAprovar, redesHumano, redesFila, falhasRedes, falhasEmp, dmJanela] = await Promise.all([
+  const [humano, aprovar, whats, fila, inter, semTel, redesAprovar, redesHumano, redesFila, falhasRedes, falhasEmp, dmJanela, retomar] = await Promise.all([
     n(`SELECT COUNT(*) AS c FROM @empresas WHERE anonimizada = 0 AND precisa_humano = 1`),
     n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'rascunho'`),
     n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'aprovada' AND canal = 'whatsapp'`),
@@ -69,7 +69,8 @@ async function pendencias(db) {
     n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE status = 'falhou' AND updated_at > $1`, [d7]),
     n(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE status = 'falhou' AND created_at > $1`, [d7]),
     // mensagem direta sem resposta ha 18 h a 24 h: a Meta fecha a janela de resposta em 24 h
-    n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE tipo = 'dm' AND origem = 'meta' AND status IN ('analisada','aprovada') AND recebido_em < $1 AND recebido_em >= $2`, [d18, d24])
+    n(`SELECT COUNT(*) AS c FROM @social_msgs WHERE tipo = 'dm' AND origem = 'meta' AND status IN ('analisada','aprovada') AND recebido_em < $1 AND recebido_em >= $2`, [d18, d24]),
+    n(`SELECT COUNT(*) AS c FROM @retomadas r JOIN @empresas e ON e.id = r.empresa_id WHERE r.status = 'aberta' AND r.devida_em <= $1 AND e.anonimizada = 0 AND e.status NOT IN ('suprimida','recusada','apoiadora') AND NOT EXISTS (SELECT 1 FROM @supressao s WHERE s.canal = 'empresa' AND s.chave = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'entrada' AND m.created_at > r.created_at)`, [new Date().toISOString()])
   ]);
   return {
     empresas_precisam_de_pessoa: humano,
@@ -82,7 +83,8 @@ async function pendencias(db) {
     redes_precisam_de_pessoa: redesHumano,
     redes_aprovadas_na_fila: redesFila,
     falhas_7d: falhasRedes + falhasEmp,
-    dm_janela_fechando: dmJanela
+    dm_janela_fechando: dmJanela,
+    empresas_para_retomar: retomar
   };
 }
 

@@ -1492,6 +1492,35 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual((await db.q(`SELECT wa_invalido FROM @empresas WHERE id = $1`, [id]))[0].wa_invalido, 0);
     } finally { global.fetch = realFetch; }
   });
+  await t('lembrete de retomada: "agora nao" volta para a equipe na data, so lembra, e some se a empresa voltou a falar, parou ou foi encerrada', async () => {
+    const db = await getDb(), ROT = require('../lib/rotina'), antes = d => new Date(Date.now() - d * 864e5).toISOString();
+    let n = 0; const entra = async (tel, texto, cl) => EMP.processarEntrada(db, { entry: [{ changes: [{ value: { contacts: [{ wa_id: tel, profile: { name: 'Ret ' + tel.slice(-4) } }], messages: [{ from: tel, id: 'wamid.RT' + (++n) + tel.slice(-4), type: 'text', text: { body: texto } }] } }] }] }, { classificar: async () => cl, faq: async () => ({ texto: 'ok', encaminhar: false, interesse: false, ia: true }) });
+    const emp = async tel => (await db.q(`SELECT * FROM @empresas WHERE telefone = $1`, [tel]))[0], ret = async tel => (await db.q(`SELECT * FROM @retomadas WHERE empresa_id = $1 ORDER BY created_at DESC`, [(await emp(tel)).id]));
+    const T = ['5511955550001', '5511955550002', '5511955550003', '5511955550004', '5511955550005'];
+    await entra(T[0], 'Agora não, só no ano que vem', { classe: 'agora_nao', resumo: 'Só no ano que vem.', retomar_dias: 365, fonte: 'ia' });
+    await entra(T[1], 'Agora não, obrigado', { classe: 'agora_nao', resumo: '', retomar_dias: 0, fonte: 'regra' });
+    await entra(T[2], 'Agora não, depois', { classe: 'agora_nao', resumo: '', retomar_dias: 3, fonte: 'ia' });
+    const dia = r => Math.round((Date.parse(r.devida_em) - Date.now()) / 864e5);
+    assert.strictEqual(dia((await ret(T[0]))[0]), 365); assert.strictEqual(dia((await ret(T[1]))[0]), 60, 'sem prazo: 60 dias'); assert.strictEqual(dia((await ret(T[2]))[0]), 14, 'prazo minimo de 14 dias');
+    let g = (await call('GET', '/api/admin/retomadas', null, adm)).j; assert.strictEqual(g.itens.filter(x => [T[0], T[1], T[2]].includes(x.telefone)).length, 0, 'ainda nao venceu'); assert(g.aguardando_data >= 3);
+    assert.strictEqual((await call('GET', '/api/admin/retomadas', null, null)).s >= 401, true);
+    // vence: aparece com a resposta original, e conta nas pendencias do painel
+    for (const tel of [T[0], T[1], T[2]]) await db.q(`UPDATE @retomadas SET devida_em = $1 WHERE empresa_id = $2`, [antes(10), (await emp(tel)).id]);
+    g = (await call('GET', '/api/admin/retomadas', null, adm)).j; const a = g.itens.find(x => x.telefone === T[0]); assert(a && a.dias_atraso >= 10 && /ano que vem/.test(a.resposta) && a.resumo === 'Só no ano que vem.', JSON.stringify(g.itens[0]));
+    assert((await ROT.pendencias(db)).empresas_para_retomar >= 3);
+    // adiar tira da lista e remarca; feita e encerrar fecham; nao fecha duas vezes
+    const idA = a.id, idB = g.itens.find(x => x.telefone === T[1]).id, idC = g.itens.find(x => x.telefone === T[2]).id;
+    assert.strictEqual((await call('POST', `/api/admin/retomadas/${idA}/adiar`, { dias: 30 }, adm)).s, 200); assert(dia((await ret(T[0]))[0]) >= 29);
+    assert.strictEqual((await call('POST', `/api/admin/retomadas/${idB}/feita`, {}, adm)).s, 200); assert.strictEqual((await call('POST', `/api/admin/retomadas/${idB}/feita`, {}, adm)).s, 409);
+    assert.strictEqual((await call('POST', `/api/admin/retomadas/${idC}/encerrar`, {}, adm)).s, 200);
+    g = (await call('GET', '/api/admin/retomadas', null, adm)).j; assert.strictEqual(g.itens.filter(x => [T[0], T[1], T[2]].includes(x.telefone)).length, 0);
+    // a empresa voltou a falar, ou parou, ou recusou: o lembrete nao aparece
+    await entra(T[3], 'Agora não', { classe: 'agora_nao', resumo: '', retomar_dias: 30, fonte: 'regra' }); await entra(T[4], 'Agora não', { classe: 'agora_nao', resumo: '', retomar_dias: 30, fonte: 'regra' });
+    for (const tel of [T[3], T[4]]) { const id = (await emp(tel)).id; await db.q(`UPDATE @retomadas SET devida_em = $1, created_at = $2 WHERE empresa_id = $3`, [antes(1), antes(2), id]); await db.q(`UPDATE @empresa_msgs SET created_at = $1 WHERE empresa_id = $2`, [antes(3), id]); }
+    g = (await call('GET', '/api/admin/retomadas', null, adm)).j; assert.strictEqual(g.itens.filter(x => [T[3], T[4]].includes(x.telefone)).length, 2);
+    await entra(T[3], 'Pensamos melhor, temos interesse', { classe: 'interesse', resumo: '', retomar_dias: 0, fonte: 'regra' }); await db.q(`UPDATE @empresas SET status = 'recusada' WHERE id = $1`, [(await emp(T[4])).id]);
+    g = (await call('GET', '/api/admin/retomadas', null, adm)).j; assert.strictEqual(g.itens.filter(x => [T[3], T[4]].includes(x.telefone)).length, 0);
+  });
   await t('regra do fluxo: WhatsApp so depois da interacao nas redes; Interagir conclui a empresa com um toque', async () => {
     const db = await getDb(), uid = () => require('crypto').randomUUID();
     await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, exige_interacao: true }, adm);

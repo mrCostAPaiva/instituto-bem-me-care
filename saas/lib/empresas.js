@@ -768,6 +768,34 @@ function register(c) {
     await evento(db, user, 'opiniao_ia', e.id, { msg: m.id, nota: o.nota, pontos: o.pontos.map(x => x.tipo) });
     return { opiniao: { nota: o.nota, pontos: o.pontos, em: reg.em } };
   });
+  /* ---- lembrete de retomada: quem disse "agora nao" volta para a equipe na data combinada; so lembra, nunca envia ---- */
+  const RET_COND = "r.status = 'aberta' AND r.devida_em <= $1 AND e.anonimizada = 0 AND e.status NOT IN ('suprimida','recusada','apoiadora') AND NOT EXISTS (SELECT 1 FROM @supressao s WHERE s.canal = 'empresa' AND s.chave = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'entrada' AND m.created_at > r.created_at)";
+  route('GET', '/api/admin/retomadas', adminOnly, async ({ db }) => {
+    const agora = nowIso();
+    const rows = await db.q(`SELECT r.id AS rid, r.empresa_id, r.msg_id, r.devida_em, r.created_at AS pedida_em FROM @retomadas r JOIN @empresas e ON e.id = r.empresa_id WHERE ${RET_COND} ORDER BY r.devida_em LIMIT 60`, [agora]);
+    const itens = [];
+    for (const r of rows) {
+      const e = await get(db, r.empresa_id); if (await paradaEmpresa(db, e)) continue;
+      const m = r.msg_id ? (await db.q(`SELECT texto, classe_info FROM @empresa_msgs WHERE id = $1`, [r.msg_id]))[0] : null; let info = {}; try { info = JSON.parse((m && m.classe_info) || '{}'); } catch (x) { info = {}; }
+      itens.push({ id: r.rid, empresa_id: e.id, empresa: e.nome, cidade: e.cidade || null, telefone: e.telefone || null, contato: e.contato_nome || null, devida_em: r.devida_em, dias_atraso: Math.max(0, Math.floor((Date.now() - Date.parse(r.devida_em)) / 864e5)), pedida_em: r.pedida_em, resposta: m ? String(m.texto).slice(0, 300) : '', resumo: info.resumo || '' });
+    }
+    const prox = await db.q(`SELECT MIN(r.devida_em) AS d, COUNT(*) AS c FROM @retomadas r JOIN @empresas e ON e.id = r.empresa_id WHERE r.status = 'aberta' AND r.devida_em > $1 AND e.anonimizada = 0`, [agora]);
+    return { itens, total: itens.length, aguardando_data: num(prox[0].c), proxima_em: prox[0].d || null };
+  });
+  const fechaRetomada = (acao) => async ({ db, user, params, body }) => {
+    const r = (await db.q(`SELECT * FROM @retomadas WHERE id = $1`, [params.id]))[0];
+    if (!r) throw new HttpError(404, 'Lembrete não encontrado.'); if (r.status !== 'aberta') throw new HttpError(409, 'Este lembrete já foi resolvido.');
+    if (acao === 'adiar') {
+      const dias = Math.max(7, Math.min(365, Number(body && body.dias) || 30));
+      await db.q(`UPDATE @retomadas SET devida_em = $1 WHERE id = $2`, [new Date(Date.now() + dias * 864e5).toISOString(), r.id]);
+      await evento(db, user, 'retomada_adiada', r.empresa_id, { retomada: r.id, dias }); return { ok: true, dias };
+    }
+    await db.q(`UPDATE @retomadas SET status = $1, resolvida_em = $2, nota = $3 WHERE id = $4`, [acao === 'feita' ? 'feita' : 'encerrada', nowIso(), str(body && body.nota, 300) || null, r.id]);
+    await evento(db, user, acao === 'feita' ? 'retomada_feita' : 'retomada_encerrada', r.empresa_id, { retomada: r.id }); return { ok: true };
+  };
+  route('POST', '/api/admin/retomadas/:id/feita', adminOnly, fechaRetomada('feita'));
+  route('POST', '/api/admin/retomadas/:id/adiar', adminOnly, fechaRetomada('adiar'));
+  route('POST', '/api/admin/retomadas/:id/encerrar', adminOnly, fechaRetomada('encerrar'));
   route('GET', '/api/admin/aprendizado', adminOnly, async ({ db }) => {
     const desde = new Date(Date.now() - 30 * 864e5).toISOString();
     const rows = await db.q(`SELECT acao, canal, motivo, opiniao_nota FROM @msg_feedback WHERE created_at >= $1`, [desde]);
@@ -1077,6 +1105,12 @@ async function aplicarClasse(db, e, msgId, cl, audit) {
   if (cl.classe === 'interesse' && ['nova', 'em_analise', 'aprovada', 'contatada'].includes(e.status)) sets.push(`status = 'interessada'`);
   if (cl.classe === 'recusa' && !['apoiadora', 'suprimida', 'recusada'].includes(e.status)) sets.push(`status = 'recusada'`);
   if (sets.length) await db.q(`UPDATE @empresas SET ${sets.join(', ')}, updated_at = $1 WHERE id = $2`, [nowIso(), e.id]);
+  /* "agora nao": o sistema lembra a equipe na data (o prazo dito pela empresa; sem prazo, 60 dias). Nao envia nada. */
+  if (cl.classe === 'agora_nao') {
+    const dias = Math.max(14, Math.min(730, Number(cl.retomar_dias) || 60));
+    await db.q(`UPDATE @retomadas SET status = 'substituida', resolvida_em = $1 WHERE empresa_id = $2 AND status = 'aberta'`, [nowIso(), e.id]);
+    await db.q(`INSERT INTO @retomadas (id, empresa_id, msg_id, devida_em, status, created_at) VALUES ($1,$2,$3,$4,'aberta',$5)`, [uid(), e.id, msgId, new Date(Date.now() + dias * 864e5).toISOString(), nowIso()]);
+  }
   await audit('classificou', e.id, { msg: msgId, classe: cl.classe, fonte: cl.fonte });
 }
 async function processarEntrada(db, payload, deps = {}) {
