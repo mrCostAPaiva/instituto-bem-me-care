@@ -720,6 +720,27 @@ function register(c) {
     }
     return itens;
   }
+  /* ---- fila de aprovacao rapida: um rascunho por vez, ja com o veredito do Juiz e a evidencia; aprovar e descartar usam as rotas de sempre ---- */
+  route('GET', '/api/admin/aprovacao', adminOnly, async ({ db }) => {
+    const rows = await db.q(`SELECT m.id FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.direcao = 'saida' AND m.status = 'rascunho' AND m.autor = 'agente' AND e.anonimizada = 0 AND e.precisa_humano = 0 ORDER BY ${PRIO}, COALESCE(e.afinidade,-1) DESC, m.created_at LIMIT 60`);
+    const total = num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.direcao = 'saida' AND m.status = 'rascunho' AND m.autor = 'agente' AND e.anonimizada = 0 AND e.precisa_humano = 0`))[0].c);
+    const itens = [];
+    for (const r of rows) {
+      const m = (await db.q(`SELECT * FROM @empresa_msgs WHERE id = $1`, [r.id]))[0], e = await get(db, m.empresa_id);
+      const jz = await julgarMsg(db, e, m), p = await podeContatar(db, e, m.canal), r0 = parseResumo(e) || {}, pers = r0.personalizacao || null;
+      itens.push({
+        id: m.id, empresa_id: e.id, empresa: e.nome, cidade: e.cidade || null, categoria: e.categoria || null, canal: m.canal, variante: m.variante || null,
+        texto: m.texto, assunto: m.assunto || null, afinidade: e.afinidade == null ? null : num(e.afinidade),
+        base: { site: !!e.site, instagram: !!e.instagram, grupo: e.site && e.instagram ? 0 : (e.site || e.instagram ? 1 : 2) },
+        evidencia: pers ? { frase: pers.frase || null, fonte: pers.fonte || null, fatos: (pers.fatos || []).map(x => x && x.texto ? x.texto : x).slice(0, 3), posts: (pers.posts || []).length } : null,
+        juiz: { aprovado: !!jz.aprovado, motivos: (jz.motivos || []).map(x => ({ codigo: x.codigo, titulo: x.titulo, detalhe: x.detalhe })) },
+        pode: p.ok ? null : p.motivo, aprovavel: !!jz.aprovado && p.ok
+      });
+    }
+    /* quem pode ser aprovado vem primeiro; dentro disso, site e Instagram antes (a ordem da consulta e mantida) */
+    itens.sort((x, y) => (y.aprovavel ? 1 : 0) - (x.aprovavel ? 1 : 0) || x.base.grupo - y.base.grupo);
+    return { total, prontas: itens.filter(x => x.aprovavel).length, itens };
+  });
   route('GET', '/api/admin/lote', adminOnly, async ({ db }) => ({ itens: await elegiveisLote(db) }));
   route('POST', '/api/admin/lote/aprovar', adminOnly, async ({ db, user, body }) => {
     const pedidos = Array.isArray(body.itens) ? body.itens.slice(0, 30) : [];

@@ -1695,6 +1695,24 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const rt = await ROT.executar(db, 'manual'); assert.strictEqual(rt.empresas.rascunhos, 0, JSON.stringify(rt.empresas));
     await call('PUT', '/api/admin/agente/config', { rascunhos_dia: 200 }, adm);
   });
+  await t('fila de aprovacao rapida: um rascunho com Juiz e evidencia, aprovar e descartar saem da fila, bloqueada vem depois', async () => {
+    const db = await getDb();
+    await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, fase: 'piloto', insta_instituto: 'institutobemmecare', exige_interacao: false, so_com_base: false, rascunhos_dia: 500 }, adm);
+    await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE direcao = 'saida' AND status = 'rascunho'`);
+    const mk = async (nome, tel, extra) => { const r = await call('POST', '/api/admin/empresas', Object.assign({ nome, telefone: tel, cidade: 'São Paulo', origem: 'manual' }, extra || {}), adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j)); return r.j.empresa ? r.j.empresa.id : r.j.id; };
+    const a = await mk('Apr Boa', '11 94444-4001', { site: 'https://tinyurl.com/aprboa', instagram: '@aprboa' }), b = await mk('Apr Barrada', '11 94444-4002'), c = await mk('Apr Descartar', '11 94444-4003');
+    for (const id of [a, b, c]) assert.strictEqual((await call('POST', `/api/admin/empresas/${id}/rascunho`, { canal: 'whatsapp' }, adm)).s, 200);
+    // a barrada: o texto passa a pedir dinheiro, o Juiz reprova
+    await db.q(`UPDATE @empresa_msgs SET texto = texto || ' Faça uma doação por Pix.' WHERE empresa_id = $1 AND status = 'rascunho'`, [b]);
+    const f = (await call('GET', '/api/admin/aprovacao', null, adm)).j;
+    assert.strictEqual(f.total, 3, JSON.stringify(f).slice(0, 300)); assert(f.prontas >= 2);
+    const it = f.itens; assert.strictEqual(it[it.length - 1].empresa_id, b, 'a barrada vem por ultimo'); assert.strictEqual(it[it.length - 1].aprovavel, false); assert(it[it.length - 1].juiz.motivos.length >= 1);
+    const boa = it.find(x => x.empresa_id === a); assert.strictEqual(boa.base.grupo, 0); assert.strictEqual(boa.aprovavel, true); assert(boa.texto && boa.juiz.aprovado === true);
+    assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${boa.id}/aprovar`, {}, adm)).s, 200);
+    const cc = it.find(x => x.empresa_id === c); assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${cc.id}/descartar`, {}, adm)).s, 200);
+    const f2 = (await call('GET', '/api/admin/aprovacao', null, adm)).j; assert.strictEqual(f2.total, 1); assert.strictEqual(f2.itens[0].empresa_id, b);
+    assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${f2.itens[0].id}/aprovar`, {}, adm)).s, 422, 'o Juiz continua barrando a aprovacao');
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();
 

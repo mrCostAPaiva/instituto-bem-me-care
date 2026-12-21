@@ -421,3 +421,9 @@ body.adm-on .bmc-fab,body.adm-on .bmc-panel{display:none!important}
 .adm .fab{background:var(--a-brand)}
 @media(max-width:480px){.adm .link-card .btns{grid-template-columns:1fr}}
 .adm-duo{align-items:start}
+
+/* fila de aprovacao rapida */
+.adm-apr-msg{margin-top:12px;padding:14px 16px;border-radius:14px;background:var(--a-bg2,#F3F6FA);border:1px solid var(--a-line,#DCE6F0);white-space:pre-wrap;line-height:1.55;font-size:15px}
+.adm-apr-bt .btn{min-height:46px}
+.adm-apr-bt .btn small{opacity:.7;font-weight:600}
+@media(max-width:480px){.adm-apr-bt .btn{flex:1 1 45%}.adm-apr-bt #ap_ok{flex:1 1 100%}}
