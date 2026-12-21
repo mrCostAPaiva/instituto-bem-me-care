@@ -19,7 +19,7 @@ const ALFA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const rcode = n => { const b = crypto.randomBytes(n); let s = ''; for (let i = 0; i < n; i++) s += ALFA[b[i] % ALFA.length]; return s; };
 const num = v => Number(v || 0);
 const hostDe = s => { try { return new URL(s).hostname.replace(/^www\./, ''); } catch (e) { return null; } };
-const AG_DEF = { ag_fase: 'piloto', ag_limite_dia: '20', ag_faq_auto: '1', ag_retencao_dias: '365', ag_auto: '1', ag_retencao_auto: '0', ag_exige_permissao: '0', ag_exige_interacao: '0', ag_espera_h: '2', ag_recente_h: '12', ag_wa_modo: 'assistido', ag_insta_instituto: '', ag_interacoes_dia: '8', ag_juiz_max_wa: '', ag_resumo_projeto: ag.RESUMO_PADRAO, ag_criterios: '' };
+const AG_DEF = { ag_fase: 'piloto', ag_limite_dia: '20', ag_faq_auto: '1', ag_retencao_dias: '365', ag_auto: '1', ag_retencao_auto: '0', ag_exige_permissao: '0', ag_exige_interacao: '0', ag_so_com_base: '0', ag_cadastro_auto: '1', ag_rascunhos_dia: '200', ag_espera_h: '2', ag_recente_h: '12', ag_wa_modo: 'assistido', ag_insta_instituto: '', ag_interacoes_dia: '8', ag_juiz_max_wa: '', ag_resumo_projeto: ag.RESUMO_PADRAO, ag_criterios: '' };
 async function cfgAg(db) {
   const c = Object.assign({}, AG_DEF);
   (await db.q(`SELECT chave, valor FROM @config`)).forEach(r => { if (r.chave in AG_DEF) c[r.chave] = r.valor; });
@@ -273,7 +273,7 @@ function register(c) {
     const q = async sql => num((await db.q(sql))[0].c);
     const cgA = await cfgAg(db);
     return {
-      fase: cgA.ag_fase, limite_dia: num(cgA.ag_limite_dia), exige_permissao: cgA.ag_exige_permissao === '1', exige_interacao: cgA.ag_exige_interacao === '1', interacoes_pendentes: await q(`SELECT COUNT(*) AS c FROM @empresa_interacoes WHERE status = 'pendente'`),
+      fase: cgA.ag_fase, limite_dia: num(cgA.ag_limite_dia), exige_permissao: cgA.ag_exige_permissao === '1', exige_interacao: cgA.ag_exige_interacao === '1', cadastro_auto: cgA.ag_cadastro_auto !== '0', so_com_base: cgA.ag_so_com_base === '1', rascunhos_dia: num(cgA.ag_rascunhos_dia), interacoes_pendentes: await q(`SELECT COUNT(*) AS c FROM @empresa_interacoes WHERE status = 'pendente'`),
       ia: String(process.env.ANTHROPIC_API_KEY || '').trim().length > 10,
       whatsapp: { modo: modoWa(cgA), configurado: wa.configurado(), template: wa.templateNome('sem'), webhook: base() + '/api/webhook/whatsapp', verify_token: !!String(process.env.WHATSAPP_VERIFY_TOKEN || '').trim(), app_secret: !!String(process.env.WHATSAPP_APP_SECRET || '').trim() },
       templates: wa.VARIANTES.map(v => ({ variante: v, nome: wa.templateNome(v), texto: ag.TEXTO_WA[v] })),
@@ -294,7 +294,7 @@ function register(c) {
     return { empresas: await db.q(`SELECT id, codigo, nome, cidade, categoria, contato_nome, campanha, origem, status, afinidade, precisa_humano, cons_email_at, cons_whatsapp_at, permissao_via, instagram, facebook, created_at FROM @empresas WHERE ${w.join(' AND ')} ORDER BY precisa_humano DESC, COALESCE(afinidade,-1) DESC, created_at DESC LIMIT 200`, p),
       campanhas: (await db.q(`SELECT DISTINCT campanha FROM @empresas WHERE campanha IS NOT NULL AND anonimizada = 0 ORDER BY campanha LIMIT 50`)).map(r => r.campanha) };
   });
-  route('POST', '/api/admin/empresas', adminOnly, async ({ db, user, body }) => {
+  const cadastrarEmpresa = async (db, user, body) => {
     const pid = str(body.place_id, 200), doGoogle = body.origem === 'google_places' && !!pid;
     /* vindo do Google, a identidade e o place_id: telefone ou site fora do padrao nao barram o cadastro (so deixam de ser gravados) */
     const bruto = Object.assign({}, body), descartados = [];
@@ -312,7 +312,9 @@ function register(c) {
     if (rIg || rFb) await toca(db, r.id, 'instagram = $1, facebook = $2', [rIg, rFb]);
     await evento(db, user, 'cadastro_manual', r.id, descartados.length ? { descartados } : {});
     return Object.assign({}, r, descartados.length ? { aviso: 'Cadastrada sem ' + descartados.join(' e ') + ' (o dado do Google não tinha formato válido).' } : {});
-  });
+  };
+  _rot.cadastrar = cadastrarEmpresa;
+  route('POST', '/api/admin/empresas', adminOnly, async ({ db, user, body }) => cadastrarEmpresa(db, user, body));
   route('GET', '/api/admin/empresas/:id', adminOnly, async ({ db, params }) => {
     const e = await get(db, params.id);
     const msgs = await db.q(`SELECT id, canal, direcao, texto, assunto, status, autor, aprovado_por, erro, created_at, enviada_em, variante FROM @empresa_msgs WHERE empresa_id = $1 ORDER BY created_at ASC LIMIT 200`, [e.id]);
@@ -390,6 +392,9 @@ function register(c) {
     if (body.auto !== undefined) out.ag_auto = body.auto ? '1' : '0';
     if (body.exige_permissao !== undefined) out.ag_exige_permissao = body.exige_permissao ? '1' : '0';
     if (body.exige_interacao !== undefined) out.ag_exige_interacao = body.exige_interacao ? '1' : '0';
+    if (body.cadastro_auto !== undefined) out.ag_cadastro_auto = body.cadastro_auto ? '1' : '0';
+    if (body.so_com_base !== undefined) out.ag_so_com_base = body.so_com_base ? '1' : '0';
+    if (body.rascunhos_dia !== undefined) { const n = Number(body.rascunhos_dia); if (!Number.isInteger(n) || n < 0 || n > 5000) throw bad('O teto diário de rascunhos deve estar entre 0 e 5000.'); out.ag_rascunhos_dia = String(n); }
     if (body.espera_h !== undefined) { const n = Number(body.espera_h); if (!Number.isInteger(n) || n < 0 || n > 720) throw bad('A espera deve estar entre 0 e 720 horas.'); out.ag_espera_h = String(n); }
     if (body.wa_modo !== undefined) { if (!['assistido', 'api'].includes(body.wa_modo)) throw bad('Modo inválido.'); out.ag_wa_modo = body.wa_modo; }
     if (body.juiz_max_wa !== undefined) { const n = Number(body.juiz_max_wa); if (!Number.isInteger(n) || n < 200 || n > 1024) throw bad('O tamanho máximo deve estar entre 200 e 1024 caracteres.'); out.ag_juiz_max_wa = String(n); }
@@ -821,26 +826,29 @@ function register(c) {
   };
   /* ---------- rascunhos de WhatsApp em lote: as mesmas regras da rotina (passo 3), sem o teto de 10 por rodada ----------
      So gera RASCUNHO (nada e enviado; a equipe aprova cada mensagem). Respeita o fluxo: empresa com redes so entra depois das interacoes feitas e da espera. */
-  function filtroLote(ignorar, corte, exige) {
+  function filtroLote(ignorar, corte, exige, soBase) {
     const p = [corte], ig = (ignorar || []).slice(0, 500).filter(x => typeof x === 'string' && /^[\w-]{1,64}$/.test(x));
     ig.forEach(x => p.push(x));
     const nots = ig.length ? ` AND e.id NOT IN (${ig.map((_, i) => '$' + (i + 2)).join(',')})` : '';
     const redes = exige ? ` AND ((instagram IS NULL AND facebook IS NULL) OR (EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id AND (i.status = 'pendente' OR i.feita_em >= $1))))` : ` AND $1 <> ''`;
-    return { p, w: `FROM @empresas e WHERE anonimizada = 0 AND status IN ('nova','em_analise','aprovada') AND telefone IS NOT NULL AND NOT EXISTS (SELECT 1 FROM @supressao s WHERE s.canal = 'empresa' AND s.chave = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'saida' AND m.autor = 'agente')${redes}${nots}` };
+    return { p, w: `FROM @empresas e WHERE anonimizada = 0 AND status IN ('nova','em_analise','aprovada') AND telefone IS NOT NULL AND NOT EXISTS (SELECT 1 FROM @supressao s WHERE s.canal = 'empresa' AND s.chave = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'saida' AND m.autor = 'agente')${redes}${soBase ? ' AND (site IS NOT NULL OR instagram IS NOT NULL)' : ''}${nots}` };
   }
+  const PRIO = `(CASE WHEN site IS NOT NULL AND instagram IS NOT NULL THEN 0 WHEN site IS NOT NULL OR instagram IS NOT NULL THEN 1 ELSE 2 END)`;
   const corteLote = cg => new Date(Date.now() - num(cg.ag_espera_h) * 36e5).toISOString();
   route('GET', '/api/admin/rascunhos-lote', adminOnly, async ({ db }) => {
-    const cg = await cfgAg(db), f = filtroLote([], corteLote(cg), cg.ag_exige_interacao === '1');
-    return { elegiveis: num((await db.q(`SELECT COUNT(*) AS c ${f.w}`, f.p))[0].c), instagram_instituto: !!String(cg.ag_insta_instituto || '').trim(), exige_interacao: cg.ag_exige_interacao === '1' };
+    const cg = await cfgAg(db), f = filtroLote([], corteLote(cg), cg.ag_exige_interacao === '1', cg.ag_so_com_base === '1');
+    const t = { 0: 0, 1: 0, 2: 0 }; for (const r of await db.q(`SELECT ${PRIO} AS t, COUNT(*) AS c ${f.w} GROUP BY 1`, f.p)) t[num(r.t)] = num(r.c);
+    const so = cg.ag_so_com_base === '1', total = t[0] + t[1] + (so ? 0 : t[2]);
+    return { elegiveis: total, site_e_instagram: t[0], um_dos_dois: t[1], sem_base: t[2], so_com_base: so, instagram_instituto: !!String(cg.ag_insta_instituto || '').trim(), exige_interacao: cg.ag_exige_interacao === '1' };
   });
   /* O lote e autonomo: le o site da empresa quando falta, personaliza com site e Instagram (API oficial) e, sem base nenhuma para personalizar,
      usa o modelo generico aprovado (sem inventar fato). Nada e enviado: so RASCUNHO, que passa pelo Juiz e pela aprovacao humana. */
   route('POST', '/api/admin/rascunhos-lote', adminOnly, async ({ db, user, body }) => {
     const cg = await cfgAg(db);
     if (!String(cg.ag_insta_instituto || '').trim()) throw new HttpError(409, 'Cadastre o @ oficial do Instagram do Instituto em Ajustes: a mensagem de abordagem o cita.', { codigo: 'sem_insta' });
-    const lim = Math.max(1, Math.min(25, Number(body && body.limite) || 25)), ignorar = Array.isArray(body && body.ignorar) ? body.ignorar : [], exige = cg.ag_exige_interacao === '1';
-    const f = filtroLote(ignorar, corteLote(cg), exige);
-    const cand = await db.q(`SELECT * ${f.w} ORDER BY COALESCE(afinidade,-1) DESC, created_at LIMIT ${lim}`, f.p);
+    const lim = Math.max(1, Math.min(25, Number(body && body.limite) || 25)), ignorar = Array.isArray(body && body.ignorar) ? body.ignorar : [], exige = cg.ag_exige_interacao === '1', soBase = cg.ag_so_com_base === '1';
+    const f = filtroLote(ignorar, corteLote(cg), exige, soBase);
+    const cand = await db.q(`SELECT * ${f.w} ORDER BY ${PRIO}, COALESCE(afinidade,-1) DESC, created_at LIMIT ${lim}`, f.p);
     const out = { criados: 0, genericos: 0, sites_lidos: 0, reprovados_juiz: 0, falhas: [], parar: false }, t0 = Date.now();
     for (let e of cand) {
       if (Date.now() - t0 > 40000) break;
@@ -858,7 +866,7 @@ function register(c) {
         out.falhas.push(e.id);
       }
     }
-    const f2 = filtroLote(ignorar.concat(out.falhas), corteLote(cg), exige);
+    const f2 = filtroLote(ignorar.concat(out.falhas), corteLote(cg), exige, soBase);
     out.restantes = num((await db.q(`SELECT COUNT(*) AS c ${f2.w}`, f2.p))[0].c);
     await audit(db, user, 'rascunhos.lote', String(out.criados), { genericos: out.genericos, falhas: out.falhas.length });
     return out;
@@ -869,18 +877,29 @@ function register(c) {
   route('POST', '/api/admin/interacoes/:id/pular', adminOnly, fechaInteracao('pulada'));
 
   /* ---------- rotina automatica: prepara o trabalho; a decisao de contato continua humana ---------- */
-  _rot.empresas = async function (db) {
+  _rot.empresas = async function (db, opts) {
+    const ate = (opts && opts.ate) || Date.now() + 40000;
     const cg = await cfgAg(db), out = { ativa: cg.ag_auto !== '0', lidas: 0, rascunhos: 0, enviadas: 0, anonimizadas: 0, erros: 0 };
     if (!out.ativa) return out;
     const setentaDias = new Date(Date.now() - 7 * 864e5).toISOString();
     // 1) le o site oficial das empresas ainda nao analisadas (nova tentativa so apos 7 dias se falhou)
-    const pend = await db.q(`SELECT * FROM @empresas WHERE anonimizada = 0 AND site IS NOT NULL AND status NOT IN ('suprimida','recusada') AND (resumo_em IS NULL OR (resumo_modo = 'falhou' AND resumo_em < $1)) ORDER BY created_at LIMIT 5`, [setentaDias]);
+    const sqlPend = `FROM @empresas WHERE anonimizada = 0 AND site IS NOT NULL AND status NOT IN ('suprimida','recusada') AND (resumo_em IS NULL OR (resumo_modo = 'falhou' AND resumo_em < $1))`;
+    // 0) cadastro automatico dos achados das campanhas de varredura que o dono iniciou (cadastrar nao e contatar: o contato segue as mesmas travas)
+    out.cadastradas = 0;
+    if (cg.ag_cadastro_auto !== '0') {
+      const ach = await db.q(`SELECT a.place_id, a.nome, a.site, a.telefone, v.cidade, v.nome AS camp FROM @varredura_achados a JOIN @varreduras v ON v.id = a.varredura_id WHERE v.iniciada_em IS NOT NULL AND NOT EXISTS (SELECT 1 FROM @empresas e WHERE e.place_id = a.place_id) ORDER BY a.created_at LIMIT 200`);
+      for (const a of ach) { if (Date.now() > ate - 20000) break; try { await cadastrarEmpresa(db, null, { nome: a.nome, cidade: a.cidade || '', origem: 'google_places', place_id: a.place_id, site: a.site || '', telefone: a.telefone || '', nota: 'Campanha: ' + a.camp }); out.cadastradas++; } catch (err) { if (!(err && err.status === 409)) out.erros++; } }
+    }
+    // 1) le o site oficial das empresas ainda nao analisadas, em rodadas ate o prazo (nova tentativa so apos 7 dias se falhou)
+    for (let rod = 0; rod < 30 && Date.now() < ate - 15000; rod++) {
+    const pend = await db.q(`SELECT * ${sqlPend} ORDER BY created_at LIMIT 5`, [setentaDias]); if (!pend.length) break;
     for (const e of pend) {
       // link de delivery ou encurtador: nao e lido (nem conta como erro); fica marcado como ignorado e a empresa segue o fluxo
       const nl = ag.siteNaoLegivel(e.site);
       if (nl) { await toca(db, e.id, `resumo_em = $1, resumo_modo = 'ignorado', resumo_fonte = $2`, [nowIso(), nl.slice(0, 160)]); out.sites_ignorados = (out.sites_ignorados || 0) + 1; continue; }
       try { await enriquecerEmpresa(db, e, null); out.lidas++; }
       catch (err) { out.erros++; await toca(db, e.id, `resumo_em = $1, resumo_modo = 'falhou', resumo_fonte = $2`, [nowIso(), String(err.message || 'falha').slice(0, 160)]); }
+    }
     }
     // 2) empresas com Instagram ou Facebook: cria as tarefas de interacao (curtir e comentar) para a equipe fazer no aplicativo, em ritmo diario limitado
     const ontem = new Date(Date.now() - 864e5).toISOString();
@@ -904,15 +923,20 @@ function register(c) {
     //    (sem telefone nao ha WhatsApp; rascunho descartado nao volta; a equipe ainda aprova cada mensagem)
     const corte = new Date(Date.now() - num(cg.ag_espera_h) * 36e5).toISOString();
     const exI = cg.ag_exige_interacao === '1';
-    const cand = await db.q(`SELECT * FROM @empresas e WHERE anonimizada = 0 AND status IN ('nova','em_analise','aprovada') AND NOT EXISTS (SELECT 1 FROM @supressao s WHERE s.canal = 'empresa' AND s.chave = e.id) AND (resumo_em IS NOT NULL OR site IS NULL) AND (telefone IS NOT NULL OR cons_email_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'saida' AND m.autor = 'agente') AND ($2 = 0 OR (instagram IS NULL AND facebook IS NULL) OR (EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id AND (i.status = 'pendente' OR i.feita_em >= $1)))) ORDER BY afinidade DESC, created_at LIMIT 50`, [corte, exI ? 1 : 0]);
+    const soB = cg.ag_so_com_base === '1' ? ' AND (site IS NOT NULL OR instagram IS NOT NULL)' : '';
+    const cand = await db.q(`SELECT * FROM @empresas e WHERE anonimizada = 0 AND status IN ('nova','em_analise','aprovada') AND NOT EXISTS (SELECT 1 FROM @supressao s WHERE s.canal = 'empresa' AND s.chave = e.id) AND (resumo_em IS NOT NULL OR site IS NULL) AND (telefone IS NOT NULL OR cons_email_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'saida' AND m.autor = 'agente') AND ($2 = 0 OR (instagram IS NULL AND facebook IS NULL) OR (EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id AND (i.status = 'pendente' OR i.feita_em >= $1)))) ${soB} ORDER BY ${PRIO}, afinidade DESC, created_at LIMIT 50`, [corte, exI ? 1 : 0]);
+    const hoje = num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND autor = 'agente' AND created_at > $1`, [new Date(Date.now() - 864e5).toISOString()]))[0].c), capDia = Math.max(0, num(cg.ag_rascunhos_dia) - hoje);
+    out.rascunhos_hoje = hoje; out.teto_rascunhos_dia = num(cg.ag_rascunhos_dia);
     const tR = Date.now();
     for (const e of cand) {
-      if (Date.now() - tR > 40000) break;
+      if (Date.now() > ate - 5000 || out.rascunhos >= capDia) break;
       for (const canal of ['whatsapp', 'email']) {
         if (!(await podeContatar(db, e, canal)).ok) continue;
         try { await criarRascunho(db, e, canal, null, { generico: true }); out.rascunhos++; break; } catch (err) { if (err.extra && err.extra.codigo === 'sem_insta') { out.sem_insta_instituto = (out.sem_insta_instituto || 0) + 1; break; } if (err.extra && err.extra.codigo === 'sem_personalizacao') { out.sem_base = (out.sem_base || 0) + 1; continue; } out.erros++; }
       }
     }
+    // o que ainda resta (a rotina se encadeia enquanto houver trabalho e prazo)
+    out.restam = { sites: num((await db.q(`SELECT COUNT(*) AS c ${sqlPend}`, [setentaDias]))[0].c), rascunhos: capDia - out.rascunhos > 0 ? num((await db.q(`SELECT COUNT(*) AS c FROM @empresas e WHERE anonimizada = 0 AND status IN ('nova','em_analise','aprovada') AND NOT EXISTS (SELECT 1 FROM @supressao s WHERE s.canal = 'empresa' AND s.chave = e.id) AND (resumo_em IS NOT NULL OR site IS NULL) AND (telefone IS NOT NULL OR cons_email_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'saida' AND m.autor = 'agente') AND ($2 = 0 OR (instagram IS NULL AND facebook IS NULL) OR (EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id AND (i.status = 'pendente' OR i.feita_em >= $1)))) ${soB}`, [corte, exI ? 1 : 0]))[0].c) : 0, achados: cg.ag_cadastro_auto !== '0' ? num((await db.q(`SELECT COUNT(*) AS c FROM @varredura_achados a JOIN @varreduras v ON v.id = a.varredura_id WHERE v.iniciada_em IS NOT NULL AND NOT EXISTS (SELECT 1 FROM @empresas e WHERE e.place_id = a.place_id)`))[0].c) : 0 };
     // 4) envia as mensagens JA APROVADAS pela equipe que ficaram esperando limite diario ou configuracao (so em horario comercial)
     const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
     if (h >= 8 && h < 20 && wa.configurado() && modoWa(cg) === 'api') {
@@ -1005,4 +1029,4 @@ async function webhook(raw, assinatura) {
   try { return { status: 200, corpo: Object.assign({ ok: true }, await processarEntrada(db, payload)) }; }
   catch (e) { console.error('wa.webhook', e && e.stack || e); return { status: 500, corpo: { erro: 'Erro ao processar.' } }; }
 }
-module.exports = { rotina: db => _rot.empresas(db), register, webhook, verificarDesafio, processarEntrada, podeContatar, suprimir, pararEmpresa, ligarDoacao, aoConfirmar, TXT_EMAIL, TXT_WA };
+module.exports = { rotina: (db, opts) => _rot.empresas(db, opts), register, webhook, verificarDesafio, processarEntrada, podeContatar, suprimir, pararEmpresa, ligarDoacao, aoConfirmar, TXT_EMAIL, TXT_WA };
