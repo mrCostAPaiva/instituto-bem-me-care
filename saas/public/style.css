@@ -342,3 +342,38 @@ body.adm-on .bmc-fab,body.adm-on .bmc-panel{display:none!important}
 .adm details.adm-setup>summary:hover{background:#F8FAFD}
 .adm .kpi{min-width:0}.adm .kpi b{font-size:clamp(19px,5.2vw,26px);overflow-wrap:anywhere}
 @media(max-width:559px){.adm .kpi{padding:12px 14px}.adm .kpis{gap:8px}}
+
+/* ---- Ficha da empresa (fase 3) ---- */
+.adm .adm-back{display:inline-flex;align-items:center;gap:6px;font:600 13px var(--a-sans);color:var(--a-muted);text-decoration:none;margin-bottom:10px}
+.adm .adm-back:hover{color:var(--a-brand)}
+.adm-fh{display:grid;grid-template-columns:56px minmax(0,1fr);gap:4px 14px;align-items:center}
+.adm .adm-fh .adm-av{grid-area:auto;width:56px;height:56px;border-radius:14px;font-size:18px}
+.adm-fh h2{overflow-wrap:anywhere}
+.adm-fh-p{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.adm-fh-a{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.adm-fg{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px;align-items:start}
+.adm-fg>div{min-width:0;display:flex;flex-direction:column;gap:12px}
+.adm .adm-fg .card{margin-top:0}
+.adm-kv{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-top:1px solid var(--a-line2);font-size:13.5px}
+.adm-kv:first-child{border-top:0}
+.adm-kv span{color:var(--a-muted);flex:none}
+.adm-kv b{font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere}
+.adm-chk{display:flex;align-items:center;gap:9px;font:600 13.5px var(--a-sans);padding:5px 0}
+.adm-chk i{width:9px;height:9px;border-radius:50%;background:#C5CEDB;flex:none}
+.adm-chk.ok i{background:#2f6b1f}.adm-chk.no{color:var(--a-muted)}
+.adm-msg,.adm-sty{border:1px solid var(--a-line);border-radius:12px;padding:14px;margin-top:12px;background:#fff}
+.adm-sty{margin-top:8px;padding:12px}
+.adm-msgt{margin-top:8px;padding:12px;background:#F7F9FC;border-radius:10px;white-space:pre-wrap;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.adm-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.adm-juiz{margin-top:10px;padding:9px 12px;border-radius:10px;font-size:13px;display:flex;flex-direction:column;gap:3px}
+.adm-juiz.ok{background:var(--a-ok-bg);color:var(--a-ok)}
+.adm-juiz.no{background:#FDECEA;color:#8C1D18;border:1px solid #F2C7C3}
+.adm-juiz ul{margin:4px 0 0 18px;padding:0}.adm-juiz p{margin:4px 0 0;opacity:.85}
+.adm-sec{margin-top:18px}.adm-sec-h{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.adm-sec-h b{font:650 14px var(--a-sans)}
+.adm-det>summary{list-style:none;cursor:pointer;font:650 15.5px var(--a-sans);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.adm-det>summary::-webkit-details-marker{display:none}
+.adm-det>summary:after{content:"+";margin-left:auto;font-size:20px;color:var(--a-muted)}
+.adm-det[open]>summary:after{content:"\2212"}
+.adm-det[open]>summary{margin-bottom:12px}
+@media(min-width:760px){.adm-fh{grid-template-columns:56px minmax(0,1fr) auto}.adm-fh-a{grid-column:auto;margin:0;justify-content:flex-end}}
+@media(min-width:1100px){.adm-fg{grid-template-columns:minmax(0,1fr) 340px}}
