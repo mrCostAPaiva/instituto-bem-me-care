@@ -90,7 +90,7 @@ const ADM_AREAS = [
   { id: 'empresas', nome: 'Empresas', ic: 'building', grupo: 'Operação', itens: [['agente', 'Empresas'], ['rascunhos', 'Acompanhamento'], ['qualidade', 'Qualidade dos dados'], ['funil', 'Funil'], ['varreduras', 'Campanhas'], ['interagir', 'Interagir nas redes'], ['envio', 'Enviar WhatsApp']] },
   { id: 'caixa', nome: 'Caixa', ic: 'inbox', grupo: 'Operação', itens: [['redes', 'Redes sociais'], ['mensagens', 'Mensagens']] },
   { id: 'comunidade', nome: 'Comunidade', ic: 'users', grupo: 'Gestão', itens: [['amigos', 'Amigos'], ['doacoes', 'Doações'], ['bens', 'Bens'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões']] },
-  { id: 'sistema', nome: 'Sistema', ic: 'gear', grupo: 'Gestão', itens: [['ajustes', 'Ajustes'], ['auditoria', 'Auditoria']] }
+  { id: 'sistema', nome: 'Sistema', ic: 'gear', grupo: 'Gestão', itens: [['ajustes', 'Ajustes'], ['dpo', 'Privacidade (DPO)'], ['auditoria', 'Auditoria']] }
 ];
 let _snCache = null, _snAt = 0;
 const admSeg = () => (((location.hash || '').split('?')[0].split('/')[2]) || 'resumo');
@@ -831,6 +831,37 @@ async function vAdmFila() {
   try { await carrega(); } catch (e) { adminShell('resumo', `<p class="err">${esc(e.message || 'Erro ao carregar')}</p>`); }
 }
 
+/* Tela do DPO: o que o sistema guarda, pedidos de titulares, lista de saida, retencao e busca de titular. So le e organiza; nao decide nada. */
+async function vAdmDpo() {
+  adminShell('dpo', '<div class="sk"></div>');
+  let d; try { d = await api('GET', '/api/admin/dpo'); } catch (e) { return adminShell('dpo', `<p class="err" style="display:block">${esc(e.message || 'Erro ao carregar')}</p>`); }
+  const dt = i => (i ? new Date(i).toLocaleString('pt-BR') : '–'), n = x => Number(x || 0).toLocaleString('pt-BR');
+  const AC = { 'empresa.anonimizar': 'Empresa anonimizada', 'empresa.retencao': 'Limpeza por prazo', 'empresa.mesclar': 'Cadastros mesclados', 'empresa.parar_global': 'Pedido de parar', 'exclusao.atendida': 'Exclusão (Meta) marcada como atendida', 'empresa.dpo_busca': 'Busca de titular' };
+  const ex = d.exclusoes, sc = d.lista_de_saida.por_canal;
+  adminShell('dpo', `<div class="adm-hello"><div><h2>Privacidade (DPO)</h2><p>O que o sistema guarda, pedidos de titulares e prazos. Esta tela só mostra e organiza: quem decide é o DPO.</p></div></div>
+  <div class="kpis"><div class="kpi"><b>${ex.pendentes}</b><span>Pedidos de exclusão em aberto</span></div><div class="kpi"><b>${n(d.lista_de_saida.total)}</b><span>Na lista de saída</span></div><div class="kpi"><b>${n(d.retencao.elegiveis)}</b><span>Aguardando anonimização por prazo</span></div><div class="kpi"><b>${n(d.doacoes_com_documento)}</b><span>Doações com CPF/CNPJ guardado</span></div></div>
+  <div class="card"><h3>Buscar um titular</h3><p class="small muted">Digite e-mail, telefone, CNPJ/CPF ou nome para ver onde essa pessoa ou empresa aparece. Os dados saem mascarados. A consulta em si não é gravada, só o fato de a busca ter sido feita.</p><div class="row" style="gap:8px;flex-wrap:wrap"><input id="dp_q" placeholder="e-mail, telefone, CNPJ/CPF ou nome" style="flex:1;min-width:200px" autocomplete="off"><button class="btn btn-green" id="dp_b">Buscar</button></div><p class="err" id="dp_er" role="alert"></p><div id="dp_r"></div></div>
+  <div class="card"><h3>Pedidos de exclusão de dados (Meta)</h3>${ex.itens.length ? `<div class="adm-list">${ex.itens.map(x => `<div class="adm-row"><span>${dt(x.em)} · código ${esc(x.codigo)}</span><span class="pill ${x.status === 'atendida' ? 'green' : 'red'}">${x.status === 'atendida' ? 'Atendido em ' + dt(x.atendida_em) : 'Em aberto há ' + x.dias_em_aberto + ' dia(s)'}</span></div>`).join('')}</div>` : '<p class="muted">Nenhum pedido recebido.</p>'}<p class="small muted" style="margin-top:8px">O sistema não apaga nada sozinho por esses pedidos. A equipe trata e dá baixa em <a href="#/admin/redes">Caixa > Redes sociais</a>, conforme a orientação do DPO.</p></div>
+  <div class="card"><h3>Lista de saída</h3><p class="small">${Object.keys(sc).length ? Object.keys(sc).map(k => `${esc(k)}: <b>${n(sc[k])}</b>`).join(' · ') : 'Vazia.'}</p><p class="small muted">Quem pediu para parar. É guardada de propósito para impedir novo contato e nunca é apagada pelo sistema.</p></div>
+  <div class="card"><h3>Prazo de guarda das empresas</h3><p class="small">${d.retencao.automatica ? 'Limpeza automática <b>ligada</b>' : 'Limpeza automática <b>desligada</b>'}: cadastros que recusaram ou pediram para sair há mais de <b>${d.retencao.dias}</b> dias. Aguardando agora: <b>${n(d.retencao.elegiveis)}</b>.</p><p class="small muted">Ajuste o prazo e a limpeza automática em <a href="#/admin/agente">Empresas</a> > Ajustes do agente.</p></div>
+  <div class="card"><h3>O que o sistema guarda</h3><div class="adm-list">${d.inventario.map(x => `<div class="adm-row" style="display:block"><div class="row between" style="gap:8px;flex-wrap:wrap"><b>${esc(x.dado)}</b><span class="pill">${n(x.registros)} registro(s)</span></div><div class="small muted">Onde: ${esc(x.onde)} · Guarda: ${esc(x.retencao)}</div></div>`).join('')}</div></div>
+  <div class="card"><h3>Registros a conferir</h3><p class="small">Sem data de consentimento: <b>${n(d.sem_registro_de_consentimento.doacoes)}</b> doação(ões) e <b>${n(d.sem_registro_de_consentimento.amigos)}</b> Amigo(s).</p>${d.indicacoes_por_base_legal.length ? `<p class="small">Indicações por base legal registrada: ${d.indicacoes_por_base_legal.map(b => esc(b.base) + ' (<b>' + n(b.total) + '</b>)').join('; ')}.</p>` : ''}</div>
+  <div class="card"><h3>Atividade recente de privacidade</h3>${d.atividade.length ? `<div class="adm-list">${d.atividade.map(a => `<div class="adm-row"><span>${esc(AC[a.acao] || a.acao)}${a.nome ? ' · ' + esc(a.nome) : ''}</span><span class="small muted">${dt(a.quando)}</span></div>`).join('')}</div>` : '<p class="muted">Nada registrado ainda.</p>'}</div>`);
+  const busca = () => run($('#dp_b'), async () => {
+    const q = $('#dp_q').value.trim(); if (q.length < 4) throw new Error('Digite ao menos 4 caracteres.');
+    const r = await api('GET', '/api/admin/dpo/buscar?q=' + encodeURIComponent(q));
+    const bloco = (tit, itens, f) => itens.length ? `<h4 style="margin:12px 0 4px">${tit} (${itens.length})</h4><div class="adm-list">${itens.map(f).join('')}</div>` : '';
+    $('#dp_r').innerHTML = r.total ? bloco('Empresas', r.empresas, e => `<div class="adm-row" style="display:block"><a href="#/admin/agente/${e.id}"><b>${esc(e.nome)}</b></a> <span class="pill">${esc(e.status)}</span><div class="small muted">${[e.cidade, e.email, e.telefone].filter(Boolean).map(esc).join(' · ')} · ${e.mensagens} mensagem(ns)</div></div>`)
+      + bloco('Amigos', r.amigos, e => `<div class="adm-row" style="display:block"><b>${esc(e.nome)}</b> <span class="pill">${esc(e.tipo)} · ${esc(e.status)}</span><div class="small muted">${[e.email, e.whatsapp].filter(Boolean).map(esc).join(' · ')}</div></div>`)
+      + bloco('Indicações', r.indicacoes, e => `<div class="adm-row" style="display:block"><b>${esc(e.nome)}</b> <span class="pill">${esc(e.estagio)}</span><div class="small muted">Base legal: ${esc(e.base_legal)} · ${[e.email, e.whatsapp].filter(Boolean).map(esc).join(' · ')}</div></div>`)
+      + bloco('Doações', r.doacoes, e => `<div class="adm-row" style="display:block"><b>${esc(e.codigo)}</b> ${esc(e.nome || '')} <span class="pill">${esc(e.status)}</span><div class="small muted">${[e.email, e.whatsapp].filter(Boolean).map(esc).join(' · ')} · ${dt(e.em)}</div></div>`)
+      + bloco('Redes sociais', r.redes, e => `<div class="adm-row" style="display:block"><b>${esc(e.autor || '')}</b> <span class="pill">${esc(e.plataforma)}</span><div class="small muted">${esc(e.status)} · ${dt(e.em)}</div></div>`)
+      + bloco('Lista de saída', r.lista_de_saida, e => `<div class="adm-row"><span>${esc(e.canal)}${e.motivo ? ' · ' + esc(e.motivo) : ''}</span><span class="small muted">${dt(e.em)}</span></div>`)
+      : '<p class="muted">Nada encontrado.</p>';
+  }, $('#dp_er'));
+  $('#dp_b').onclick = busca; $('#dp_q').onkeydown = ev => { if (ev.key === 'Enter') busca(); };
+}
+
 /* Qualidade dos dados: completude do cadastro, problemas e possiveis duplicadas. So detecta e revisa: nada e apagado nem mesclado aqui */
 async function vAdmQualidade() {
   adminShell('qualidade', '<div class="sk"></div>');
@@ -1493,7 +1524,7 @@ async function route() {
     }
     if (p[0] === 'admin') {
       if (!need('admin')) return;
-      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, aprovar: vAdmAprovar, rascunhos: vAdmRascunhos, qualidade: vAdmQualidade, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil };
+      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, aprovar: vAdmAprovar, rascunhos: vAdmRascunhos, qualidade: vAdmQualidade, dpo: vAdmDpo, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil };
       return await (V[t] || vAdmResumo)(p[2]);
     }
     vHome();

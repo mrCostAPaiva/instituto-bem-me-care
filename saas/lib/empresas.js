@@ -1082,6 +1082,63 @@ function register(c) {
     await evento(db, user, 'mesclar', id, { removidas: rem, movidas: pl.mover, campos_preenchidos: pl.preenche.map(x => x.campo), campos_em_conflito: pl.conflitos.map(x => x.campo), status_final: pl.status_final });
     return { ok: true, mantida: id, mescladas: rem.length, movidas: pl.mover, status_final: pl.status_final };
   });
+  /* ---------- tela do DPO: so le e organiza o que o sistema guarda; nao decide nada e nao traz texto juridico ---------- */
+  const mascEmail = e => { const x = String(e || ''), i = x.indexOf('@'); return i > 0 ? x[0] + '***' + x.slice(i) : (x ? '***' : null); };
+  const mascTel = t => { const d = String(t || '').replace(/\D/g, ''); return d.length >= 4 ? '***' + d.slice(-4) : (d ? '***' : null); };
+  const soDig = col => `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(${col},' ',''),'-',''),'(',''),')',''),'+','')`;
+  route('GET', '/api/admin/dpo', adminOnly, async ({ db }) => {
+    const cont = async (sql, par) => num((await db.q(sql, par || []))[0].c);
+    const cg = await cfgAg(db), dias = num(cg.ag_retencao_dias), corte = new Date(Date.now() - dias * 864e5).toISOString();
+    const exc = []; for (const r of await db.q(`SELECT chave, valor FROM @config WHERE chave LIKE $1`, ['exclusao:%'])) { try { const v = JSON.parse(r.valor); exc.push({ codigo: r.chave.slice(9), em: v.em, status: v.status, atendida_em: v.atendida_em || null, origem: v.origem || null, dias_em_aberto: v.status === 'atendida' ? null : Math.max(0, Math.floor((Date.now() - Date.parse(v.em)) / 864e5)) }); } catch (e) { /* ignora linha invalida */ } }
+    exc.sort((a, b) => String(b.em).localeCompare(String(a.em)));
+    const saida = {}; for (const r of await db.q(`SELECT canal, COUNT(*) AS c FROM @supressao GROUP BY canal`)) saida[r.canal] = num(r.c);
+    const elegiveis = await cont(`SELECT COUNT(*) AS c FROM @empresas WHERE anonimizada = 0 AND status IN ('suprimida','recusada') AND updated_at < $1`, [corte]);
+    const ret = cg.ag_retencao_auto === '1' ? `Anonimiza sozinho cadastros que recusaram ou pediram para sair há mais de ${dias} dias.` : `Sem limpeza automática (ligue em Ajustes do agente). Cadastros que recusaram ou pediram para sair há mais de ${dias} dias aguardam anonimização manual.`;
+    const inv = [
+      ['Empresas: cadastro e contato (nome, telefone, e-mail, site, Instagram, CNPJ, nome e cargo do contato)', 'Empresas', await cont(`SELECT COUNT(*) AS c FROM @empresas WHERE anonimizada = 0`), ret],
+      ['Empresas anonimizadas ou mescladas (sem dados pessoais)', 'Empresas', await cont(`SELECT COUNT(*) AS c FROM @empresas WHERE anonimizada = 1`), 'Já sem dados; a marca de "parar" continua valendo.'],
+      ['Conversas com empresas (WhatsApp e e-mail)', 'Empresas > ficha', await cont(`SELECT COUNT(*) AS c FROM @empresa_msgs`), 'Apagadas junto com a anonimização da empresa.'],
+      ['Achados das varreduras (nome, endereço e telefone do estabelecimento)', 'Campanhas', await cont(`SELECT COUNT(*) AS c FROM @varredura_achados`), 'Sem regra automática. Prazo a definir pelo DPO.'],
+      ['Amigos (nome, e-mail, WhatsApp, cidade)', 'Amigos', await cont(`SELECT COUNT(*) AS c FROM @users`), 'Sem regra automática. Prazo a definir pelo DPO.'],
+      ['Indicações dos Amigos (nome, WhatsApp, e-mail de quem foi indicado e a base legal registrada)', 'Amigos', await cont(`SELECT COUNT(*) AS c FROM @leads`), 'Sem regra automática. Prazo a definir pelo DPO.'],
+      ['Doações (nome, e-mail, WhatsApp, CPF ou CNPJ)', 'Doações', await cont(`SELECT COUNT(*) AS c FROM @doacoes WHERE anonimizado = 0`), 'Sem regra automática. Prazo a definir pelo DPO.'],
+      ['Mensagens recebidas nas redes sociais (nome do autor e texto)', 'Redes sociais', await cont(`SELECT COUNT(*) AS c FROM @social_msgs`), 'Sem regra automática. Prazo a definir pelo DPO.'],
+      ['Lista de saída (telefones, e-mails e marcas de quem pediu para parar)', 'Sistema', await cont(`SELECT COUNT(*) AS c FROM @supressao`), 'Guardada de propósito: é o que impede novo contato. Nunca é apagada pelo sistema.']
+    ].map(x => ({ dado: x[0], onde: x[1], registros: x[2], retencao: x[3] }));
+    const ev = ['empresa.anonimizar', 'empresa.retencao', 'empresa.mesclar', 'empresa.parar_global', 'exclusao.atendida', 'empresa.dpo_busca'];
+    const atividade = await db.q(`SELECT a.quando, a.acao, a.alvo, u.nome FROM @auditoria a LEFT JOIN @users u ON u.id = a.user_id WHERE a.acao IN (${ev.map((_, i) => '$' + (i + 1)).join(',')}) ORDER BY a.quando DESC LIMIT 30`, ev);
+    const bases = await db.q(`SELECT base_legal AS base, COUNT(*) AS c FROM @leads GROUP BY base_legal ORDER BY c DESC`);
+    return {
+      exclusoes: { pendentes: exc.filter(x => x.status !== 'atendida').length, total: exc.length, itens: exc.slice(0, 20) },
+      lista_de_saida: { total: Object.keys(saida).reduce((a, k) => a + saida[k], 0), por_canal: saida },
+      retencao: { dias, automatica: cg.ag_retencao_auto === '1', elegiveis },
+      inventario: inv, indicacoes_por_base_legal: bases.map(b => ({ base: b.base, total: num(b.c) })),
+      sem_registro_de_consentimento: { doacoes: await cont(`SELECT COUNT(*) AS c FROM @doacoes WHERE anonimizado = 0 AND consent_at IS NULL`), amigos: await cont(`SELECT COUNT(*) AS c FROM @users WHERE consent_at IS NULL`) },
+      doacoes_com_documento: await cont(`SELECT COUNT(*) AS c FROM @doacoes WHERE anonimizado = 0 AND documento IS NOT NULL AND documento <> ''`),
+      atividade
+    };
+  });
+  /* busca de titular: onde aparece uma pessoa ou empresa (e-mail, telefone, CNPJ/CPF ou nome). Devolve dados mascarados; a consulta nao e gravada, so o fato de ter sido feita */
+  route('GET', '/api/admin/dpo/buscar', adminOnly, async ({ db, user, query }) => {
+    const q = String((query && query.q) || '').trim().slice(0, 120);
+    if (q.length < 4) throw bad('Digite ao menos 4 caracteres: e-mail, telefone, CNPJ/CPF ou nome.');
+    const low = q.toLowerCase().replace(/[%_\\]/g, ''), dig = q.replace(/\D/g, ''), nome = '%' + low + '%', ehMail = low.includes('@'), tel = dig.length >= 8 ? '%' + dig.slice(-10) : null, doc = dig.length === 11 || dig.length === 14 ? dig : null;
+    const out = { empresas: [], amigos: [], indicacoes: [], doacoes: [], redes: [], lista_de_saida: [] };
+    const par = [nome, ehMail ? low : '@@nenhum@@', tel || '@@nenhum@@', doc || '@@nenhum@@'];
+    for (const e of await db.q(`SELECT id, nome, status, cidade, email, telefone, cnpj, site_host, instagram FROM @empresas WHERE anonimizada = 0 AND (lower(nome) LIKE $1 OR lower(COALESCE(email,'')) = $2 OR ${soDig("COALESCE(telefone,'')")} LIKE $3 OR COALESCE(cnpj,'') = $4 OR lower(COALESCE(site_host,'')) LIKE $1 OR lower(COALESCE(instagram,'')) LIKE $1) LIMIT 20`, par)) {
+      const q_ = (await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE empresa_id = $1`, [e.id]))[0];
+      out.empresas.push({ id: e.id, nome: e.nome, cidade: e.cidade || null, status: e.status, email: mascEmail(e.email), telefone: mascTel(e.telefone), mensagens: num(q_.c) });
+    }
+    for (const u of await db.q(`SELECT id, nome, email, whatsapp, status, role FROM @users WHERE lower(nome) LIKE $1 OR lower(email) = $2 OR ${soDig("COALESCE(whatsapp,'')")} LIKE $3 LIMIT 20`, par.slice(0, 3))) out.amigos.push({ id: u.id, nome: u.nome, tipo: u.role, status: u.status, email: mascEmail(u.email), whatsapp: mascTel(u.whatsapp) });
+    for (const l of await db.q(`SELECT id, amigo_id, nome, email, whatsapp, base_legal, estagio FROM @leads WHERE lower(nome) LIKE $1 OR lower(COALESCE(email,'')) = $2 OR ${soDig("COALESCE(whatsapp,'')")} LIKE $3 LIMIT 20`, par.slice(0, 3))) out.indicacoes.push({ id: l.id, nome: l.nome, base_legal: l.base_legal, estagio: l.estagio, email: mascEmail(l.email), whatsapp: mascTel(l.whatsapp) });
+    for (const d of await db.q(`SELECT id, codigo, nome, email, whatsapp, valor_cent, status, created_at FROM @doacoes WHERE anonimizado = 0 AND (lower(COALESCE(nome,'')) LIKE $1 OR lower(COALESCE(email,'')) = $2 OR ${soDig("COALESCE(whatsapp,'')")} LIKE $3 OR COALESCE(documento,'') = $4) LIMIT 20`, par)) out.doacoes.push({ codigo: d.codigo, nome: d.nome, valor_cent: d.valor_cent, status: d.status, email: mascEmail(d.email), whatsapp: mascTel(d.whatsapp), em: d.created_at });
+    for (const m of await db.q(`SELECT id, plataforma, autor_nome, status, recebido_em FROM @social_msgs WHERE lower(COALESCE(autor_nome,'')) LIKE $1 LIMIT 20`, [nome])) out.redes.push({ id: m.id, plataforma: m.plataforma, autor: m.autor_nome, status: m.status, em: m.recebido_em });
+    const chaves = [ehMail ? low : null, dig.length >= 8 ? dig : null].filter(Boolean);
+    for (const k of chaves) for (const r of await db.q(`SELECT canal, motivo, created_at FROM @supressao WHERE chave = $1 OR chave LIKE $2 LIMIT 10`, [k, '%' + k.slice(-10)])) out.lista_de_saida.push({ canal: r.canal, motivo: r.motivo || null, em: r.created_at });
+    const total = Object.keys(out).reduce((a, k) => a + out[k].length, 0);
+    await evento(db, user, 'dpo_busca', null, { tamanho_da_consulta: q.length, encontrados: total });
+    return Object.assign({ total }, out);
+  });
   /* ---------- painel de acompanhamento da geracao de rascunhos (tempo real: a tela consulta de poucos em poucos segundos) ---------- */
   route('GET', '/api/admin/rascunhos/painel', adminOnly, async ({ db }) => {
     const cg = await cfgAg(db), agora = Date.now(), iso = ms => new Date(ms).toISOString();
