@@ -1187,8 +1187,15 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert(cod(J.julgar(sem, ctx, { max: 200 })).includes('tamanho'));
     // 6) fato sem evidencia: frase que nao e a guardada; numero na abertura
     assert(cod(J.julgar(per, { ...ctx, personalizacao: 'Outra frase guardada.' })).includes('frase_sem_evidencia'));
-    const num = { ...per, params: ['@padaria', 'Vocês atendem 300 famílias por mês.', '@bemmecare'] }; num.texto = A.preencher('personalizada', num.params);
+    const num = { ...per, params: ['@padaria', 'Vocês cobram R$ 300 por mês pelo plano.', '@bemmecare'] }; num.texto = A.preencher('personalizada', num.params);
     assert(cod(J.julgar(num, { ...ctx, personalizacao: num.params[1] })).includes('fato_numerico'));
+    // falsos positivos corrigidos: linguagem normal de uma empresa nao e pedido nem alegacao do Instituto
+    const boa = (perfil, frase) => { const p = { canal: 'whatsapp', variante: 'personalizada', params: [perfil, frase, '@bemmecare'] }; p.texto = A.preencher('personalizada', p.params); return J.julgar(p, { ...ctx, personalizacao: frase }); };
+    for (const [pf, fr] of [['@padaria.com.br', 'Vimos que vocês produzem pães artesanais todos os dias.'], ['@padaria11999998888', 'Vimos o cuidado de vocês com o bairro.'], ['@padaria', 'Vimos que atendem das 8h às 18h, seguindo receitas tradicionais da família.'], ['@padaria', 'Vimos que vocês patrocinam o time do bairro e valorizam a contribuição de cada cliente.'], ['@padaria', 'Vimos que vocês têm qualidade garantida e há 20 anos cuidam do bairro.']]) assert.strictEqual(boa(pf, fr).aprovado, true, pf + ' | ' + fr + ' | ' + JSON.stringify(boa(pf, fr).motivos.map(m => m.codigo)));
+    // e o que continua barrado
+    assert(cod(boa('@padaria', 'Curtimos o perfil de vocês.')).includes('alega_interacao'));
+    assert(cod(boa('@padaria', 'Vimos o perfil. Faça uma doação por Pix.')).includes('pede_dinheiro'));
+    assert(cod(boa('@padaria', 'Vimos que vocês têm 30% de desconto.')).includes('fato_numerico'));
     // e-mail: so tom, sem a regra de dinheiro nem do @
     assert.strictEqual(J.julgar({ canal: 'email', texto: 'Olá! Você autorizou receber informações. Saiba como doar. ' + 'x'.repeat(30) }, ctx).aprovado, true);
     assert(cod(J.julgar({ canal: 'email', texto: 'Olá, seja afiliado.' }, ctx)).includes('termo_proibido'));

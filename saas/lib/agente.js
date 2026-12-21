@@ -208,8 +208,8 @@ const TEXTO_WA = {
    Nao ha "evidencia" a citar: o texto e fruto da compreensao, nao da copia de trechos. O codigo so barra o que e perigoso:
    pedir dinheiro, alegar curtida/comentario, link/@/numero/preco, emoji, termo proibido e dado de saude ou pessoal.
    Sem texto nenhum para ler (site ilegivel e sem publicacoes recentes), nao ha frase e nao ha mensagem. Toda mensagem passa por aprovacao humana. */
-const PEDIDO_RE = /\b(doe|doem|contribua\w*|contribuam|contribuicao|pix|patrocin\w*|dinheiro|apoio financeiro|r\$)\b/;
-const ALEGA_RE = /\b(curti\w*|comentamos|comentei|seguimos|seguindo|seguidor\w*)\b/;
+const PEDIDO_RE = /\b(doe|doem|contribua|contribuam|patrocine|patrocinem|pix|boleto|apoio financeiro|r\$)\b|\b(faca|fazer|realize|realizar|envie|enviar|mande|sua|nossa|uma)\s+(\w+\s+)?doac(ao|oes)\b|\b(pode|podem|quer|queira|queiram|poderia|poderiam|vamos)\s+(\w+\s+)?doar\b|\b(envie|mande|doe|empreste|transfira|faca)\s+(\w+\s+)?(dinheiro|valor|quantia|transferencia)\b/;
+const ALEGA_RE = /\b(curtimos|curtiu|curtida|curtidas|comentamos|comentei|comentou|seguimos (o|a|voces|vcs|seu|sua|perfil|pagina)|ja seguimos|passamos a seguir|estamos seguindo (o|a|voces|vcs|seu|sua|perfil|pagina)|visitamos (o|a|seu|sua|perfil|pagina))\b/;
 const compacta = t => semAcento(t).replace(/[^a-z0-9]+/g, ' ').trim();
 /* o molde "observacao + Aqui no Instituto acreditamos + convite" repetia em todas; o codigo sorteia (estavel por empresa) um jeito de abrir e de fechar */
 const ABERTURAS = [
