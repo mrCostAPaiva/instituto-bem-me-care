@@ -71,9 +71,9 @@ function amigoShell(tab, inner) {
    para voltar a qualquer etapa com um toque. Os numeros vem da rotina (carregados em segundo plano). */
 let _snCache = null;
 function subnavHtml() {
-  const h = (location.hash || '').split('?')[0], at = /^#\/admin\/funil/.test(h) ? 'k' : /^#\/admin\/fila/.test(h) ? 'f' : /^#\/admin\/interagir/.test(h) ? 'i' : /^#\/admin\/envio/.test(h) ? 'e' : /^#\/admin\/redes/.test(h) ? 'r' : 'm';
+  const h = (location.hash || '').split('?')[0], at = /^#\/admin\/varreduras/.test(h) ? 'v' : /^#\/admin\/funil/.test(h) ? 'k' : /^#\/admin\/fila/.test(h) ? 'f' : /^#\/admin\/interagir/.test(h) ? 'i' : /^#\/admin\/envio/.test(h) ? 'e' : /^#\/admin\/redes/.test(h) ? 'r' : 'm';
   const c = _snCache || {}, b = (k) => c[k] ? ` <span class="pill gold" style="padding:1px 7px">${c[k]}</span>` : '';
-  const L = [['f', '#/admin/fila', 'Fila do dia', ''], ['k', '#/admin/funil', 'Funil', ''], ['m', '#/admin/agente', 'Empresas', ''], ['i', '#/admin/interagir', '1. Interagir nas redes', b('i')], ['e', '#/admin/envio', '2. Enviar WhatsApp', b('e')], ['r', '#/admin/redes', 'Caixa das redes', b('r')]];
+  const L = [['f', '#/admin/fila', 'Fila do dia', ''], ['k', '#/admin/funil', 'Funil', ''], ['v', '#/admin/varreduras', 'Campanhas', ''], ['m', '#/admin/agente', 'Empresas', ''], ['i', '#/admin/interagir', '1. Interagir nas redes', b('i')], ['e', '#/admin/envio', '2. Enviar WhatsApp', b('e')], ['r', '#/admin/redes', 'Caixa das redes', b('r')]];
   return `<nav class="subnav" aria-label="Fluxo com empresas" style="display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding-bottom:2px">${L.map(x => `<a class="chip ${at === x[0] ? 'on' : ''}" href="${x[1]}" style="text-decoration:none;flex:none">${x[2]}${x[3]}</a>`).join('')}</nav>`;
 }
 async function subnavContagens() {
@@ -89,7 +89,7 @@ function adminShell(tab, inner) {
   /* atualizar a mesma tela nao joga o painel para o topo: mantem a moldura e a rolagem */
   if (skel && mesma && m0) { m0.style.minHeight = m0.offsetHeight + 'px'; m0.innerHTML = inner; return; }
   const y = mesma ? window.scrollY : 0; adminShell._h = location.hash;
-  const trilha = ['agente', 'redes'].includes(tab) || /^#\/admin\/(fila|funil)/.test(location.hash) ? subnavHtml() : '';
+  const trilha = ['agente', 'redes'].includes(tab) || /^#\/admin\/(fila|funil|varreduras)/.test(location.hash) ? subnavHtml() : '';
   app.innerHTML = `<div class="shell" style="padding-bottom:30px"><header class="topbar"><div class="wrap">${brand('#/admin/resumo')}<button class="btn btn-ghost btn-sm" id="sair">Sair</button></div><nav class="tabs" aria-label="Administração">${T.map((t, i) => `<a href="#/admin/${t[0]}" class="${tab === t[0] ? 'on' : ''}"><span class="tn">${i + 1}</span> ${t[1]}</a>`).join('')}</nav></header><main class="page wrap">${trilha}${inner}</main></div>`;
   $('#sair').onclick = logout;
   const on = app.querySelector('.tabs a.on'); if (on && on.scrollIntoView) { try { on.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* navegador antigo */ } }
@@ -403,7 +403,7 @@ function cartaoRotina(ro) {
   const lista = [item(p.envios_whatsapp, 'mensagens de WhatsApp aprovadas para enviar', 'envio'), item(p.mensagens_empresas_para_aprovar, 'mensagens para empresas aguardando a sua aprovação', 'rascunho'), item(p.empresas_precisam_de_pessoa, 'empresas que pedem atendimento humano', 'humano'), item(p.interacoes_pendentes, 'interações pendentes nas redes das empresas (antes do WhatsApp)', 'interagir'), item(p.empresas_sem_telefone, 'empresas sem telefone para o WhatsApp'), item(p.redes_para_aprovar, 'respostas das redes aguardando aprovação', 'redes'), item(p.redes_precisam_de_pessoa, 'conversas das redes que exigem a equipe', 'redes'), item(p.dm_janela_fechando, 'mensagens diretas a menos de 6 h de fechar a janela de 24 h da Meta (depois só pelo aplicativo)', 'redes'), item(p.mensagens_empresas_aprovadas_na_fila + p.redes_aprovadas_na_fila, 'respostas já aprovadas esperando horário ou limite (' + p.mensagens_empresas_aprovadas_na_fila + ' de empresas, ' + p.redes_aprovadas_na_fila + ' das redes)', p.mensagens_empresas_aprovadas_na_fila ? 'fila' : 'redes'), item(p.falhas_7d, 'falhas de envio nos últimos 7 dias')].join('');
   return `<div class="card" style="margin-top:12px"><div class="row between" style="flex-wrap:wrap;gap:6px"><b>Automação</b><span class="pill ${ro.agendador ? 'green' : 'gold'}">Agendador ${ro.agendador ? 'ligado (1 vez por dia)' : 'não configurado'}</span></div>
   <p class="small muted" style="margin-top:6px">A rotina lê os sites das empresas, monta os rascunhos de WhatsApp (depois da análise do site e das interações nas redes) e reanalisa mensagens. O <b>envio do WhatsApp é assistido</b>: a equipe aprova e envia com um toque em <a href="#/admin/envio"><b>Enviar WhatsApp</b></a>. Ela não aprova nada e passa pelas mesmas travas.</p>
-  <a class="btn btn-dark btn-sm" href="#/admin/fila" style="margin-top:8px">Abrir a fila do dia</a> <a class="btn btn-ghost btn-sm" href="#/admin/funil" style="margin-top:8px">Ver o funil</a>
+  <a class="btn btn-dark btn-sm" href="#/admin/fila" style="margin-top:8px">Abrir a fila do dia</a> <a class="btn btn-ghost btn-sm" href="#/admin/funil" style="margin-top:8px">Ver o funil</a> <a class="btn btn-ghost btn-sm" href="#/admin/varreduras" style="margin-top:8px">Campanhas</a>
   <p class="small" style="margin-top:6px">${quando ? `Última rotina: <b>${quando}</b> (${esc(r.origem || '')}) · sites lidos: <b>${e.lidas || 0}</b> · rascunhos: <b>${e.rascunhos || 0}</b> · enviadas: <b>${(e.enviadas || 0) + (rd.enviadas || 0)}</b> · erros: <b>${e.erros || 0}</b>${rd.barrada ? ' · ' + esc(rd.barrada) : ''}` : 'A rotina ainda não rodou.'}</p>
   ${e.sem_insta_instituto ? `<p class="small" style="margin-top:8px;color:var(--red)"><b>${e.sem_insta_instituto} empresa(s) prontas para o WhatsApp, mas falta o @ oficial do Instagram do Instituto.</b> Cadastre em <a href="#/admin/ajustes">Ajustes</a>.</p>` : ''}
   ${lista ? `<p class="small" style="margin-top:8px"><b>Depende de pessoas agora:</b></p><ul class="small" style="margin:4px 0 0 18px;line-height:1.6">${lista}</ul>` : '<p class="small" style="margin-top:8px">Nada pendente com a equipe.</p>'}
@@ -727,6 +727,73 @@ async function vAdmFunil() {
       <h3 style="margin-top:18px">Kanban</h3><div class="kb" style="display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;margin-top:8px">${colunas}</div>
       <div class="card" style="margin-top:12px"><b>Como ler</b><ul class="small muted" style="margin:6px 0 0 18px">${f.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div><div style="height:110px"></div>`);
   } catch (e) { adminShell('resumo', `<p class="err">${esc(e.message || 'Erro ao carregar')}</p>`); }
+}
+/* Campanhas de varredura: recortes salvos (segmentos + lugar) com teto de chamadas ao Google. Nada e contatado aqui. */
+const VR_ST = { pronta: 'Pronta', executando: 'Em andamento', pausada: 'Pausada', teto: 'Teto atingido', concluida: 'Concluída', parada: 'Parada', erro: 'Com erro' };
+const vrBrl = c => c == null ? '—' : (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const vrEst = e => `<div class="notice" style="margin-top:10px"><b>Antes de iniciar</b><ul class="small" style="margin:6px 0 0 18px"><li>${e.consultas} consulta(s) no plano (${e.locais} lugar(es)).</li><li>Entre <b>${e.chamadas_min}</b> e <b>${e.chamadas_max}</b> chamadas ao Google${e.custo_max_cent != null ? ` · custo possível de ${vrBrl(e.custo_min_cent)} a ${vrBrl(e.custo_max_cent)}` : ''}.</li>${e.teto_basta ? '' : `<li>O teto definido é menor que o máximo: a campanha pode parar antes de terminar${e.custo_teto_cent != null ? ` (no máximo ${vrBrl(e.custo_teto_cent)})` : ''}.</li>`}<li>Empresas prováveis: <b>${e.empresas_provaveis ? esc(e.empresas_provaveis) : 'sem estimativa'}</b>.</li>${e.cortado ? '<li>O plano passou do limite e foi cortado.</li>' : ''}</ul><ul class="small muted" style="margin:6px 0 0 18px">${e.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>`;
+async function vAdmVarreduras(id) {
+  if (id) return vAdmVarredura(id);
+  adminShell('resumo', '<div class="sk"></div>');
+  try {
+    const d = await api('GET', '/api/admin/varreduras');
+    adminShell('resumo', `<h2>Campanhas de varredura</h2><p class="small muted">Um recorte salvo (segmentos e lugar) que procura empresas no Google, com um teto de chamadas que a campanha nunca passa. Nada é contatado: o que for achado fica numa lista para você conferir e cadastrar.</p>
+      ${d.configurado ? '' : '<p class="err">A busca no Google ainda não está conectada (falta GOOGLE_PLACES_KEY na Vercel). Dá para montar a campanha, mas não iniciar.</p>'}
+      <button class="btn btn-green btn-sm" id="vn" style="margin-top:8px">Nova campanha</button>
+      <div style="margin-top:12px">${d.campanhas.length ? d.campanhas.map(c => `<a class="card" href="#/admin/varreduras/${esc(c.id)}" style="display:block;margin:8px 0;text-decoration:none;color:inherit"><div class="row between" style="gap:8px"><b>${esc(c.nome)}</b><span class="pill ${c.status === 'concluida' ? '' : 'gold'}">${esc(VR_ST[c.status] || c.status)}</span></div><div class="small muted">${esc(c.segmentos.join(', '))} · ${esc([c.zona, c.cidade, c.estado].filter(Boolean).join(', ') || 'Brasil')}</div><div class="small" style="margin-top:4px">${c.consultas_feitas}/${c.consultas_total} consultas · ${c.chamadas}/${c.teto_chamadas} chamadas · ${c.encontradas} empresa(s) achada(s)</div></a>`).join('') : '<p class="small muted">Nenhuma campanha ainda.</p>'}</div><div style="height:110px"></div>`);
+    $('#vn').onclick = () => {
+      const d2 = sheet('Nova campanha de varredura', `<form id="vf"><label class="f" for="v_n">Nome</label><input id="v_n" maxlength="80" placeholder="Padarias da Zona Leste" required>
+        <label class="f" for="v_s">Segmentos (um por linha, até ${d.segmentos_max})</label><textarea id="v_s" rows="3" placeholder="padaria&#10;confeitaria"></textarea>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><div style="flex:1;min-width:120px"><label class="f" for="v_e">Estado (sigla)</label><input id="v_e" maxlength="2" placeholder="SP" style="text-transform:uppercase"></div><div style="flex:2;min-width:160px"><label class="f" for="v_c">Cidade</label><input id="v_c" maxlength="60" placeholder="São Paulo"></div></div>
+        <label class="f" for="v_z">Zona ou região (opcional)</label><input id="v_z" maxlength="60" placeholder="Zona Leste">
+        <label class="f" for="v_b">Bairros (opcional, separados por vírgula)</label><input id="v_b" placeholder="Mooca, Tatuapé">
+        <label class="f"><input type="checkbox" id="v_a"> Busca ampla (termos parecidos: mais chamadas, mais empresas)</label>
+        <label class="f"><input type="checkbox" id="v_t"> Trazer telefone e site (consulta de contato)</label>
+        <label class="f"><input type="checkbox" id="v_br"> Brasil inteiro (só se não escolher estado nem cidade)</label>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><div style="flex:1;min-width:140px"><label class="f" for="v_k">Teto de chamadas (1 a ${d.teto_max})</label><input id="v_k" type="number" min="1" max="${d.teto_max}" inputmode="numeric" required></div><div style="flex:1;min-width:140px"><label class="f" for="v_p">Preço por mil chamadas, R$ (opcional)</label><input id="v_p" inputmode="decimal" placeholder="conforme a tabela do Google Cloud"></div></div>
+        <div id="v_est"></div><p class="err" id="v_er"></p>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-ghost btn-sm" type="button" id="v_calc">Calcular estimativa</button><button class="btn btn-green btn-sm" type="submit">Salvar campanha</button></div></form>`);
+      const corpo = () => { const p = String($('#v_p', d2).value || '').replace(/\./g, '').replace(',', '.'), v = parseFloat(p);
+        return { nome: $('#v_n', d2).value, segmentos: $('#v_s', d2).value.split('\n').map(x => x.trim()).filter(Boolean), estado: $('#v_e', d2).value.trim().toUpperCase(), cidade: $('#v_c', d2).value, zona: $('#v_z', d2).value, bairros: $('#v_b', d2).value.split(',').map(x => x.trim()).filter(Boolean),
+          amplo: $('#v_a', d2).checked, contato: $('#v_t', d2).checked, brasil: $('#v_br', d2).checked, teto_chamadas: Number($('#v_k', d2).value) || undefined, preco_mil_cent: isFinite(v) && v > 0 ? Math.round(v * 100) : null }; };
+      $('#v_calc', d2).onclick = ev => run(ev.target, async () => { const b = corpo(); $('#v_est', d2).innerHTML = vrEst(await api('POST', '/api/admin/varreduras/estimar', b)); }, $('#v_er', d2));
+      $('#vf', d2).onsubmit = ev => { ev.preventDefault(); run(null, async () => { const r = await api('POST', '/api/admin/varreduras', corpo()); closeSheet(); toast('Campanha salva. Confira a estimativa e inicie.'); go('#/admin/varreduras/' + r.id); }, $('#v_er', d2)); };
+    };
+  } catch (e) { adminShell('resumo', `<p class="err">${esc(e.message || e.erro || 'Erro ao carregar')}</p>`); }
+}
+async function vAdmVarredura(id) {
+  adminShell('resumo', '<div class="sk"></div>');
+  let rodando = false, parar = false;
+  const desenha = async () => {
+    const d = await api('GET', '/api/admin/varreduras/' + encodeURIComponent(id)), c = d.campanha, pct = c.consultas_total ? Math.round(100 * c.consultas_feitas / c.consultas_total) : 0, ptc = c.teto_chamadas ? Math.min(100, Math.round(100 * c.chamadas / c.teto_chamadas)) : 0;
+    const pode = ['pronta', 'pausada', 'parada'].includes(c.status) && c.chamadas < c.teto_chamadas;
+    adminShell('resumo', `<a class="small" href="#/admin/varreduras">← Campanhas</a><h2 style="margin-top:6px">${esc(c.nome)}</h2>
+      <div class="card"><div class="row between" style="gap:8px"><b>${esc(VR_ST[c.status] || c.status)}</b><span class="small muted">${esc(c.segmentos.join(', '))} · ${esc([c.zona, c.cidade, c.estado].filter(Boolean).join(', ') || 'Brasil')}</span></div>
+        <p class="small" style="margin-top:8px">Consultas: <b>${c.consultas_feitas}/${c.consultas_total}</b></p><div style="background:#e8eef5;border-radius:6px;height:10px"><i style="display:block;height:10px;border-radius:6px;background:#2E4E75;width:${pct}%"></i></div>
+        <p class="small" style="margin-top:8px">Chamadas ao Google: <b>${c.chamadas}/${c.teto_chamadas}</b>${c.custo_cent != null ? ` · custo até agora ${vrBrl(c.custo_cent)}` : ''}</p><div style="background:#e8eef5;border-radius:6px;height:10px"><i style="display:block;height:10px;border-radius:6px;background:${ptc >= 100 ? '#b3261e' : '#84A844'};width:${ptc}%"></i></div>
+        <p class="small" style="margin-top:8px">${c.encontradas} empresa(s) achada(s) · ${d.novas} ainda não cadastrada(s)</p>${c.erro ? `<p class="err">${esc(c.erro)}</p>` : ''}
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">${pode ? `<button class="btn btn-green btn-sm" id="vi">${c.status === 'pronta' ? 'Iniciar' : 'Continuar'}</button>` : ''}${c.status === 'executando' ? '<button class="btn btn-dark btn-sm" id="vp">Parar</button>' : ''}${['teto', 'pausada', 'parada', 'pronta'].includes(c.status) ? '<button class="btn btn-ghost btn-sm" id="vt">Mudar o teto</button>' : ''}</div></div>
+      ${c.status === 'pronta' ? vrEst(d.estimativa) : ''}
+      <h3 style="margin-top:16px">Empresas achadas</h3>${d.novas ? `<button class="btn btn-dark btn-sm" id="vc" style="margin:6px 0">Cadastrar as ${d.novas} novas</button><p class="small muted">Cadastrar não contata ninguém: a empresa entra sem permissão, na fila de consentimento, e quem pediu para parar continua barrado.</p>` : ''}
+      ${d.achados.length ? d.achados.slice(0, 200).map(a => `<div class="card" style="margin:6px 0;padding:8px 12px"><div class="row between" style="gap:8px"><b style="font-size:14px">${esc(a.nome)}</b>${a.ja_cadastrada ? `<a class="pill" href="#/admin/agente/${esc(a.ja_cadastrada)}">Cadastrada</a>` : ''}</div><div class="small muted">${esc(a.tipo || '')} · ${esc(a.endereco || '')}</div></div>`).join('') + (d.achados.length > 200 ? `<p class="small muted">Mostrando 200 de ${d.achados.length}.</p>` : '') : '<p class="small muted">Ainda não há empresas nesta campanha.</p>'}
+      <div style="height:110px"></div>`);
+    if ($('#vi')) $('#vi').onclick = () => run($('#vi'), async () => { if (c.status === 'pronta' && !confirm(`Iniciar? Serão feitas até ${Math.min(c.teto_chamadas, d.estimativa.chamadas_max)} chamadas ao Google (teto ${c.teto_chamadas}).`)) return; await api('POST', `/api/admin/varreduras/${id}/iniciar`, {}); roda(); });
+    if ($('#vp')) $('#vp').onclick = () => { parar = true; run($('#vp'), async () => { await api('POST', `/api/admin/varreduras/${id}/parar`, {}); toast('Campanha parada'); await desenha(); }); };
+    if ($('#vt')) $('#vt').onclick = () => { const n = prompt(`Novo teto de chamadas (você já usou ${c.chamadas}; máximo permitido 2000):`, String(c.teto_chamadas)); if (n) run(null, async () => { await api('PATCH', '/api/admin/varreduras/' + id, { teto_chamadas: Number(n) }); await desenha(); }); };
+    if ($('#vc')) $('#vc').onclick = () => run($('#vc'), async () => {
+      if (!confirm(`Cadastrar ${d.novas} empresa(s) novas? Ninguém será contatado.`)) return; let ok = 0, falha = 0;
+      for (const a of d.achados.filter(x => !x.ja_cadastrada)) { try { await api('POST', '/api/admin/empresas', { nome: a.nome, cidade: c.cidade || '', origem: 'google_places', place_id: a.place_id, site: a.site || '', telefone: a.telefone || '', nota: 'Campanha: ' + c.nome }); ok++; } catch (e) { falha++; } }
+      toast(`${ok} cadastrada(s)${falha ? `, ${falha} não puderam ser cadastradas` : ''}`); await desenha();
+    });
+    return d;
+  };
+  const roda = async () => {
+    if (rodando) return; rodando = true; parar = false;
+    try { for (let i = 0; i < 400 && !parar; i++) { const r = await api('POST', `/api/admin/varreduras/${id}/avancar`, {}); if (r.ocupada) { await new Promise(s => setTimeout(s, 3000)); continue; } await desenha(); if (r.campanha.status !== 'executando') break; } }
+    catch (e) { toast(e.erro || 'Erro.'); } finally { rodando = false; await desenha().catch(() => 0); }
+  };
+  try { const d = await desenha(); if (d.campanha.status === 'executando') roda(); }
+  catch (e) { adminShell('resumo', `<p class="err">${esc(e.message || e.erro || 'Erro ao carregar')}</p>`); }
 }
 async function vAdmAjustes() {
   adminShell('ajustes', '<div class="sk"></div>');
@@ -1108,7 +1175,7 @@ async function route() {
     }
     if (p[0] === 'admin') {
       if (!need('admin')) return;
-      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil };
+      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil };
       return await (V[t] || vAdmResumo)(p[2]);
     }
     vHome();

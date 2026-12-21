@@ -952,6 +952,7 @@ route('POST', '/api/admin/equipe/:id/status', 'admin', async ({ db, user, params
 route('GET', '/api/admin/redes/painel', 'admin', async ({ db }) => rotina.painel(db));
 route('GET', '/api/admin/rotina', 'admin', async ({ db }) => ({ ultima: await rotina.ultima(db), pendencias: await rotina.pendencias(db), agendador: String(process.env.CRON_SECRET || '').trim().length >= 16 }));
 require('./places').register({ route, HttpError, bad, str, audit, limited, adminOnly });
+require('./varreduras').register({ route, HttpError, bad, str, audit, adminOnly });
 
 /* ---------- despacho ---------- */
 const CORS_ORIGENS = ['https://institutobemmecare.com.br', 'https://www.institutobemmecare.com.br', 'https://institutobemmecare.org.br', 'https://www.institutobemmecare.org.br', 'https://instituto-bem-me-care.vercel.app', 'https://amigosbemmecare.com.br', 'https://amigos-bem-me-care.vercel.app'];
