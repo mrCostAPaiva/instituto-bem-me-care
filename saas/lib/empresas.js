@@ -39,8 +39,8 @@ async function ctxWa(db, e) {
   const interacao = curtir && comentar ? { curtiu: true, comentou: true, publicacao: comentar.publicacao || curtir.publicacao || '', feita_em: new Date(Math.min(Date.parse(curtir.feita_em), Date.parse(comentar.feita_em))).toISOString() } : null;
   return { instaInstituto: cg.ag_insta_instituto || '', recenteH: Number(cg.ag_recente_h) || 12, interacao, personalizacao: (persoVigente(e) || {}).frase || '' };
 }
-/* personalizacao da abertura (site + ultimas publicacoes), guardada na ficha; vale 14 dias porque as publicacoes mudam */
-const PERSO_DIAS = 14, PERSO_RETENTA_DIAS = 7;
+/* personalizacao da abertura (site + ultimas publicacoes), guardada na ficha; vale 30 dias (a fila de aprovacao pode demorar; passado o prazo o Juiz pede outra versao) */
+const PERSO_DIAS = 30, PERSO_RETENTA_DIAS = 7;
 function persoVigente(e) {
   const p = (parseResumo(e) || {}).personalizacao; if (!p || !p.frase || !p.gerada_em) return null;
   return Date.now() - Date.parse(p.gerada_em) <= PERSO_DIAS * 864e5 ? p : null;

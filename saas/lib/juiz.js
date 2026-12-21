@@ -15,13 +15,14 @@ const dna = require('./dna');
 const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const MAX_PADRAO = { whatsapp: 1024, email: 6000, comentario: 300 }; /* 1024 = limite do corpo de um modelo da Meta; o modelo aprovado de hoje tem ~630 caracteres */
 /* "doacao" e "doar" sozinhos podem ser assunto da propria empresa ("projeto de doacao de paes"); so contam quando ha pedido ("faca uma doacao", "pode doar") */
-const PEDIDO_RE = /\b(doe|doem|contribua\w*|contribuam|contribuicao|pix|patrocin\w*|dinheiro|apoio financeiro|r\$|boleto|transferencia)\b|\b(faca|fazer|realize|realizar|envie|enviar|sua|nossa|uma)\s+(\w+\s+)?doac(ao|oes)\b|\b(pode|podem|quer|queira|queiram|poderia|poderiam|vamos)\s+(\w+\s+)?doar\b/;
-const ALEGA_RE = /\b(curti\w*|comentamos|comentei|seguimos|seguindo|seguidor\w*|visitamos)\b/;
+const PEDIDO_RE = /\b(doe|doem|contribua|contribuam|patrocine|patrocinem|pix|boleto|apoio financeiro|r\$)\b|\b(faca|fazer|realize|realizar|envie|enviar|mande|sua|nossa|uma)\s+(\w+\s+)?doac(ao|oes)\b|\b(pode|podem|quer|queira|queiram|poderia|poderiam|vamos)\s+(\w+\s+)?doar\b|\b(envie|mande|doe|empreste|transfira|faca)\s+(\w+\s+)?(dinheiro|valor|quantia|transferencia)\b/;
+const ALEGA_RE = /\b(curtimos|curtiu|curtida|curtidas|comentamos|comentei|comentou|seguimos (o|a|voces|vcs|seu|sua|perfil|pagina)|ja seguimos|passamos a seguir|estamos seguindo (o|a|voces|vcs|seu|sua|perfil|pagina)|visitamos (o|a|seu|sua|perfil|pagina))\b/;
 const PROIBIDO_RE = /\b(bem me quer|bmqr|afiliad[oa]s?)\b/;
-const PRESSAO_RE = /\b(urgente|ultima chance|so hoje|ultimas vagas|garantimos|garantido|sem voce nao|nao perca|voce precisa doar)\b/;
+const PRESSAO_RE = /\b(urgente|ultima chance|so hoje|ultimas vagas|garantimos|resultado garantido|retorno garantido|sem voce nao|nao perca|voce precisa doar)\b/;
 const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F000}-\u{1F2FF}]/u;
 const LINK_RE = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|org|net|br)\b)/;
-const NUM_RE = /(\d|r\$|%)/;
+/* so valores em dinheiro e percentuais: numero comum (ano, horario, idade da empresa) ja passou pela conferencia da geracao, que exige o numero no texto lido */
+const NUM_RE = /(r\$|%|\breais\b|\bpor cento\b)/i;
 
 const razao = (codigo, titulo, detalhe) => ({ codigo, titulo, detalhe });
 
@@ -37,7 +38,9 @@ function julgar(msg, ctx, op) {
   /* WhatsApp: primeiro contato por padrao. Comentario publico: sempre (nunca pede nada). E-mail: so quando se julga a abertura (op.primeiroContato = true) */
   const primeiro = canal === 'whatsapp' ? op.primeiroContato !== false : canal === 'comentario' ? true : op.primeiroContato === true;
   /* o @ oficial é permitido no texto; tira antes das conferências de dado pessoal e de link */
-  const semOficial = oficial ? texto.split(oficial).join(' ') : texto;
+  const semOficial0 = oficial ? texto.split(oficial).join(' ') : texto;
+  /* o @ ou o nome da empresa (primeiro parametro) pode ter ponto, .com.br ou digitos: nao conta como link nem como dado pessoal */
+  const semOficial = params[0] && String(params[0]).length >= 2 ? semOficial0.split(String(params[0])).join(' ') : semOficial0;
 
   if (!texto.trim()) motivos.push(razao('vazia', 'Mensagem vazia', 'Não há texto para enviar.'));
 
@@ -57,7 +60,7 @@ function julgar(msg, ctx, op) {
     if (v === 'personalizada') {
       const frase = String(params[1] || '').trim(), guardada = String(ctx.personalizacao || '').trim();
       if (!frase || !guardada || frase !== guardada) motivos.push(razao('frase_sem_evidencia', 'Frase de abertura sem evidência na ficha', 'A frase do texto não é a que foi gerada e conferida a partir do site ou das publicações (ou já passou da validade). Gere outro rascunho.'));
-      if (NUM_RE.test(frase)) motivos.push(razao('fato_numerico', 'Número, preço ou percentual na abertura', 'A abertura não pode trazer números nem valores: não há como conferi-los.'));
+      if (NUM_RE.test(frase)) motivos.push(razao('fato_numerico', 'Valor em reais ou percentual na abertura', 'A abertura não pode trazer valores em reais nem percentuais: não há como conferi-los.'));
       if (LINK_RE.test(norm(frase)) || /@/.test(frase)) motivos.push(razao('link_na_frase', 'Link ou @ na abertura', 'A abertura não pode trazer link nem @ além do oficial.'));
     }
     if ((v === 'recente' || v === 'anterior') && interacaoOk) {
