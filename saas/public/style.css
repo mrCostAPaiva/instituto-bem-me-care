@@ -392,3 +392,32 @@ body.adm-on .bmc-fab,body.adm-on .bmc-panel{display:none!important}
 .adm .pv h3{margin:0}
 .adm-stepw{max-width:680px;margin-top:12px}
 .adm-stepw .adm-act .btn:not(.btn-sm){min-height:44px}
+
+/* ---- App do Amigo (fase 6): usa a mesma camada .adm ---- */
+.adm .adm-who{font:600 13px var(--a-sans);color:var(--a-muted)}
+.adm .link-card{background:linear-gradient(135deg,#1F4A7A,#173A61);border-radius:var(--a-r);padding:20px;margin-bottom:4px;color:#fff;box-shadow:0 10px 26px -16px rgba(23,58,97,.7)}
+.adm .link-card b{font:650 14px var(--a-sans);opacity:.92}
+.adm .link-card .url{font:600 14px ui-monospace,Menlo,monospace;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);border-radius:10px;padding:12px 14px;word-break:break-all;margin:10px 0 12px;color:#fff}
+.adm .link-card .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.adm .link-card .btn{justify-content:center;width:100%;text-decoration:none}
+.adm-duo{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:4px}
+.adm .adm-duo .card{margin:0}
+@media(min-width:900px){.adm-duo{grid-template-columns:1fr 1fr}.adm-amigo main.page{max-width:980px}}
+.adm .bars .b{display:grid;grid-template-columns:110px 1fr 28px;gap:10px;align-items:center;font-size:13.5px;margin:8px 0}
+.adm .bars i{display:block;height:8px;border-radius:99px;background:var(--a-line2);overflow:hidden}
+.adm .bars i u{display:block;height:100%;background:linear-gradient(90deg,var(--a-brand),var(--a-ok));border-radius:99px}
+.adm .bars .b b{text-align:right;font-variant-numeric:tabular-nums}
+.adm .item{display:flex;align-items:center;gap:12px;padding:13px 16px;border:0;border-top:1px solid var(--a-line2);justify-content:flex-start}
+.adm .item:first-child{border-top:0}.adm .item[data-id]:hover{background:#F8FAFD}
+.adm .item .im{flex:1;min-width:0}.adm .item .im b{font-weight:650;overflow-wrap:anywhere}
+.adm .item>.pill,.adm .item>.right,.adm .item>.small{margin-left:auto;flex:none}
+.adm .item .right{text-align:right}
+.adm .item .adm-av{grid-area:auto;flex:none}
+.adm-perfil{display:flex;gap:14px;align-items:center}
+.adm .adm-perfil .adm-av{grid-area:auto;width:52px;height:52px;border-radius:14px;font-size:17px;flex:none}
+.adm .adm-mi{display:flex;align-items:center;justify-content:space-between;width:100%;gap:10px;padding:15px 16px;border:0;border-top:1px solid var(--a-line2);background:#fff;color:var(--a-text);font:600 14.5px var(--a-sans);text-decoration:none;text-align:left;cursor:pointer}
+.adm .adm-mi:first-child{border-top:0}.adm .adm-mi:hover{background:#F8FAFD}
+.adm .adm-mi svg{width:18px;height:18px;color:#98A4B8;flex:none}
+.adm .fab{background:var(--a-brand)}
+@media(max-width:480px){.adm .link-card .btns{grid-template-columns:1fr}}
+.adm-duo{align-items:start}
