@@ -36,7 +36,7 @@
   function add(role, text) { var m = el('div', 'bmc-m ' + role, text); msgs.appendChild(m); scroll(); return m; }
   function chips() {
     var box = el('div', 'bmc-chips'); box.id = 'bmc-chips';
-    ['Como funciona ser Amigo?', 'Como faço uma doação?', 'Consultar minha doação', 'Como funciona o link do Amigo?'].forEach(function (q) { var b = el('button', '', q); b.type = 'button'; b.onclick = function () { ask(q); }; box.appendChild(b); });
+    ['Como funciona ser Amigo?', 'Como faço uma doação?', 'Consultar minha doação', 'Como funciona o link do Amigo?', 'Posso deduzir minha doação do imposto?'].forEach(function (q) { var b = el('button', '', q); b.type = 'button'; b.onclick = function () { ask(q); }; box.appendChild(b); });
     msgs.appendChild(box); scroll();
   }
   function render() {
@@ -96,6 +96,8 @@
   function open() { nav(); document.documentElement.classList.add('bmc-lock'); prev = document.activeElement; fab.style.display = 'none'; panel.classList.add('on'); if (!msgs.childNodes.length) render(); ta.focus(); }
   function close() { panel.classList.remove('on'); document.documentElement.classList.remove('bmc-lock'); fab.style.display = ''; if (prev && prev.focus) { try { prev.focus(); } catch (e) { /* ok */ } } else openBtn.focus(); }
   openBtn.onclick = open; closeBtn.onclick = close;
+  /* permite que uma pagina abra o assistente ja com uma pergunta (ex.: botao "Perguntar ao assistente" em Incentivos fiscais) */
+  window.bmcChat = { open: open, ask: function (q) { open(); if (q) ask(String(q).slice(0, 600)); } };
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && panel.classList.contains('on')) close(); });
   window.addEventListener('hashchange', nav); nav();
   // teclado virtual: o visualViewport encolhe e o painel sobe junto (no iOS o layout nao muda)

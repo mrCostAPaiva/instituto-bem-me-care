@@ -175,6 +175,19 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const a = (await call('GET', '/api/admin/auditoria', null, adm)).j.eventos.map(e => e.acao);
     ['setup.admin', 'amigo.aprovar', 'doacao.confirmar', 'campanha.apurar', 'comissao.pagar'].forEach(k => assert(a.includes(k), k));
   });
+  await t('chat: o assistente explica incentivos fiscais so em termos gerais e nunca promete nem afirma habilitacao do Instituto', async () => {
+    process.env.ANTHROPIC_API_KEY = 'sk-teste'; let enviado = null; const realFetch = global.fetch;
+    global.fetch = async (url, o) => { enviado = JSON.parse(o.body); return { ok: true, json: async () => ({ content: [{ type: 'text', text: 'Pode ser possível deduzir, conforme as regras vigentes. Consulte seu contador.' }] }) }; };
+    try {
+      const r = await call('POST', '/api/public/chat', { messages: [{ role: 'user', content: 'Posso deduzir minha doação do imposto de renda?' }] });
+      assert.strictEqual(r.s, 200); const sys = enviado.system;
+      assert(/INCENTIVOS FISCAIS/.test(sys) && /Lei 12\.213\/2010/.test(sys) && /até 3% do imposto devido/.test(sys) && /modelo completo/.test(sys), 'tem as regras gerais');
+      assert(/pode ser possível deduzir, conforme as regras vigentes/.test(sys) && /consultar o contador/.test(sys), 'tom e aviso');
+      assert(/NUNCA diga ou sugira que o Instituto está habilitado/.test(sys) && /Projetos de lei em tramitação NÃO são lei/.test(sys), 'travas');
+      assert(!/tributário ou de saúde\./.test(sys) && /tributário personalizado/.test(sys), 'a regra antiga de nao opinar foi trocada pela explicacao geral');
+      assert(!/Bem Me Quer|BMQR/i.test(sys.replace(/Nunca use os termos[^\n]*/, '')), 'nome proibido so aparece na regra que o proibe');
+    } finally { global.fetch = realFetch; delete process.env.ANTHROPIC_API_KEY; }
+  });
   await t('sessao adulterada e invalida', async () => {
     const bad = adm.replace(/.$/, c => (c === 'A' ? 'B' : 'A')); assert.strictEqual((await call('GET', '/api/me', null, bad)).s, 401);
   });

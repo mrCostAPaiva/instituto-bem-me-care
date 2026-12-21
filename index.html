@@ -683,6 +683,20 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
   </div>
 </section>
 
+<section id="incentivos" style="padding:56px 0;background:linear-gradient(135deg,#0B2338,#2E4E75);color:#fff;position:relative;overflow:hidden">
+  <div class="wrap">
+    <p class="kicker" data-reveal style="color:#DCB164">Incentivos fiscais</p>
+    <h2 data-reveal style="color:#fff">Parte do imposto que você já paga pode virar <em style="color:#DCB164;font-style:normal">cuidado.</em></h2>
+    <p class="lead" data-reveal style="color:#DCE9F7;max-width:58ch">Em alguns casos, a lei permite destinar parte do imposto de renda a fundos que apoiam pessoas idosas, crianças e adolescentes. Entenda as regras, simule os limites e tire dúvidas com o nosso assistente.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:20px" data-reveal>
+      <a class="btn btn-green" href="incentivos-fiscais.html">Ver incentivos fiscais</a>
+      <button class="btn" type="button" id="inc-ask" style="background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.4)">Perguntar ao assistente</button>
+    </div>
+    <p style="margin-top:14px;font-size:13px;color:#CFE0F2" data-reveal>Pode ser possível deduzir, conforme as regras vigentes. Consulte seu contador. Regras e limites mudam; confira a data de atualização da página.</p>
+  </div>
+</section>
+<script>document.getElementById('inc-ask').onclick=function(){if(window.bmcChat){window.bmcChat.ask('Como posso destinar parte do meu imposto de renda a um fundo da pessoa idosa?');}else{location.href='#contato';}};</script>
+
 <section id="transparencia" style="padding-top:24px">
   <div class="wrap">
     <p class="kicker" data-reveal>Transparência</p>
