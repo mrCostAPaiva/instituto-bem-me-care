@@ -625,14 +625,14 @@ function register(c) {
     await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE empresa_id = $1 AND canal = $2 AND status IN ('rascunho','aprovada') AND direcao = 'saida'`, [e.id, canal]);
     const id = uid(); let texto, assunto = null;
     const resumoProj = (await cfgAg(db)).ag_resumo_projeto;
-    let variante = null, params = null, generico = false;
+    let variante = null, params = null, generico = false, motivoGen = null;
     if (canal === 'whatsapp') {
       const ctx = await ctxWa(db, e);
       /* a primeira mensagem tem de ser personalizada: ou a equipe fez a interacao real na publicacao, ou ha frase conferida no site/Instagram */
       if (ag.variante(ctx) === 'sem' && !ctx.personalizacao && process.env.AG_PERSONALIZACAO_OFF !== '1') {
         const g = await gerarPersonalizacao(db, e, user, false);
         if (!g.ok && !(opts && opts.generico)) throw new HttpError(409, 'Sem base para personalizar a mensagem: ' + g.motivo, { codigo: 'sem_personalizacao' });
-        if (g.ok) ctx.personalizacao = g.frase; else generico = true;
+        if (g.ok) ctx.personalizacao = g.frase; else { generico = true; motivoGen = g.motivo; }
       }
       if (!ctx.instaInstituto) throw new HttpError(409, 'Cadastre o @ oficial do Instagram do Instituto em Ajustes (menu 11): a mensagem de abordagem o cita.', { codigo: 'sem_insta' });
       const w = ag.parametrosWhatsApp(e, ctx); variante = w.variante; params = JSON.stringify(w.params); texto = ag.preencher(variante, w.params);
@@ -642,7 +642,7 @@ function register(c) {
     await evento(db, user, 'rascunho', e.id, { canal });
     const jz = await julgarMsg(db, e, { canal, texto, assunto, variante, params });
     if (!jz.aprovado) await evento(db, user, 'juiz_reprovou', e.id, { msg: id, motivos: jz.motivos.map(x => x.codigo) });
-    return { id, juiz: jz, generico };
+    return { id, juiz: jz, generico, motivo_generico: motivoGen };
   }
   route('POST', '/api/admin/empresas/:id/rascunho', adminOnly, async ({ db, user, params, body }) => criarRascunho(db, await get(db, params.id), body.canal === 'email' ? 'email' : 'whatsapp', user));
   const getMsg = async (db, id) => { const m = (await db.q(`SELECT * FROM @empresa_msgs WHERE id = $1`, [id]))[0]; if (!m) throw new HttpError(404, 'Mensagem não encontrada.'); return m; };
@@ -939,7 +939,7 @@ function register(c) {
     const lim = Math.max(1, Math.min(25, Number(body && body.limite) || 25)), ignorar = Array.isArray(body && body.ignorar) ? body.ignorar : [], exige = cg.ag_exige_interacao === '1', soBase = cg.ag_so_com_base === '1';
     const f = filtroLote(ignorar, corteLote(cg), exige, soBase);
     const cand = await db.q(`SELECT * ${f.w} ORDER BY ${PRIO}, COALESCE(afinidade,-1) DESC, created_at LIMIT ${lim}`, f.p);
-    const out = { criados: 0, genericos: 0, sites_lidos: 0, reprovados_juiz: 0, falhas: [], falhas_detalhe: [], por_motivo: [], parar: false, tentadas: cand.length }, t0 = Date.now(), motivos = {};
+    const out = { criados: 0, genericos: 0, sites_lidos: 0, reprovados_juiz: 0, falhas: [], falhas_detalhe: [], por_motivo: [], por_grupo: [{ criados: 0, genericos: 0 }, { criados: 0, genericos: 0 }, { criados: 0, genericos: 0 }], genericos_com_base: [], parar: false, tentadas: cand.length }, t0 = Date.now(), motivos = {};
     const falhou = (e, motivo) => { out.falhas.push(e.id); const m = String(motivo || 'Erro sem descrição').slice(0, 200); motivos[m] = (motivos[m] || 0) + 1; if (out.falhas_detalhe.length < 20) out.falhas_detalhe.push({ id: e.id, nome: e.nome, motivo: m }); };
     const processa = async (e) => {
       try {
@@ -954,6 +954,9 @@ function register(c) {
         }
         const r = await criarRascunho(db, e, 'whatsapp', user, { generico: true });
         out.criados++; if (r.generico) out.genericos++; if (!r.juiz.aprovado) out.reprovados_juiz++;
+        /* a ordem da fila e por grupo; aqui se mostra a que grupo cada rascunho pertence e, se saiu generico mesmo com site ou Instagram, por que nao deu para ler */
+        const gr = e.site && e.instagram ? 0 : (e.site || e.instagram ? 1 : 2); out.por_grupo[gr].criados++;
+        if (r.generico) { out.por_grupo[gr].genericos++; if (gr < 2 && out.genericos_com_base.length < 10) out.genericos_com_base.push({ id: e.id, nome: e.nome, motivo: String(r.motivo_generico || 'sem texto legível').slice(0, 240) }); }
       } catch (err) {
         if (err.extra && err.extra.codigo === 'sem_insta') { out.parar = true; falhou(e, err.message); return; }
         falhou(e, err.message);

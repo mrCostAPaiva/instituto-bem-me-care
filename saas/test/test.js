@@ -1483,7 +1483,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     try {
       const r = await call('POST', '/api/admin/rascunhos-lote', { limite: 25 }, adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j));
       const f = r.j.falhas_detalhe.find(x => x.id === id); assert(f && /não tem telefone/.test(f.motivo), JSON.stringify(r.j.falhas_detalhe)); assert(r.j.por_motivo.some(x => /não tem telefone/.test(x.motivo)));
-      assert.strictEqual(typeof r.j.segundos, 'number'); assert.strictEqual(chamouSite, false, 'nao le o site de quem nao tem numero');
+      assert.strictEqual(typeof r.j.segundos, 'number'); assert(Array.isArray(r.j.por_grupo) && r.j.por_grupo.length === 3 && Array.isArray(r.j.genericos_com_base)); assert.strictEqual(chamouSite, false, 'nao le o site de quem nao tem numero');
       assert.strictEqual((await db.q(`SELECT wa_invalido FROM @empresas WHERE id = $1`, [id]))[0].wa_invalido, 1);
       // fora da fila: nao aparece mais como elegivel nem volta no lote seguinte
       const r2 = await call('POST', '/api/admin/rascunhos-lote', { limite: 25 }, adm); assert(!(r2.j.falhas || []).includes(id));
