@@ -838,7 +838,7 @@ function register(c) {
   route('POST', '/api/admin/rascunhos-lote', adminOnly, async ({ db, user, body }) => {
     const cg = await cfgAg(db);
     if (!String(cg.ag_insta_instituto || '').trim()) throw new HttpError(409, 'Cadastre o @ oficial do Instagram do Instituto em Ajustes: a mensagem de abordagem o cita.', { codigo: 'sem_insta' });
-    const lim = Math.max(1, Math.min(10, Number(body && body.limite) || 5)), ignorar = Array.isArray(body && body.ignorar) ? body.ignorar : [], exige = cg.ag_exige_interacao === '1';
+    const lim = Math.max(1, Math.min(25, Number(body && body.limite) || 10)), ignorar = Array.isArray(body && body.ignorar) ? body.ignorar : [], exige = cg.ag_exige_interacao === '1';
     const f = filtroLote(ignorar, corteLote(cg), exige);
     const cand = await db.q(`SELECT * ${f.w} ORDER BY COALESCE(afinidade,-1) DESC, created_at LIMIT ${lim}`, f.p);
     const out = { criados: 0, genericos: 0, sites_lidos: 0, reprovados_juiz: 0, falhas: [], parar: false }, t0 = Date.now();
@@ -904,8 +904,10 @@ function register(c) {
     //    (sem telefone nao ha WhatsApp; rascunho descartado nao volta; a equipe ainda aprova cada mensagem)
     const corte = new Date(Date.now() - num(cg.ag_espera_h) * 36e5).toISOString();
     const exI = cg.ag_exige_interacao === '1';
-    const cand = await db.q(`SELECT * FROM @empresas e WHERE anonimizada = 0 AND status IN ('nova','em_analise','aprovada') AND NOT EXISTS (SELECT 1 FROM @supressao s WHERE s.canal = 'empresa' AND s.chave = e.id) AND (resumo_em IS NOT NULL OR site IS NULL) AND (telefone IS NOT NULL OR cons_email_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'saida' AND m.autor = 'agente') AND ($2 = 0 OR (instagram IS NULL AND facebook IS NULL) OR (EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id AND (i.status = 'pendente' OR i.feita_em >= $1)))) ORDER BY afinidade DESC, created_at LIMIT 20`, [corte, exI ? 1 : 0]);
+    const cand = await db.q(`SELECT * FROM @empresas e WHERE anonimizada = 0 AND status IN ('nova','em_analise','aprovada') AND NOT EXISTS (SELECT 1 FROM @supressao s WHERE s.canal = 'empresa' AND s.chave = e.id) AND (resumo_em IS NOT NULL OR site IS NULL) AND (telefone IS NOT NULL OR cons_email_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'saida' AND m.autor = 'agente') AND ($2 = 0 OR (instagram IS NULL AND facebook IS NULL) OR (EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id AND (i.status = 'pendente' OR i.feita_em >= $1)))) ORDER BY afinidade DESC, created_at LIMIT 50`, [corte, exI ? 1 : 0]);
+    const tR = Date.now();
     for (const e of cand) {
+      if (Date.now() - tR > 40000) break;
       for (const canal of ['whatsapp', 'email']) {
         if (!(await podeContatar(db, e, canal)).ok) continue;
         try { await criarRascunho(db, e, canal, null, { generico: true }); out.rascunhos++; break; } catch (err) { if (err.extra && err.extra.codigo === 'sem_insta') { out.sem_insta_instituto = (out.sem_insta_instituto || 0) + 1; break; } if (err.extra && err.extra.codigo === 'sem_personalizacao') { out.sem_base = (out.sem_base || 0) + 1; continue; } out.erros++; }
