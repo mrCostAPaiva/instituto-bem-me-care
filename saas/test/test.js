@@ -1522,7 +1522,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     g = (await call('GET', '/api/admin/retomadas', null, adm)).j; assert.strictEqual(g.itens.filter(x => [T[3], T[4]].includes(x.telefone)).length, 0);
   });
   await t('esquema do banco: mudou tabela, coluna ou indice? entao SCHEMA_V sobe (senao a producao fica sem a coluna e as telas dao erro 500)', async () => {
-    const SC = require('../lib/schema'); const ESPERADO = { v: '17', fp: 'e729081fce88' };
+    const SC = require('../lib/schema'); const ESPERADO = { v: '18', fp: '27885593720b' };
     assert(SC.SCHEMA_V === ESPERADO.v && SC.fingerprint() === ESPERADO.fp, 'O esquema mudou (impressao ' + SC.fingerprint() + ', versao ' + SC.SCHEMA_V + '). Suba SCHEMA_V em lib/schema.js e atualize ESPERADO neste teste: a migracao so roda quando a versao sobe.');
     // um banco que ficou na versao anterior recebe as tabelas e colunas novas na proxima partida
     const db = await getDb(); await db.q(`DELETE FROM @config WHERE chave = 'schema_v'`); await db.q(`INSERT INTO @config (chave, valor) VALUES ('schema_v', '15')`);
@@ -1546,6 +1546,28 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert(p.falhas_por_motivo.some(x => /telefone/.test(x.motivo))); assert(p.feed.length >= 2 && p.feed[0].empresa); assert.strictEqual(p.estado.gerando_agora, true);
     assert(p.prontidao.insta_instituto === true && typeof p.prontidao.ia === 'boolean'); assert(p.teto.por_dia === 500 && p.teto.restante <= 500); assert(typeof p.elegiveis.total === 'number');
     assert(p.funil_24h.gerados >= 1 && typeof p.funil_24h.aguardando_aprovacao === 'number'); assert(p.velocidade.por_minuto >= 0);
+  });
+  await t('qualidade dos dados: acha duplicadas por CNPJ, WhatsApp, site e nome+cidade; "nao e duplicada" some; nada e apagado', async () => {
+    const db = await getDb(), uid = () => require('crypto').randomUUID(), agora = new Date().toISOString();
+    assert.strictEqual((await call('GET', '/api/admin/qualidade', null, null)).s >= 401, true);
+    const mk = async (nome, o) => { const id = uid(); await db.q(`INSERT INTO @empresas (id, codigo, nome, cidade, telefone, email, site, site_host, cnpj, origem, status, precisa_humano, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'manual','nova',0,$10,$10)`, [id, 'QD' + uid().slice(0, 8), nome, o.cidade || null, o.tel || null, o.email || null, o.site || null, o.host || null, o.cnpj || null, agora]); return id; };
+    const a1 = await mk('Padaria Dupla Alfa', { cidade: 'Santos', cnpj: '11222333000181' }), a2 = await mk('Alfa Padaria Filial', { cidade: 'Santos', cnpj: '11222333000181' });
+    const b1 = await mk('Mercado Beta Um', { cidade: 'Osasco', tel: '11 93333-7701' }), b2 = await mk('Mercearia Beta Dois', { cidade: 'Carapicuiba', tel: '(11) 93333-7701' });
+    const c1 = await mk('Loja Gama Centro', { cidade: 'Santos' }), c2 = await mk('Loja Gama Centro', { cidade: 'Santos' }), solo = await mk('Unica Delta Ltda', { cidade: 'Guaruja', host: 'unicadelta.com.br' });
+    const q = (await call('GET', '/api/admin/qualidade', null, adm)).j;
+    const g = ids => q.grupos.find(x => ids.every(i => x.empresas.some(e => e.id === i)));
+    const ga = g([a1, a2]), gb = g([b1, b2]), gc = g([c1, c2]);
+    assert(ga && ga.forca === 'forte' && ga.razoes.some(r => r.tipo === 'cnpj'), JSON.stringify(ga));
+    assert(gb && gb.forca === 'forte' && gb.razoes.some(r => r.tipo === 'whatsapp'), JSON.stringify(gb));
+    assert(gc && gc.forca === 'media' && gc.razoes.some(r => r.tipo === 'nome'), JSON.stringify(gc));
+    assert(!q.grupos.some(x => x.empresas.some(e => e.id === solo)), 'empresa sem par nao aparece');
+    assert(q.total >= 7 && q.completude.length === 6 && q.problemas.length === 4 && q.forte >= 2 && q.total_grupos >= 3);
+    assert.strictEqual((await call('POST', '/api/admin/qualidade/ignorar', { ids: [c1] }, adm)).s, 400);
+    assert.strictEqual((await call('POST', '/api/admin/qualidade/ignorar', { ids: [c1, 'nao-existe'] }, adm)).s, 404);
+    assert.strictEqual((await call('POST', '/api/admin/qualidade/ignorar', { ids: [c1, c2] }, adm)).s, 200);
+    const q2 = (await call('GET', '/api/admin/qualidade', null, adm)).j; assert(!q2.grupos.some(x => x.empresas.some(e => e.id === c1) && x.empresas.some(e => e.id === c2)), 'dispensada some');
+    assert(q2.grupos.some(x => x.empresas.some(e => e.id === a1)), 'as outras continuam');
+    assert.strictEqual((await db.q(`SELECT id FROM @empresas WHERE id IN ($1,$2,$3,$4)`, [a1, a2, c1, c2])).length, 4, 'nada e apagado');
   });
   await t('regra do fluxo: WhatsApp so depois da interacao nas redes; Interagir conclui a empresa com um toque', async () => {
     const db = await getDb(), uid = () => require('crypto').randomUUID();
