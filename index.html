@@ -461,6 +461,7 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
     <button class="burger" id="burger" aria-expanded="false" aria-controls="links">Menu</button>
     <nav class="links" id="links" aria-label="Principal">
       <a class="l" href="#instituto">Conheça o Instituto</a>
+      <a class="l" href="#incentivos">Incentivos fiscais</a>
       <a class="l" href="#projetos">Projetos sociais</a>
       <a class="l" href="#amigo">Seja um Amigo</a>
       <a class="l" href="#empresas">Empresas Amigas</a>
@@ -506,6 +507,69 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
   <span>Venha ser um Amigo Bem Me Care!</span><span>Quem doa transforma vidas</span><span>Quem mobiliza também</span><span>O bem começa com você</span><span>Trabalhe com propósito. Transforme vidas.</span>
   <span>Venha ser um Amigo Bem Me Care!</span><span>Quem doa transforma vidas</span><span>Quem mobiliza também</span><span>O bem começa com você</span><span>Trabalhe com propósito. Transforme vidas.</span>
 </div></div>
+
+<section id="incentivos" style="padding:56px 0;background:linear-gradient(135deg,#0B2338,#2E4E75);color:#fff;position:relative;overflow:hidden">
+  <div class="wrap">
+    <p class="kicker" data-reveal style="color:#DCB164">Incentivos fiscais</p>
+    <h2 data-reveal style="color:#fff">Parte do imposto que você já paga pode virar <em style="color:#DCB164;font-style:normal">cuidado.</em></h2>
+    <p class="lead" data-reveal style="color:#DCE9F7;max-width:58ch">Em alguns casos, a lei permite destinar parte do imposto de renda a fundos que apoiam pessoas idosas, crianças e adolescentes. Entenda as regras, simule os limites e tire dúvidas com o nosso assistente.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:20px" data-reveal>
+      <a class="btn btn-green" href="incentivos-fiscais.html">Ver incentivos fiscais</a>
+      <button class="btn" type="button" id="inc-ask" style="background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.4)">Perguntar ao assistente</button>
+    </div>
+    <p style="margin-top:14px;font-size:13px;color:#CFE0F2" data-reveal>Pode ser possível deduzir, conforme as regras vigentes. Consulte seu contador. Regras e limites mudam; confira a data de atualização da página.</p>
+  </div>
+</section>
+<script>document.getElementById('inc-ask').onclick=function(){if(window.bmcChat){window.bmcChat.ask('Como posso destinar parte do meu imposto de renda a um fundo da pessoa idosa?');}else{location.href='#contato';}};</script>
+
+<section class="give" id="doar">
+  <div class="give-bg" aria-hidden="true"><img src="images/salao.webp" alt="" loading="lazy" decoding="async"></div>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="wrap">
+    <p class="kicker" data-reveal>Quero doar · Amigos Bem Me Care</p>
+    <h2 data-reveal>Seu gesto <em>muda o dia</em> de alguém.</h2>
+    <p class="lead" data-reveal>Escolha um valor e siga em quatro passos simples. O pagamento vai direto para o Instituto.</p>
+    <div class="seg" role="group" aria-label="Periodicidade">
+      <button type="button" data-f="mensal" aria-pressed="true">Todo mês</button>
+      <button type="button" data-f="unica" aria-pressed="false">Uma vez</button>
+    </div>
+
+    <div class="dcards snap deskgrid" id="dcards">
+      <article class="dcard" data-v="30">
+        <div class="blob" style="--img:url(images/mesa.webp);--pos:48% 72%"></div>
+        <h3>Amigo</h3><p>O primeiro gesto de quem decide fazer parte.</p>
+        <div class="dval">R$ 30<small class="per">/mês</small></div>
+        <button class="btn btn-dark go" type="button">Doar</button>
+      </article>
+      <article class="dcard pick glow" data-v="60">
+        <span class="ribbon">O mais escolhido</span>
+        <div class="blob" style="--img:url(images/mobilizar.webp);--pos:50% 50%"></div>
+        <h3>Amigo Presente</h3><p>Cuidado que se repete, todo mês, sem esforço.</p>
+        <div class="dval">R$ 60<small class="per">/mês</small></div>
+        <button class="btn btn-green go" type="button">Doar</button>
+      </article>
+      <article class="dcard" data-v="120">
+        <div class="blob" style="--img:url(images/voluntaria.webp);--pos:50% 28%"></div>
+        <h3>Amigo Dedicado</h3><p>Apoio que ajuda a sustentar a rede ao longo do ano.</p>
+        <div class="dval">R$ 120<small class="per">/mês</small></div>
+        <button class="btn btn-dark go" type="button">Doar</button>
+      </article>
+      <article class="dcard free">
+        <div class="blob" style="--img:url(images/grupo.webp);--pos:50% 30%"></div>
+        <h3>Outro valor</h3><p>Escolha quanto quer doar. Mínimo de R$ 5.</p>
+        <input id="livre" type="number" min="5" step="1" inputmode="numeric" placeholder="Digite o valor" aria-label="Outro valor em reais">
+        <button class="btn btn-dark go-free" type="button">Doar</button>
+      </article>
+    </div>
+
+    <div class="trust">
+      <div><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#84A844" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg></i><span>Pagamento somente em canal oficial do Instituto.</span></div>
+      <div><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#84A844" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg></i><span>Nenhum Amigo recebe doação em conta pessoal nem pede senhas.</span></div>
+      <div><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#84A844" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg></i><span>Dados de cartão ficam com o provedor de pagamento.</span></div>
+      <div><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#84A844" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg></i><span>Cancele a recorrência quando quiser.</span></div>
+    </div>
+  </div>
+</section>
 
 <section id="rede">
   <div class="wrap">
@@ -569,54 +633,7 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
   </div>
 </section>
 
-<section class="give" id="doar">
-  <div class="give-bg" aria-hidden="true"><img src="images/salao.webp" alt="" loading="lazy" decoding="async"></div>
-  <div class="grain" aria-hidden="true"></div>
-  <div class="wrap">
-    <p class="kicker" data-reveal>Quero doar · Amigos Bem Me Care</p>
-    <h2 data-reveal>Seu gesto <em>muda o dia</em> de alguém.</h2>
-    <p class="lead" data-reveal>Escolha um valor e siga em quatro passos simples. O pagamento vai direto para o Instituto.</p>
-    <div class="seg" role="group" aria-label="Periodicidade">
-      <button type="button" data-f="mensal" aria-pressed="true">Todo mês</button>
-      <button type="button" data-f="unica" aria-pressed="false">Uma vez</button>
-    </div>
 
-    <div class="dcards snap deskgrid" id="dcards">
-      <article class="dcard" data-v="30">
-        <div class="blob" style="--img:url(images/mesa.webp);--pos:48% 72%"></div>
-        <h3>Amigo</h3><p>O primeiro gesto de quem decide fazer parte.</p>
-        <div class="dval">R$ 30<small class="per">/mês</small></div>
-        <button class="btn btn-dark go" type="button">Doar</button>
-      </article>
-      <article class="dcard pick glow" data-v="60">
-        <span class="ribbon">O mais escolhido</span>
-        <div class="blob" style="--img:url(images/mobilizar.webp);--pos:50% 50%"></div>
-        <h3>Amigo Presente</h3><p>Cuidado que se repete, todo mês, sem esforço.</p>
-        <div class="dval">R$ 60<small class="per">/mês</small></div>
-        <button class="btn btn-green go" type="button">Doar</button>
-      </article>
-      <article class="dcard" data-v="120">
-        <div class="blob" style="--img:url(images/voluntaria.webp);--pos:50% 28%"></div>
-        <h3>Amigo Dedicado</h3><p>Apoio que ajuda a sustentar a rede ao longo do ano.</p>
-        <div class="dval">R$ 120<small class="per">/mês</small></div>
-        <button class="btn btn-dark go" type="button">Doar</button>
-      </article>
-      <article class="dcard free">
-        <div class="blob" style="--img:url(images/grupo.webp);--pos:50% 30%"></div>
-        <h3>Outro valor</h3><p>Escolha quanto quer doar. Mínimo de R$ 5.</p>
-        <input id="livre" type="number" min="5" step="1" inputmode="numeric" placeholder="Digite o valor" aria-label="Outro valor em reais">
-        <button class="btn btn-dark go-free" type="button">Doar</button>
-      </article>
-    </div>
-
-    <div class="trust">
-      <div><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#84A844" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg></i><span>Pagamento somente em canal oficial do Instituto.</span></div>
-      <div><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#84A844" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg></i><span>Nenhum Amigo recebe doação em conta pessoal nem pede senhas.</span></div>
-      <div><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#84A844" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg></i><span>Dados de cartão ficam com o provedor de pagamento.</span></div>
-      <div><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#84A844" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-11"/></svg></i><span>Cancele a recorrência quando quiser.</span></div>
-    </div>
-  </div>
-</section>
 
 <section id="amigo">
   <div class="wrap">
@@ -683,19 +700,7 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
   </div>
 </section>
 
-<section id="incentivos" style="padding:56px 0;background:linear-gradient(135deg,#0B2338,#2E4E75);color:#fff;position:relative;overflow:hidden">
-  <div class="wrap">
-    <p class="kicker" data-reveal style="color:#DCB164">Incentivos fiscais</p>
-    <h2 data-reveal style="color:#fff">Parte do imposto que você já paga pode virar <em style="color:#DCB164;font-style:normal">cuidado.</em></h2>
-    <p class="lead" data-reveal style="color:#DCE9F7;max-width:58ch">Em alguns casos, a lei permite destinar parte do imposto de renda a fundos que apoiam pessoas idosas, crianças e adolescentes. Entenda as regras, simule os limites e tire dúvidas com o nosso assistente.</p>
-    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:20px" data-reveal>
-      <a class="btn btn-green" href="incentivos-fiscais.html">Ver incentivos fiscais</a>
-      <button class="btn" type="button" id="inc-ask" style="background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.4)">Perguntar ao assistente</button>
-    </div>
-    <p style="margin-top:14px;font-size:13px;color:#CFE0F2" data-reveal>Pode ser possível deduzir, conforme as regras vigentes. Consulte seu contador. Regras e limites mudam; confira a data de atualização da página.</p>
-  </div>
-</section>
-<script>document.getElementById('inc-ask').onclick=function(){if(window.bmcChat){window.bmcChat.ask('Como posso destinar parte do meu imposto de renda a um fundo da pessoa idosa?');}else{location.href='#contato';}};</script>
+
 
 <section id="transparencia" style="padding-top:24px">
   <div class="wrap">

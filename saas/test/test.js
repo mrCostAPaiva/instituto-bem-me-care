@@ -1155,6 +1155,61 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert(barrou && barrou.status === 409, 'o envio e barrado' + (barrou ? ' (' + barrou.status + ': ' + barrou.message + ')' : ''));
     assert.strictEqual((await db.q(`SELECT status FROM @social_msgs WHERE id = $1`, [antigo]))[0].status, 'ignorada');
   });
+  await t('juiz: reprova pedido de dinheiro, interacao sem registro, falta do @ oficial, termo proibido, tamanho e fato sem evidencia; bloqueia aprovar e a fila de envio', async () => {
+    const J = require('../lib/juiz'), A = require('../lib/agente'), db = await getDb();
+    const ctx = { instaInstituto: '@bemmecare', interacao: null, personalizacao: 'Vimos o cuidado de vocês com o bairro.' };
+    const cod = j => j.motivos.map(m => m.codigo);
+    // a mensagem padrao do modelo aprovado passa
+    const sem = { canal: 'whatsapp', variante: 'sem', params: ['@padaria', '@bemmecare'] }; sem.texto = A.preencher('sem', sem.params);
+    assert.strictEqual(J.julgar(sem, ctx).aprovado, true, JSON.stringify(J.julgar(sem, ctx)));
+    const per = { canal: 'whatsapp', variante: 'personalizada', params: ['@padaria', ctx.personalizacao, '@bemmecare'] }; per.texto = A.preencher('personalizada', per.params);
+    assert.strictEqual(J.julgar(per, ctx).aprovado, true, JSON.stringify(J.julgar(per, ctx)));
+    // 1) dinheiro no primeiro contato (e so no primeiro)
+    const din = { ...sem, texto: sem.texto + ' Pode doar via Pix.' };
+    assert(cod(J.julgar(din, ctx)).includes('pede_dinheiro'));
+    assert(!cod(J.julgar(din, ctx, { primeiroContato: false })).includes('pede_dinheiro'));
+    // 2) cita publicacao sem interacao registrada
+    const rec = { canal: 'whatsapp', variante: 'recente', params: ['@padaria', 'o pão de queijo novo', '@bemmecare'] }; rec.texto = A.preencher('recente', rec.params);
+    assert(cod(J.julgar(rec, ctx)).includes('sem_interacao'));
+    const ctxI = { ...ctx, interacao: { curtiu: true, comentou: true, publicacao: 'o pão de queijo novo', feita_em: new Date().toISOString() } };
+    assert.strictEqual(J.julgar(rec, ctxI).aprovado, true, JSON.stringify(J.julgar(rec, ctxI)));
+    assert(cod(J.julgar({ ...rec, params: ['@padaria', 'outro assunto qualquer', '@bemmecare'], texto: A.preencher('recente', ['@padaria', 'outro assunto qualquer', '@bemmecare']) }, ctxI)).includes('publicacao_diferente'));
+    assert(cod(J.julgar({ ...sem, texto: sem.texto + ' Curtimos a sua última publicação.' }, ctx)).includes('alega_interacao'));
+    // 3) @ oficial
+    assert(cod(J.julgar({ ...sem, texto: sem.texto.replace('@bemmecare', 'nosso perfil') }, ctx)).includes('sem_arroba'));
+    assert(cod(J.julgar(sem, { ...ctx, instaInstituto: '' })).includes('sem_arroba'));
+    // 4) DNA e tom
+    for (const [extra, c] of [[' Somos afiliados.', 'termo_proibido'], [' Bem Me Quer!', 'termo_proibido'], [' 😊', 'emoji'], [' Veja www.exemplo.com', 'link'], [' Fale com 11 94444-1234', 'dado_pessoal'], [' Não perca, é urgente.', 'pressao']])
+      assert(cod(J.julgar({ ...sem, texto: sem.texto + extra }, ctx)).includes(c), c + ' ' + JSON.stringify(cod(J.julgar({ ...sem, texto: sem.texto + extra }, ctx))));
+    // 5) tamanho
+    assert(cod(J.julgar(sem, ctx, { max: 200 })).includes('tamanho'));
+    // 6) fato sem evidencia: frase que nao e a guardada; numero na abertura
+    assert(cod(J.julgar(per, { ...ctx, personalizacao: 'Outra frase guardada.' })).includes('frase_sem_evidencia'));
+    const num = { ...per, params: ['@padaria', 'Vocês atendem 300 famílias por mês.', '@bemmecare'] }; num.texto = A.preencher('personalizada', num.params);
+    assert(cod(J.julgar(num, { ...ctx, personalizacao: num.params[1] })).includes('fato_numerico'));
+    // e-mail: so tom, sem a regra de dinheiro nem do @
+    assert.strictEqual(J.julgar({ canal: 'email', texto: 'Olá! Você autorizou receber informações. Saiba como doar. ' + 'x'.repeat(30) }, ctx).aprovado, true);
+    assert(cod(J.julgar({ canal: 'email', texto: 'Olá, seja afiliado.' }, ctx)).includes('termo_proibido'));
+
+    // integracao: o Juiz barra aprovar, tira da fila de envio e mostra o motivo na ficha
+    await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, fase: 'piloto' }, adm);
+    const c = await call('POST', '/api/admin/empresas', { nome: 'Café do Juiz', telefone: '11 95555-7788', cidade: 'São Paulo', origem: 'manual' }, adm); assert.strictEqual(c.s, 200);
+    const id = c.j.empresa ? c.j.empresa.id : c.j.id;
+    const rd = await call('POST', `/api/admin/empresas/${id}/rascunho`, { canal: 'whatsapp' }, adm); assert.strictEqual(rd.s, 200, JSON.stringify(rd.j));
+    assert.strictEqual(rd.j.juiz.aprovado, true, JSON.stringify(rd.j.juiz));
+    await db.q(`UPDATE @empresa_msgs SET texto = texto || ' Faça uma doação por Pix.' WHERE id = $1`, [rd.j.id]);
+    const ap = await call('POST', `/api/admin/empresa-msgs/${rd.j.id}/aprovar`, {}, adm);
+    assert.strictEqual(ap.s, 422, JSON.stringify(ap.j)); assert(/Juiz/.test(ap.j.erro || ap.j.error || JSON.stringify(ap.j)));
+    const ficha = (await call('GET', `/api/admin/empresas/${id}`, null, adm)).j, mm = ficha.msgs.find(x => x.id === rd.j.id);
+    assert.strictEqual(mm.status, 'rascunho'); assert.strictEqual(mm.juiz.aprovado, false); assert(mm.juiz.motivos.some(x => x.codigo === 'pede_dinheiro'));
+    // mesmo aprovada por outro caminho, a fila de envio nao libera
+    await db.q(`UPDATE @empresa_msgs SET status = 'aprovada', params = $2 WHERE id = $1`, [rd.j.id, JSON.stringify(['@cafedojuiz', '@outroperfil'])]); // a fila remonta o texto dos parametros: o @ nao e o oficial
+    const f = (await call('GET', '/api/admin/envio/fila', null, adm)).j, it = f.itens.find(x => x.id === rd.j.id);
+    assert(it && it.ok === false && !it.link && /Juiz/.test(it.motivo), JSON.stringify(it));
+    const lote = (await call('GET', '/api/admin/lote', null, adm)).j; assert(!lote.itens.some(x => x.id === rd.j.id));
+    assert(it.juiz.motivos.some(x => x.codigo === 'sem_arroba'));
+    await call('PUT', '/api/admin/agente/config', { limite_dia: 20 }, adm);
+  });
   await t('funil e kanban: a etapa vem dos registros, quem parou sai das colunas e o funil nunca cresce para a frente', async () => {
     const db = await getDb(), crypto2 = require('crypto'), uid = () => crypto2.randomUUID(), agora = () => new Date().toISOString(), antes = d => new Date(Date.now() - d * 864e5).toISOString();
     const mk = async (nome) => { const c = await call('POST', '/api/admin/empresas', { nome, cidade: 'São Paulo', origem: 'manual' }, adm); assert.strictEqual(c.s, 200, JSON.stringify(c.j)); return c.j.empresa ? c.j.empresa.id : c.j.id; };
