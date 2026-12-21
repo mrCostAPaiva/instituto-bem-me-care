@@ -1631,6 +1631,22 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual(r.ok, true); assert(urls[0][0].startsWith('https://graph.facebook.com/v21.0/1784?fields=') && urls[0][0].includes('business_discovery.username')); assert.strictEqual(urls[0][1].headers.authorization, 'Bearer token-facebook-de-teste-123456');
     } finally { global.fetch = real; Object.keys(sv).forEach(k => { if (sv[k] === undefined) delete process.env[k]; else process.env[k] = sv[k]; }); }
   });
+  await t('rascunhos de WhatsApp em lote: so rascunho, respeita o fluxo das redes, nao repete, em lotes ate acabar', async () => {
+    const db = await getDb();
+    await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, fase: 'piloto', insta_instituto: 'institutobemmecare' }, adm);
+    const mk = async (nome, tel, extra) => { const r = await call('POST', '/api/admin/empresas', Object.assign({ nome, telefone: tel, cidade: 'São Paulo', origem: 'manual' }, extra || {}), adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j)); return r.j.empresa ? r.j.empresa.id : r.j.id; };
+    const a = await mk('Lote Alfa', '11 94444-1001'), b = await mk('Lote Beta', '11 94444-1002'), c = await mk('Lote Gama', '11 94444-1003'), d = await mk('Lote Redes', '11 94444-1004', { instagram: '@loteredes' });
+    const info = (await call('GET', '/api/admin/rascunhos-lote', null, adm)).j;
+    assert(info.elegiveis >= 3 && info.instagram_instituto === true, JSON.stringify(info));
+    const r1 = (await call('POST', '/api/admin/rascunhos-lote', { limite: 2 }, adm)).j;
+    assert.strictEqual(r1.criados, 2, JSON.stringify(r1)); assert(r1.restantes >= 1);
+    let tot = r1.criados;
+    for (let i = 0; i < 10; i++) { const r = (await call('POST', '/api/admin/rascunhos-lote', { limite: 5 }, adm)).j; tot += r.criados; if (!r.restantes) break; }
+    for (const id of [a, b, c]) { const ms = (await db.q(`SELECT status, autor FROM @empresa_msgs WHERE empresa_id = $1 AND direcao = 'saida'`, [id])); assert.strictEqual(ms.length, 1); assert.strictEqual(ms[0].status, 'rascunho'); assert.strictEqual(ms[0].autor, 'agente'); }
+    assert.strictEqual((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE empresa_id = $1`, [d]))[0].c, 0, 'empresa com redes sem interacao feita nao entra');
+    const again = (await call('POST', '/api/admin/rascunhos-lote', { limite: 5 }, adm)).j; assert.strictEqual(again.criados, 0, 'nao repete quem ja tem rascunho');
+    assert.strictEqual((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE status IN ('enviada','entregue','lida','aprovada') AND empresa_id IN ($1,$2,$3)`, [a, b, c]))[0].c, 0, 'nada e enviado nem aprovado');
+  });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();
 

@@ -817,6 +817,38 @@ function register(c) {
     }
     return { ok: true };
   };
+  /* ---------- rascunhos de WhatsApp em lote: as mesmas regras da rotina (passo 3), sem o teto de 10 por rodada ----------
+     So gera RASCUNHO (nada e enviado; a equipe aprova cada mensagem). Respeita o fluxo: empresa com redes so entra depois das interacoes feitas e da espera. */
+  function filtroLote(ignorar, corte) {
+    const p = [corte], ig = (ignorar || []).slice(0, 500).filter(x => typeof x === 'string' && /^[\w-]{1,64}$/.test(x));
+    ig.forEach(x => p.push(x));
+    const nots = ig.length ? ` AND e.id NOT IN (${ig.map((_, i) => '$' + (i + 2)).join(',')})` : '';
+    return { p, w: `FROM @empresas e WHERE anonimizada = 0 AND status IN ('nova','em_analise','aprovada') AND telefone IS NOT NULL AND NOT EXISTS (SELECT 1 FROM @supressao s WHERE s.canal = 'empresa' AND s.chave = e.id) AND (resumo_em IS NOT NULL OR site IS NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'saida' AND m.autor = 'agente') AND ((instagram IS NULL AND facebook IS NULL) OR (EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id AND (i.status = 'pendente' OR i.feita_em >= $1))))${nots}` };
+  }
+  route('GET', '/api/admin/rascunhos-lote', adminOnly, async ({ db }) => {
+    const cg = await cfgAg(db), f = filtroLote([], new Date(Date.now() - num(cg.ag_espera_h) * 36e5).toISOString());
+    return { elegiveis: num((await db.q(`SELECT COUNT(*) AS c ${f.w}`, f.p))[0].c), instagram_instituto: !!String(cg.ag_insta_instituto || '').trim() };
+  });
+  route('POST', '/api/admin/rascunhos-lote', adminOnly, async ({ db, user, body }) => {
+    const cg = await cfgAg(db);
+    if (!String(cg.ag_insta_instituto || '').trim()) throw new HttpError(409, 'Cadastre o @ oficial do Instagram do Instituto em Ajustes: a mensagem de abordagem o cita.', { codigo: 'sem_insta' });
+    const lim = Math.max(1, Math.min(10, Number(body && body.limite) || 5)), ignorar = Array.isArray(body && body.ignorar) ? body.ignorar : [];
+    const f = filtroLote(ignorar, new Date(Date.now() - num(cg.ag_espera_h) * 36e5).toISOString());
+    const cand = await db.q(`SELECT * ${f.w} ORDER BY COALESCE(afinidade,-1) DESC, created_at LIMIT ${lim}`, f.p);
+    const out = { criados: 0, sem_base: 0, reprovados_juiz: 0, falhas: [], parar: false }, t0 = Date.now();
+    for (const e of cand) {
+      if (Date.now() - t0 > 40000) break;
+      try { const r = await criarRascunho(db, e, 'whatsapp', user); out.criados++; if (!r.juiz.aprovado) out.reprovados_juiz++; }
+      catch (err) {
+        if (err.extra && err.extra.codigo === 'sem_insta') { out.parar = true; out.falhas.push(e.id); break; }
+        if (err.extra && err.extra.codigo === 'sem_personalizacao') out.sem_base++;
+        out.falhas.push(e.id);
+      }
+    }
+    out.restantes = num((await db.q(`SELECT COUNT(*) AS c ${filtroLote(ignorar.concat(out.falhas), new Date(Date.now() - num(cg.ag_espera_h) * 36e5).toISOString()).w}`, filtroLote(ignorar.concat(out.falhas), new Date(Date.now() - num(cg.ag_espera_h) * 36e5).toISOString()).p))[0].c);
+    await audit(db, user, 'rascunhos.lote', String(out.criados), { sem_base: out.sem_base, falhas: out.falhas.length });
+    return out;
+  });
   route('POST', '/api/admin/interagir/:empresa/:rede/concluir', adminOnly, async ({ db, user, params, body }) => encerraGrupo(db, user, params.empresa, params.rede, 'feita', body || {}));
   route('POST', '/api/admin/interagir/:empresa/:rede/pular', adminOnly, async ({ db, user, params, body }) => encerraGrupo(db, user, params.empresa, params.rede, 'pulada', body || {}));
   route('POST', '/api/admin/interacoes/:id/feita', adminOnly, fechaInteracao('feita'));
