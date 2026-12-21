@@ -1522,12 +1522,30 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     g = (await call('GET', '/api/admin/retomadas', null, adm)).j; assert.strictEqual(g.itens.filter(x => [T[3], T[4]].includes(x.telefone)).length, 0);
   });
   await t('esquema do banco: mudou tabela, coluna ou indice? entao SCHEMA_V sobe (senao a producao fica sem a coluna e as telas dao erro 500)', async () => {
-    const SC = require('../lib/schema'); const ESPERADO = { v: '16', fp: '46ea93fa258f' };
+    const SC = require('../lib/schema'); const ESPERADO = { v: '17', fp: 'e729081fce88' };
     assert(SC.SCHEMA_V === ESPERADO.v && SC.fingerprint() === ESPERADO.fp, 'O esquema mudou (impressao ' + SC.fingerprint() + ', versao ' + SC.SCHEMA_V + '). Suba SCHEMA_V em lib/schema.js e atualize ESPERADO neste teste: a migracao so roda quando a versao sobe.');
     // um banco que ficou na versao anterior recebe as tabelas e colunas novas na proxima partida
     const db = await getDb(); await db.q(`DELETE FROM @config WHERE chave = 'schema_v'`); await db.q(`INSERT INTO @config (chave, valor) VALUES ('schema_v', '15')`);
     const ok = (await db.q(`SELECT valor FROM @config WHERE chave = 'schema_v'`))[0]; assert(Number(ok.valor) < Number(SC.SCHEMA_V), 'versao antiga gravada: a migracao deve rodar');
     await db.q(`DELETE FROM @config WHERE chave = 'schema_v'`); await db.q(`INSERT INTO @config (chave, valor) VALUES ('schema_v', $1)`, [SC.SCHEMA_V]);
+  });
+  await t('painel de acompanhamento dos rascunhos: registra cada tentativa (lote e rotina), mostra grupos, falhas por motivo, funil e feed em tempo real', async () => {
+    const db = await getDb(), uid = () => require('crypto').randomUUID(), agora = new Date().toISOString();
+    await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, fase: 'piloto', insta_instituto: 'institutobemmecare', exige_interacao: false, so_com_base: false, rascunhos_dia: 500, espera_h: 0 }, adm);
+    assert.strictEqual((await call('GET', '/api/admin/rascunhos/painel', null, null)).s >= 401, true);
+    await db.q(`DELETE FROM @rascunho_log`);
+    // uma empresa sem numero utilizavel (falha com motivo) e uma boa (rascunho) passam pelo lote
+    const ruim = uid(); await db.q(`INSERT INTO @empresas (id, codigo, nome, telefone, site, instagram, origem, status, precisa_humano, created_at, updated_at) VALUES ($1,$2,'Painel Sem Numero','123','https://painelsemnumero.com.br','https://www.instagram.com/painelsem','manual','nova',0,$3,$3)`, [ruim, 'PS' + uid().slice(0, 8), agora]);
+    const boa = (await call('POST', '/api/admin/empresas', { nome: 'Painel Boa', telefone: '11 94444-8101', cidade: 'São Paulo', origem: 'manual' }, adm)).j; const idBoa = boa.empresa ? boa.empresa.id : boa.id;
+    const r = await call('POST', '/api/admin/rascunhos-lote', { limite: 25 }, adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j));
+    const reg = await db.q(`SELECT * FROM @rascunho_log ORDER BY quando`); assert(reg.some(x => x.empresa_id === ruim && x.resultado === 'falhou' && /telefone/.test(x.motivo) && x.grupo === 0 && x.origem === 'lote'), JSON.stringify(reg.map(x => [x.empresa, x.resultado, x.motivo])));
+    assert(reg.some(x => x.empresa_id === idBoa && ['criado', 'generico'].includes(x.resultado) && x.juiz_ok === 1 && x.ms >= 0), 'o rascunho criado fica registrado');
+    const p = (await call('GET', '/api/admin/rascunhos/painel', null, adm)).j;
+    assert(p.ultimas_24h.tentativas >= 2 && p.ultimas_24h.falhas >= 1 && p.ultimas_24h.criados + p.ultimas_24h.genericos >= 1, JSON.stringify(p.ultimas_24h));
+    assert.strictEqual(p.por_grupo.length, 3); assert.strictEqual(p.serie_24h.length, 24); assert(p.serie_24h.some(x => x.criados + x.falhas > 0));
+    assert(p.falhas_por_motivo.some(x => /telefone/.test(x.motivo))); assert(p.feed.length >= 2 && p.feed[0].empresa); assert.strictEqual(p.estado.gerando_agora, true);
+    assert(p.prontidao.insta_instituto === true && typeof p.prontidao.ia === 'boolean'); assert(p.teto.por_dia === 500 && p.teto.restante <= 500); assert(typeof p.elegiveis.total === 'number');
+    assert(p.funil_24h.gerados >= 1 && typeof p.funil_24h.aguardando_aprovacao === 'number'); assert(p.velocidade.por_minuto >= 0);
   });
   await t('regra do fluxo: WhatsApp so depois da interacao nas redes; Interagir conclui a empresa com um toque', async () => {
     const db = await getDb(), uid = () => require('crypto').randomUUID();
