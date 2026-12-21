@@ -477,6 +477,11 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual(m.variante, 'personalizada'); assert(m.texto.includes('Boa Massa') && /SAIR/.test(m.texto) && !/curtida|comentário/.test(m.texto));
       /* reanalisar o site nao apaga a personalizacao */
       await call('POST', `/api/admin/empresas/${emp1}/enriquecer`, {}, adm); assert((await call('GET', `/api/admin/empresas/${emp1}`, null, adm)).j.empresa.resumo.personalizacao);
+      /* a frase gerada DENTRO do rascunho (sem personalizar antes) precisa ser a que o Juiz confere: antes ele lia a ficha velha e reprovava como "sem evidencia" */
+      { global.fetch = ia(bom); const cN = await call('POST', '/api/admin/empresas', { nome: 'Padaria Frase Nova', site: 'https://www.padariafrasenova.com.br', telefone: '11 93333-6677', cidade: 'São Paulo', origem: 'manual' }, adm); assert.strictEqual(cN.s, 200);
+        const idN = cN.j.empresa ? cN.j.empresa.id : cN.j.id; const rN = await call('POST', `/api/admin/empresas/${idN}/rascunho`, { canal: 'whatsapp' }, adm); assert.strictEqual(rN.s, 200, JSON.stringify(rN.j));
+        assert.strictEqual(rN.j.juiz.aprovado, true, 'frase recem-gerada reprovada: ' + JSON.stringify(rN.j.juiz.motivos));
+        const mN = (await call('GET', `/api/admin/empresas/${idN}`, null, adm)).j.msgs.filter(x => x.canal === 'whatsapp' && x.status === 'rascunho').pop(); assert.strictEqual(mN.variante, 'personalizada'); }
     } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; delete process.env.ANTHROPIC_API_KEY; process.env.AG_PERSONALIZACAO_OFF = '1'; }
   });
   await t('agente: e-mail passa pela fila (rascunho, edicao, aprovacao, envio manual) e exige consentimento do canal', async () => {

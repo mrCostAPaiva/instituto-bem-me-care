@@ -647,7 +647,7 @@ function register(c) {
     await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, assunto, status, autor, created_at, variante, params) VALUES ($1,$2,$3,'saida',$4,$5,'rascunho','agente',$6,$7,$8)`, [id, e.id, canal, texto, assunto, nowIso(), variante, params]);
     if (e.status === 'nova') await toca(db, e.id, `status = 'em_analise'`, []);
     await evento(db, user, 'rascunho', e.id, { canal });
-    const jz = await julgarMsg(db, e, { canal, texto, assunto, variante, params });
+    const jz = await julgarMsg(db, await get(db, e.id), { canal, texto, assunto, variante, params }); /* ficha recarregada: a frase gerada agora ha pouco so esta no banco, nao em `e` */
     if (!jz.aprovado) await evento(db, user, 'juiz_reprovou', e.id, { msg: id, motivos: jz.motivos.map(x => x.codigo) });
     return { id, juiz: jz, generico, motivo_generico: motivoGen };
   }
