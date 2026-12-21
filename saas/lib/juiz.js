@@ -13,8 +13,9 @@
 const dna = require('./dna');
 
 const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-const MAX_PADRAO = { whatsapp: 1024, email: 6000 }; /* 1024 = limite do corpo de um modelo da Meta; o modelo aprovado de hoje tem ~630 caracteres */
-const PEDIDO_RE = /\b(doe|doem|doar|doacao|doacoes|contribua\w*|contribuam|contribuicao|pix|patrocin\w*|dinheiro|apoio financeiro|r\$|boleto|transferencia)\b/;
+const MAX_PADRAO = { whatsapp: 1024, email: 6000, comentario: 300 }; /* 1024 = limite do corpo de um modelo da Meta; o modelo aprovado de hoje tem ~630 caracteres */
+/* "doacao" e "doar" sozinhos podem ser assunto da propria empresa ("projeto de doacao de paes"); so contam quando ha pedido ("faca uma doacao", "pode doar") */
+const PEDIDO_RE = /\b(doe|doem|contribua\w*|contribuam|contribuicao|pix|patrocin\w*|dinheiro|apoio financeiro|r\$|boleto|transferencia)\b|\b(faca|fazer|realize|realizar|envie|enviar|sua|nossa|uma)\s+(\w+\s+)?doac(ao|oes)\b|\b(pode|podem|quer|queira|queiram|poderia|poderiam|vamos)\s+(\w+\s+)?doar\b/;
 const ALEGA_RE = /\b(curti\w*|comentamos|comentei|seguimos|seguindo|seguidor\w*|visitamos)\b/;
 const PROIBIDO_RE = /\b(bem me quer|bmqr|afiliad[oa]s?)\b/;
 const PRESSAO_RE = /\b(urgente|ultima chance|so hoje|ultimas vagas|garantimos|garantido|sem voce nao|nao perca|voce precisa doar)\b/;
@@ -29,11 +30,12 @@ const razao = (codigo, titulo, detalhe) => ({ codigo, titulo, detalhe });
    op:  { primeiroContato (padrão true no WhatsApp), max } */
 function julgar(msg, ctx, op) {
   op = op || {}; ctx = ctx || {};
-  const canal = msg.canal === 'email' ? 'email' : 'whatsapp';
+  const canal = msg.canal === 'email' ? 'email' : msg.canal === 'comentario' ? 'comentario' : 'whatsapp';
   const texto = String(msg.texto || ''), n = norm(texto), params = Array.isArray(msg.params) ? msg.params : [];
   const oficial = String(ctx.instaInstituto || '').trim();
   const motivos = [], avisos = [];
-  const primeiro = op.primeiroContato !== false && canal === 'whatsapp';
+  /* WhatsApp: primeiro contato por padrao. Comentario publico: sempre (nunca pede nada). E-mail: so quando se julga a abertura (op.primeiroContato = true) */
+  const primeiro = canal === 'whatsapp' ? op.primeiroContato !== false : canal === 'comentario' ? true : op.primeiroContato === true;
   /* o @ oficial é permitido no texto; tira antes das conferências de dado pessoal e de link */
   const semOficial = oficial ? texto.split(oficial).join(' ') : texto;
 
@@ -69,7 +71,8 @@ function julgar(msg, ctx, op) {
   if (PROIBIDO_RE.test(n)) motivos.push(razao('termo_proibido', 'Nome ou termo proibido', 'Não usar "Bem Me Quer", "BMQR" nem "afiliado".'));
   if (EMOJI_RE.test(texto)) motivos.push(razao('emoji', 'Emoji', 'A primeira abordagem às empresas não leva emoji.'));
   if (PRESSAO_RE.test(n)) motivos.push(razao('pressao', 'Pressão, urgência ou promessa', 'O DNA pede participação livre, sem culpa, medo ou pressão, e sem promessa de resultado.'));
-  if (canal === 'whatsapp') {
+  if (canal === 'comentario' && /@/.test(texto)) motivos.push(razao('arroba_comentario', '@ no comentário público', 'O comentário não marca ninguém nem cita @.'));
+  if (canal !== 'email') {
     if (LINK_RE.test(norm(semOficial))) motivos.push(razao('link', 'Link no primeiro contato', 'A primeira mensagem não leva link.'));
     const sens = dna.achaSensivel(semOficial.replace(/sair\b/gi, ' '));
     if (sens && !/^\d{1,2}$/.test(sens)) motivos.push(razao('dado_pessoal', 'Dado pessoal ou de saúde no texto', 'Foi encontrado um trecho que parece CPF, telefone, e-mail ou dado de saúde.'));
