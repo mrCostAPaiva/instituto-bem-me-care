@@ -1610,6 +1610,26 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const pv4 = (await call('POST', '/api/admin/qualidade/mesclar/previa', { manter: k3, remover: [d3] }, adm)).j; assert(pv4.bloqueios.length === 1);
     assert.strictEqual((await call('POST', '/api/admin/qualidade/mesclar', { manter: k3, remover: [d3], token: pv4.token, confirmo: true }, adm)).s, 409);
   });
+  await t('tela do DPO: painel (exclusoes, lista de saida, inventario, retencao) e busca de titular com dados mascarados; a consulta nao e gravada', async () => {
+    const db = await getDb(), uid = () => require('crypto').randomUUID(), agora = new Date().toISOString();
+    assert.strictEqual((await call('GET', '/api/admin/dpo', null, null)).s >= 401, true);
+    assert.strictEqual((await call('GET', '/api/admin/dpo/buscar?q=abcd', null, null)).s >= 401, true);
+    await db.q(`DELETE FROM @config WHERE chave = 'exclusao:aaaaaaaaaaaaaaaa'`); await db.q(`INSERT INTO @config (chave, valor) VALUES ('exclusao:aaaaaaaaaaaaaaaa', $1)`, [JSON.stringify({ em: new Date(Date.now() - 5 * 864e5).toISOString(), origem: 'meta', status: 'recebida' })]);
+    const eid = uid(); await db.q(`INSERT INTO @empresas (id, codigo, nome, cidade, telefone, email, cnpj, origem, status, precisa_humano, created_at, updated_at) VALUES ($1,$2,'Titular Dpo Ltda','Santos','(11) 97777-4455',$4,'99888777000166','manual','nova',0,$3,$3)`, [eid, 'DP' + uid().slice(0, 8), agora, 'titular@dpoteste.com.br']);
+    await db.q(`INSERT INTO @doacoes (id, codigo, nome, email, whatsapp, valor_cent, forma, status, anonimizado, numeros_devidos, numeros_emitidos, created_at, documento) VALUES ($1,$2,'Doador Dpo',$4,'11977774455',1000,'pix','confirmada',0,0,0,$3,'12345678909')`, [uid(), 'DD' + uid().slice(0, 8), agora, 'doador@dpoteste.com.br']);
+    const p = (await call('GET', '/api/admin/dpo', null, adm)).j;
+    assert(p.exclusoes.pendentes >= 1 && p.exclusoes.itens.some(x => x.codigo === 'aaaaaaaaaaaaaaaa' && x.dias_em_aberto >= 5), JSON.stringify(p.exclusoes));
+    assert(p.inventario.length === 9 && p.inventario.every(x => x.dado && x.onde && typeof x.registros === 'number' && x.retencao) && p.inventario[0].registros >= 1);
+    assert(typeof p.retencao.dias === 'number' && typeof p.retencao.elegiveis === 'number' && p.lista_de_saida && p.doacoes_com_documento >= 1 && Array.isArray(p.atividade));
+    assert.strictEqual((await call('GET', '/api/admin/dpo/buscar?q=ab', null, adm)).s, 400);
+    for (const q of ['titular@dpoteste.com.br', '97777-4455', '99888777000166', 'Titular Dpo']) {
+      const r = (await call('GET', '/api/admin/dpo/buscar?q=' + encodeURIComponent(q), null, adm)); assert.strictEqual(r.s, 200, q);
+      assert(r.j.empresas.some(x => x.id === eid), 'empresa por ' + q + ' ' + JSON.stringify(r.j));
+      const bruto = JSON.stringify(r.j); assert(!bruto.includes('titular@dpoteste') && !bruto.includes('97777-4455') && !bruto.includes('99888777000166'), 'dados mascarados');
+    }
+    const d = (await call('GET', '/api/admin/dpo/buscar?q=' + encodeURIComponent('12345678909'), null, adm)).j; assert(d.doacoes.length === 1 && d.doacoes[0].email.startsWith('d***@') && !JSON.stringify(d).includes('doador@dpoteste'));
+    const aud = await db.q(`SELECT detalhe FROM @auditoria WHERE acao = 'empresa.dpo_busca'`); assert(aud.length >= 4 && aud.every(x => !String(x.detalhe).includes('titular') && !String(x.detalhe).includes('12345678909')), 'a consulta nao e gravada');
+  });
   await t('regra do fluxo: WhatsApp so depois da interacao nas redes; Interagir conclui a empresa com um toque', async () => {
     const db = await getDb(), uid = () => require('crypto').randomUUID();
     await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, exige_interacao: true }, adm);
