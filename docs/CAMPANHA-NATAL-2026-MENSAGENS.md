@@ -6,7 +6,7 @@ Link da campanha (Pix imediato): https://institutobemmecare.com.br
 Links por valor: `https://amigosbemmecare.com.br/#/doar?valor=30` (troque 30 por 60, 90 ou 150).
 
 ## Antes de enviar (pendências do dono)
-- [ ] **"17 anos"**: confirmar a data. Está nos textos abaixo porque o dono informou, mas não consta no site nem nos documentos.
+- [x] **"17 anos"**: confirmado pelo dono em 21/12/2026 (não consta no site nem nos documentos além destes textos).
 - [ ] **"100% vai para o programa"** e **"mostraremos fotos e vídeos da entrega"**: NÃO estão nos textos. Só incluir se o dono confirmar e se comprometer com a prestação de contas.
 - [ ] **Número de pessoas idosas atendidas**: não há dado verificado. Onde aparecer `[NÚMERO]`, preencher só com o número real, ou usar a versão sem número.
 - [ ] **Imagem dos idosos**: o dono disse que pode mostrar os rostos. Usar apenas fotos com autorização de imagem arquivada; sem autorização, usar fotos de mãos, mesa, ceia ou equipe.
