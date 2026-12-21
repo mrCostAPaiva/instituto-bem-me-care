@@ -9,6 +9,7 @@ const { getDb, isUnique } = require('./db');
 const { migrate } = require('./schema');
 const docs = require('./doc');
 const juiz = require('./juiz');
+const opiniao = require('./opiniao');
 
 const STATUS = ['nova', 'em_analise', 'aprovada', 'contatada', 'interessada', 'apoiadora', 'recusada', 'suprimida'];
 const TXT_EMAIL = 'Autorizo o Instituto Bem Me Care a entrar em contato com a minha empresa por e-mail e telefone sobre as ações sociais e a rede de Empresas Amigas.';
@@ -19,7 +20,7 @@ const ALFA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const rcode = n => { const b = crypto.randomBytes(n); let s = ''; for (let i = 0; i < n; i++) s += ALFA[b[i] % ALFA.length]; return s; };
 const num = v => Number(v || 0);
 const hostDe = s => { try { return new URL(s).hostname.replace(/^www\./, ''); } catch (e) { return null; } };
-const AG_DEF = { ag_fase: 'piloto', ag_limite_dia: '20', ag_faq_auto: '1', ag_retencao_dias: '365', ag_auto: '1', ag_retencao_auto: '0', ag_exige_permissao: '0', ag_exige_interacao: '0', ag_so_com_base: '0', ag_cadastro_auto: '1', ag_rascunhos_dia: '200', ag_espera_h: '2', ag_recente_h: '12', ag_wa_modo: 'assistido', ag_insta_instituto: '', ag_interacoes_dia: '8', ag_juiz_max_wa: '', ag_resumo_projeto: ag.RESUMO_PADRAO, ag_criterios: '' };
+const AG_DEF = { ag_fase: 'piloto', ag_limite_dia: '20', ag_faq_auto: '1', ag_retencao_dias: '365', ag_auto: '1', ag_retencao_auto: '0', ag_exige_permissao: '0', ag_exige_interacao: '0', ag_so_com_base: '0', ag_opiniao_ia: '1', ag_cadastro_auto: '1', ag_rascunhos_dia: '200', ag_espera_h: '2', ag_recente_h: '12', ag_wa_modo: 'assistido', ag_insta_instituto: '', ag_interacoes_dia: '8', ag_juiz_max_wa: '', ag_resumo_projeto: ag.RESUMO_PADRAO, ag_criterios: '' };
 async function cfgAg(db) {
   const c = Object.assign({}, AG_DEF);
   (await db.q(`SELECT chave, valor FROM @config`)).forEach(r => { if (r.chave in AG_DEF) c[r.chave] = r.valor; });
@@ -273,7 +274,7 @@ function register(c) {
     const q = async sql => num((await db.q(sql))[0].c);
     const cgA = await cfgAg(db);
     return {
-      fase: cgA.ag_fase, limite_dia: num(cgA.ag_limite_dia), exige_permissao: cgA.ag_exige_permissao === '1', exige_interacao: cgA.ag_exige_interacao === '1', cadastro_auto: cgA.ag_cadastro_auto !== '0', so_com_base: cgA.ag_so_com_base === '1', rascunhos_dia: num(cgA.ag_rascunhos_dia), interacoes_pendentes: await q(`SELECT COUNT(*) AS c FROM @empresa_interacoes WHERE status = 'pendente'`),
+      fase: cgA.ag_fase, limite_dia: num(cgA.ag_limite_dia), exige_permissao: cgA.ag_exige_permissao === '1', exige_interacao: cgA.ag_exige_interacao === '1', cadastro_auto: cgA.ag_cadastro_auto !== '0', so_com_base: cgA.ag_so_com_base === '1', opiniao_ia: cgA.ag_opiniao_ia !== '0', rascunhos_dia: num(cgA.ag_rascunhos_dia), interacoes_pendentes: await q(`SELECT COUNT(*) AS c FROM @empresa_interacoes WHERE status = 'pendente'`),
       ia: String(process.env.ANTHROPIC_API_KEY || '').trim().length > 10,
       whatsapp: { modo: modoWa(cgA), configurado: wa.configurado(), template: wa.templateNome('sem'), webhook: base() + '/api/webhook/whatsapp', verify_token: !!String(process.env.WHATSAPP_VERIFY_TOKEN || '').trim(), app_secret: !!String(process.env.WHATSAPP_APP_SECRET || '').trim() },
       templates: wa.VARIANTES.map(v => ({ variante: v, nome: wa.templateNome(v), texto: ag.TEXTO_WA[v] })),
@@ -393,6 +394,7 @@ function register(c) {
     if (body.exige_permissao !== undefined) out.ag_exige_permissao = body.exige_permissao ? '1' : '0';
     if (body.exige_interacao !== undefined) out.ag_exige_interacao = body.exige_interacao ? '1' : '0';
     if (body.cadastro_auto !== undefined) out.ag_cadastro_auto = body.cadastro_auto ? '1' : '0';
+    if (body.opiniao_ia !== undefined) out.ag_opiniao_ia = body.opiniao_ia ? '1' : '0';
     if (body.so_com_base !== undefined) out.ag_so_com_base = body.so_com_base ? '1' : '0';
     if (body.rascunhos_dia !== undefined) { const n = Number(body.rascunhos_dia); if (!Number.isInteger(n) || n < 0 || n > 5000) throw bad('O teto diário de rascunhos deve estar entre 0 e 5000.'); out.ag_rascunhos_dia = String(n); }
     if (body.espera_h !== undefined) { const n = Number(body.espera_h); if (!Number.isInteger(n) || n < 0 || n > 720) throw bad('A espera deve estar entre 0 e 720 horas.'); out.ag_espera_h = String(n); }
@@ -720,6 +722,21 @@ function register(c) {
     }
     return itens;
   }
+  /* segunda opiniao da IA: so sinaliza. Guardada na mensagem; vale enquanto o texto for o mesmo */
+  const opiniaoGuardada = m => { try { const o = m.opiniao ? JSON.parse(m.opiniao) : null; return o && o.hash === opiniao.hashTexto(m.texto) ? { nota: o.nota, pontos: o.pontos || [], em: o.em } : null; } catch (x) { return null; } };
+  route('POST', '/api/admin/empresa-msgs/:id/opiniao', adminOnly, async ({ db, user, params, body }) => {
+    const m = await getMsg(db, params.id);
+    if (m.direcao !== 'saida' || !['rascunho', 'aprovada'].includes(m.status)) throw new HttpError(409, 'Só mensagens a enviar têm segunda opinião.');
+    if ((await cfgAg(db)).ag_opiniao_ia === '0') return { desligada: true, opiniao: null };
+    const guardada = opiniaoGuardada(m); if (guardada && !(body && body.refazer)) return { opiniao: guardada, guardada: true };
+    const e = await get(db, m.empresa_id), r0 = parseResumo(e) || {}, pers = r0.personalizacao || {};
+    const o = await opiniao.opinar({ canal: m.canal, texto: m.texto }, { frase: m.variante === 'personalizada' ? pers.frase : '', atividade: r0.atividade, fatos: (pers.fatos || []).map(x => x && x.texto ? x.texto : x) });
+    if (!o.ok) return { opiniao: null, indisponivel: true, motivo: o.motivo };
+    const reg = { nota: o.nota, pontos: o.pontos, hash: o.hash, em: nowIso() };
+    await db.q(`UPDATE @empresa_msgs SET opiniao = $1 WHERE id = $2`, [JSON.stringify(reg), m.id]);
+    await evento(db, user, 'opiniao_ia', e.id, { msg: m.id, nota: o.nota, pontos: o.pontos.map(x => x.tipo) });
+    return { opiniao: { nota: o.nota, pontos: o.pontos, em: reg.em } };
+  });
   /* ---- fila de aprovacao rapida: um rascunho por vez, ja com o veredito do Juiz e a evidencia; aprovar e descartar usam as rotas de sempre ---- */
   route('GET', '/api/admin/aprovacao', adminOnly, async ({ db }) => {
     const rows = await db.q(`SELECT m.id FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.direcao = 'saida' AND m.status = 'rascunho' AND m.autor = 'agente' AND e.anonimizada = 0 AND e.precisa_humano = 0 ORDER BY ${PRIO}, COALESCE(e.afinidade,-1) DESC, m.created_at LIMIT 60`);
@@ -734,7 +751,7 @@ function register(c) {
         base: { site: !!e.site, instagram: !!e.instagram, grupo: e.site && e.instagram ? 0 : (e.site || e.instagram ? 1 : 2) },
         evidencia: pers ? { frase: pers.frase || null, fonte: pers.fonte || null, fatos: (pers.fatos || []).map(x => x && x.texto ? x.texto : x).slice(0, 3), posts: (pers.posts || []).length } : null,
         juiz: { aprovado: !!jz.aprovado, motivos: (jz.motivos || []).map(x => ({ codigo: x.codigo, titulo: x.titulo, detalhe: x.detalhe })) },
-        pode: p.ok ? null : p.motivo, aprovavel: !!jz.aprovado && p.ok
+        opiniao: opiniaoGuardada(m), pode: p.ok ? null : p.motivo, aprovavel: !!jz.aprovado && p.ok
       });
     }
     /* quem pode ser aprovado vem primeiro; dentro disso, site e Instagram antes (a ordem da consulta e mantida) */
