@@ -1360,6 +1360,42 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual(r.j.custo_ia_por_empresa, null, 'custo de IA nao e inventado'); assert(r.j.apoio_total_cent >= 10000);
     assert.strictEqual((await call('GET', '/api/admin/funil', null, null)).s >= 401, true);
   });
+  await t('segunda opiniao da IA: so sinaliza, guarda por texto, descarta trecho inventado e nao bloqueia a aprovacao', async () => {
+    const db = await getDb(), op = require('../lib/opiniao');
+    await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, fase: 'piloto', insta_instituto: 'institutobemmecare', exige_interacao: false, so_com_base: false, rascunhos_dia: 500 }, adm);
+    await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE direcao = 'saida' AND status = 'rascunho'`);
+    const c = await call('POST', '/api/admin/empresas', { nome: 'Opiniao Padaria', telefone: '11 94444-5001', cidade: 'São Paulo', origem: 'manual' }, adm); assert.strictEqual(c.s, 200);
+    const id = c.j.empresa ? c.j.empresa.id : c.j.id;
+    assert.strictEqual((await call('POST', `/api/admin/empresas/${id}/rascunho`, { canal: 'whatsapp' }, adm)).s, 200);
+    const m = (await db.q(`SELECT * FROM @empresa_msgs WHERE empresa_id = $1 AND status = 'rascunho'`, [id]))[0];
+    const realFetch = global.fetch; let chamadas = 0, resp;
+    global.fetch = async (url) => { if (!String(url).includes('anthropic')) throw new Error('so IA'); chamadas++; return { ok: true, json: async () => ({ content: [{ type: 'text', text: JSON.stringify(resp) }] }) }; };
+    const ant = process.env.ANTHROPIC_API_KEY; process.env.ANTHROPIC_API_KEY = 'sk-teste';
+    try {
+      // trecho inventado e ponto sem comentario sao descartados; trecho real vale
+      resp = { nota: 'atencao', pontos: [{ tipo: 'tom', trecho: 'Aqui é da equipe do Instituto Bem Me Care', comentario: 'Abertura seca.' }, { tipo: 'tom', trecho: 'frase que nao existe', comentario: 'x' }, { tipo: 'portugues', trecho: 'Olá', comentario: '' }] };
+      const r = await call('POST', `/api/admin/empresa-msgs/${m.id}/opiniao`, {}, adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j));
+      assert.strictEqual(r.j.opiniao.nota, 'atencao'); assert.strictEqual(r.j.opiniao.pontos.length, 1); assert.strictEqual(chamadas, 1);
+      // guardada: segunda consulta nao chama a IA; a fila ja traz a opiniao
+      assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${m.id}/opiniao`, {}, adm)).j.guardada, true); assert.strictEqual(chamadas, 1);
+      const fila = (await call('GET', '/api/admin/aprovacao', null, adm)).j.itens.find(x => x.id === m.id); assert.strictEqual(fila.opiniao.pontos.length, 1); assert.strictEqual(fila.aprovavel, true, 'a opiniao nao bloqueia');
+      // texto mudou: a opiniao guardada deixa de valer
+      await db.q(`UPDATE @empresa_msgs SET texto = texto || ' ' WHERE id = $1`, [m.id]);
+      assert.strictEqual((await call('GET', '/api/admin/aprovacao', null, adm)).j.itens.find(x => x.id === m.id).opiniao, null);
+      // resposta fora do formato: sem opiniao, sem erro
+      resp = 'nao e json'; global.fetch = async () => ({ ok: true, json: async () => ({ content: [{ type: 'text', text: 'sem json' }] }) });
+      const r2 = await call('POST', `/api/admin/empresa-msgs/${m.id}/opiniao`, {}, adm); assert.strictEqual(r2.s, 200); assert.strictEqual(r2.j.indisponivel, true);
+      // IA fora do ar: idem
+      global.fetch = async () => { throw new Error('rede'); };
+      assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${m.id}/opiniao`, {}, adm)).j.indisponivel, true);
+      // desligada nos ajustes: nao chama
+      await call('PUT', '/api/admin/agente/config', { opiniao_ia: false }, adm); chamadas = 0; global.fetch = async () => { chamadas++; throw new Error('x'); };
+      assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${m.id}/opiniao`, {}, adm)).j.desligada, true); assert.strictEqual(chamadas, 0);
+      await call('PUT', '/api/admin/agente/config', { opiniao_ia: true }, adm);
+      assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${m.id}/aprovar`, {}, adm)).s, 200, 'aprova mesmo com aviso da IA');
+    } finally { global.fetch = realFetch; if (ant === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = ant; }
+    assert.strictEqual(op.hashTexto('a') === op.hashTexto('a'), true);
+  });
   await t('regra do fluxo: WhatsApp so depois da interacao nas redes; Interagir conclui a empresa com um toque', async () => {
     const db = await getDb(), uid = () => require('crypto').randomUUID();
     await call('PUT', '/api/admin/agente/config', { wa_modo: 'assistido', limite_dia: 50, exige_interacao: true }, adm);

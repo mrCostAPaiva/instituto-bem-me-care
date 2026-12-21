@@ -1,6 +1,6 @@
 'use strict';
 /* O JUIZ: revisor automático das mensagens que a equipe vai enviar a empresas.
-   Não usa IA: são regras objetivas, conferíveis e sem custo. Ele vê só o texto pronto e as evidências registradas
+   Não usa IA: são regras objetivas, conferíveis e sem custo. A segunda opinião da IA (lib/opiniao.js) só sinaliza e nunca reprova. Ele vê só o texto pronto e as evidências registradas
    (interação feita no Instagram, frase de personalização guardada, @ oficial), nunca o raciocínio de quem escreveu.
    Reprova (bloqueia a aprovação e o envio) a mensagem que:
    1. peça dinheiro no primeiro contato;
