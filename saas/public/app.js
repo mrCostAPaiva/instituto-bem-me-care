@@ -739,7 +739,7 @@ async function vAdmAprovar() {
       ${cur.erro ? `<p class="err" style="display:block">${esc(cur.erro)}</p>` : ''}
       ${editando ? '' : `<div class="adm-apr-mt"><span class="small muted">Se for descartar, por quê? (opcional)</span><div class="chips">${[['tom', 'Tom'], ['generica', 'Genérica'], ['fato_errado', 'Fato errado'], ['portugues', 'Português'], ['outro', 'Outro']].map(x => `<button type="button" class="chip${cur.motivoDesc === x[0] ? ' on' : ''}" data-mt="${x[0]}">${x[1]}</button>`).join('')}</div></div>`}
       <div class="row adm-apr-bt" style="gap:8px;flex-wrap:wrap;margin-top:14px">
-        ${editando ? `<button class="btn btn-green" id="ap_sv">Salvar edição</button><button class="btn" id="ap_cn">Cancelar</button>` : `<button class="btn btn-green" id="ap_ok" ${cur.aprovavel ? '' : 'disabled'}>Aprovar <small>(A)</small></button><button class="btn" id="ap_no">Descartar <small>(D)</small></button><button class="btn btn-ghost" id="ap_sk">Pular <small>(S)</small></button><button class="btn btn-ghost" id="ap_ou">Outra versão</button>${cur.canal === 'email' ? '<button class="btn btn-ghost" id="ap_ed">Editar</button>' : ''}`}
+        ${editando ? `<button class="btn btn-green" id="ap_sv">Salvar edição</button><button class="btn" id="ap_cn">Cancelar</button>` : `<button class="btn btn-green" id="ap_ok" ${cur.aprovavel ? '' : 'disabled'}>Aprovar <small>(A)</small></button>${cur.mesmo_assim ? '<button class="btn" id="ap_ma">Aprovar mesmo assim</button>' : ''}<button class="btn" id="ap_no">Descartar <small>(D)</small></button><button class="btn btn-ghost" id="ap_sk">Pular <small>(S)</small></button><button class="btn btn-ghost" id="ap_ou">Outra versão</button>${cur.canal === 'email' ? '<button class="btn btn-ghost" id="ap_ed">Editar</button>' : ''}`}
       </div>
       <p class="small muted" style="margin-top:10px">${cur.canal === 'whatsapp' ? 'O WhatsApp usa o modelo aprovado pela Meta: só a frase de abertura muda, por isso a opção é "Outra versão".' : ''} Aprovar não envia: a mensagem segue para o envio assistido.</p></div>`;
     const rsp = apz && (apz.respostas || []).length ? `<p class="small">Respostas das empresas: ${apz.respostas.map(x => esc(x.rotulo) + ' (' + x.total + ')').join('; ')}</p>` : '';
@@ -750,8 +750,9 @@ async function vAdmAprovar() {
     const eu = ev2 => { ev2.preventDefault(); };
     const passa = () => { editando = false; i++; desenha(); };
     const age = async (fn) => { if (ocupado) return; ocupado = true; try { await fn(); } catch (e) { cur.erro = e.message || 'Não foi possível concluir.'; desenha(); } ocupado = false; };
-    const ok = $('#ap_ok'), no = $('#ap_no'), sk = $('#ap_sk'), ou = $('#ap_ou'), ed = $('#ap_ed'), sv = $('#ap_sv'), cn = $('#ap_cn');
+    const ok = $('#ap_ok'), ma = $('#ap_ma'), no = $('#ap_no'), sk = $('#ap_sk'), ou = $('#ap_ou'), ed = $('#ap_ed'), sv = $('#ap_sv'), cn = $('#ap_cn');
     if (ok) ok.onclick = () => age(async () => { await api('POST', `/api/admin/empresa-msgs/${cur.id}/aprovar`, {}); aprov++; toast('Aprovada. Segue para Enviar WhatsApp.'); passa(); });
+    if (ma) ma.onclick = () => { if (!confirm('O Juiz reprovou esta mensagem: ' + cur.juiz.motivos.map(x => x.titulo).join('; ') + '. Aprovar mesmo assim? Fica registrado com o seu nome e os motivos.')) return; age(async () => { await api('POST', `/api/admin/empresa-msgs/${cur.id}/aprovar`, { mesmo_assim: true }); aprov++; toast('Aprovada mesmo assim. Registrado na auditoria.'); passa(); }); };
     if (no) no.onclick = () => age(async () => { await api('POST', `/api/admin/empresa-msgs/${cur.id}/descartar`, { motivo: cur.motivoDesc || undefined }); desc++; passa(); });
     if (sk) sk.onclick = () => { cur.erro = null; passa(); };
     if (ou) ou.onclick = () => age(async () => {
