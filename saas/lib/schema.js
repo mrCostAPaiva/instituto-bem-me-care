@@ -1,4 +1,4 @@
-const SCHEMA_V = '17';
+const SCHEMA_V = '18';
 const DDL = [
 `CREATE TABLE IF NOT EXISTS @config (chave TEXT PRIMARY KEY, valor TEXT)`,
 `CREATE TABLE IF NOT EXISTS @users (
@@ -84,6 +84,7 @@ const DDL = [
 `CREATE INDEX IF NOT EXISTS idx_ibmc_ret ON @retomadas (status, devida_em)`,
 `CREATE TABLE IF NOT EXISTS @rascunho_log (id TEXT PRIMARY KEY, quando TEXT NOT NULL, origem TEXT NOT NULL, empresa_id TEXT, empresa TEXT, grupo INTEGER, resultado TEXT NOT NULL, motivo TEXT, juiz_ok INTEGER, ms INTEGER)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_rlog ON @rascunho_log (quando)`,
+`CREATE TABLE IF NOT EXISTS @dup_ignoradas (par TEXT PRIMARY KEY, por TEXT, em TEXT NOT NULL)`,
 `CREATE INDEX IF NOT EXISTS idx_ibmc_emsg_wa ON @empresa_msgs (wa_id)`,
 `CREATE TABLE IF NOT EXISTS @supressao (
   id TEXT PRIMARY KEY, canal TEXT NOT NULL, chave TEXT NOT NULL, motivo TEXT, created_at TEXT NOT NULL, UNIQUE (canal, chave))`,

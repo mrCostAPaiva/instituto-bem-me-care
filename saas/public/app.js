@@ -87,7 +87,7 @@ function amigoShell(tab, inner) {
 /* ---------- Painel da equipe: 5 areas, um menu so. Menu lateral no computador, barra inferior no celular, abas da area no topo ---------- */
 const ADM_AREAS = [
   { id: 'hoje', nome: 'Hoje', ic: 'sun', grupo: 'Operação', itens: [['resumo', 'Visão geral'], ['aprovar', 'Aprovar mensagens'], ['fila', 'Fila do dia']] },
-  { id: 'empresas', nome: 'Empresas', ic: 'building', grupo: 'Operação', itens: [['agente', 'Empresas'], ['rascunhos', 'Acompanhamento'], ['funil', 'Funil'], ['varreduras', 'Campanhas'], ['interagir', 'Interagir nas redes'], ['envio', 'Enviar WhatsApp']] },
+  { id: 'empresas', nome: 'Empresas', ic: 'building', grupo: 'Operação', itens: [['agente', 'Empresas'], ['rascunhos', 'Acompanhamento'], ['qualidade', 'Qualidade dos dados'], ['funil', 'Funil'], ['varreduras', 'Campanhas'], ['interagir', 'Interagir nas redes'], ['envio', 'Enviar WhatsApp']] },
   { id: 'caixa', nome: 'Caixa', ic: 'inbox', grupo: 'Operação', itens: [['redes', 'Redes sociais'], ['mensagens', 'Mensagens']] },
   { id: 'comunidade', nome: 'Comunidade', ic: 'users', grupo: 'Gestão', itens: [['amigos', 'Amigos'], ['doacoes', 'Doações'], ['bens', 'Bens'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões']] },
   { id: 'sistema', nome: 'Sistema', ic: 'gear', grupo: 'Gestão', itens: [['ajustes', 'Ajustes'], ['auditoria', 'Auditoria']] }
@@ -831,6 +831,26 @@ async function vAdmFila() {
   try { await carrega(); } catch (e) { adminShell('resumo', `<p class="err">${esc(e.message || 'Erro ao carregar')}</p>`); }
 }
 
+/* Qualidade dos dados: completude do cadastro, problemas e possiveis duplicadas. So detecta e revisa: nada e apagado nem mesclado aqui */
+async function vAdmQualidade() {
+  adminShell('qualidade', '<div class="sk"></div>');
+  const ST = { nova: 'Nova', analisada: 'Analisada', rascunho: 'Rascunho', contatada: 'Contatada', interessada: 'Interessada', apoiadora: 'Apoiadora', recusada: 'Recusada', suprimida: 'Lista de saída' };
+  const carrega = async () => {
+    let q; try { q = await api('GET', '/api/admin/qualidade'); } catch (e) { return adminShell('qualidade', `<p class="err" style="display:block">${esc(e.message || 'Erro ao carregar')}</p>`); }
+    const barra = c => `<div class="adm-row" style="display:block"><div class="row between" style="gap:8px"><span>${esc(c.rotulo)}</span><b>${c.pct.toLocaleString('pt-BR')}%</b></div><div style="height:6px;border-radius:3px;background:var(--a-line,#e4e4e4);margin-top:4px"><div style="height:6px;border-radius:3px;width:${Math.min(100, c.pct)}%;background:var(--a-green,#2e7d4f)"></div></div><span class="small muted">${c.n.toLocaleString('pt-BR')} de ${q.total.toLocaleString('pt-BR')}</span></div>`;
+    const grupo = g => `<div class="card" data-g="${g.id}"><div class="row between" style="flex-wrap:wrap;gap:6px"><div>${g.razoes.map(r => `<span class="pill ${g.forca === 'forte' ? 'red' : 'gold'}">${esc(r.rotulo)}</span>`).join(' ')}</div><span class="small muted">${g.forca === 'forte' ? 'Muito provável' : 'Possível'} · ${g.empresas.length} cadastros</span></div><div class="adm-list" style="margin-top:8px">${g.empresas.map(e => `<div class="adm-row" style="display:block"><a href="#/admin/agente/${e.id}"><b>${esc(e.nome)}</b></a> <span class="pill">${esc(ST[e.status] || e.status)}</span><div class="small muted">${[e.cidade, e.telefone, e.email, e.site, e.instagram].filter(Boolean).map(esc).join(' · ') || 'Sem dados de contato'} · ${e.mensagens} mensagem(ns) · cadastrada em ${e.criada_em ? new Date(e.criada_em).toLocaleDateString('pt-BR') : '–'}</div></div>`).join('')}</div><div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" data-ign="${g.empresas.map(e => e.id).join(',')}">Não é duplicada</button></div></div>`;
+    adminShell('qualidade', `<div class="adm-hello"><div><h2>Qualidade dos dados</h2><p>${q.total.toLocaleString('pt-BR')} empresa(s) no cadastro · ${q.total_grupos} grupo(s) com possível duplicidade</p></div></div>
+    <div class="kpis"><div class="kpi"><b>${q.total_grupos}</b><span>Grupos suspeitos</span></div><div class="kpi"><b>${q.forte}</b><span>Muito prováveis</span></div><div class="kpi"><b>${q.empresas_em_grupos}</b><span>Cadastros envolvidos</span></div></div>
+    <div class="card"><h3>Completude do cadastro</h3><div class="adm-list">${q.completude.map(barra).join('')}</div></div>
+    <div class="card"><h3>Problemas</h3><div class="adm-list">${q.problemas.map(p => `<div class="adm-row"><span>${esc(p.rotulo)}</span><b>${p.n.toLocaleString('pt-BR')}</b></div>`).join('')}</div></div>
+    <div class="notice">Este painel só <b>detecta e mostra</b>. Nada é apagado nem mesclado automaticamente: abra cada ficha, confira e decida. ${q.chaves_compartilhadas ? `${q.chaves_compartilhadas} dado(s) repetido(s) em mais de 30 cadastros (como uma central de atendimento) foram ignorados na comparação.` : ''}</div>
+    <h3 style="margin-top:14px">Possíveis duplicadas${q.total_grupos > q.grupos.length ? ` <span class="small muted">(mostrando ${q.grupos.length} de ${q.total_grupos})</span>` : ''}</h3>
+    ${q.grupos.length ? q.grupos.map(grupo).join('') : '<p class="muted">Nenhuma possível duplicada encontrada.</p>'}`);
+    document.querySelectorAll('[data-ign]').forEach(b => { b.onclick = () => run(b, async () => { await api('POST', '/api/admin/qualidade/ignorar', { ids: b.dataset.ign.split(',') }); toast('Marcado como não duplicada'); carrega(); }); });
+  };
+  carrega();
+}
+
 /* Acompanhamento da geracao de rascunhos em tempo real: a tela consulta o painel de poucos em poucos segundos enquanto estiver aberta e visivel */
 async function vAdmRascunhos() {
   adminShell('rascunhos', '<div class="sk"></div>');
@@ -1446,7 +1466,7 @@ async function route() {
     }
     if (p[0] === 'admin') {
       if (!need('admin')) return;
-      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, aprovar: vAdmAprovar, rascunhos: vAdmRascunhos, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil };
+      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, aprovar: vAdmAprovar, rascunhos: vAdmRascunhos, qualidade: vAdmQualidade, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil };
       return await (V[t] || vAdmResumo)(p[2]);
     }
     vHome();

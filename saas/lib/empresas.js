@@ -960,6 +960,60 @@ function register(c) {
   }
   const PRIO = `(CASE WHEN site IS NOT NULL AND instagram IS NOT NULL THEN 0 WHEN site IS NOT NULL OR instagram IS NOT NULL THEN 1 ELSE 2 END)`;
   const corteLote = cg => new Date(Date.now() - num(cg.ag_espera_h) * 36e5).toISOString();
+  /* ---------- qualidade dos dados: completude, problemas e possiveis duplicadas (so detecta e revisa; nada e apagado nem mesclado) ---------- */
+  const semAc = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const nomeChave = e => { const n = semAc(e.nome).replace(/\b(ltda|me|epp|eireli|sa|s\/a|cia|-me)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim(), c = semAc(e.cidade).replace(/[^a-z0-9]+/g, ' ').trim(); return n.length >= 4 && c ? n + '|' + c : null; };
+  const handleDe = u => { const m = String(u || '').toLowerCase().match(/\.com\/([a-z0-9_.\-]+)/); return m && m[1].length >= 2 ? m[1] : null; };
+  const FORTE = ['cnpj', 'place_id', 'whatsapp', 'email'];
+  const ROTULO_DUP = { cnpj: 'mesmo CNPJ', place_id: 'mesmo local no Google', whatsapp: 'mesmo WhatsApp', email: 'mesmo e-mail', site: 'mesmo site', instagram: 'mesmo Instagram', facebook: 'mesma página do Facebook', nome: 'mesmo nome e cidade' };
+  const parDe = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
+  route('GET', '/api/admin/qualidade', adminOnly, async ({ db }) => {
+    const rows = await db.q(`SELECT id, nome, cidade, status, telefone, cons_whatsapp_numero, email, site, site_host, instagram, facebook, cnpj, place_id, created_at, COALESCE(wa_invalido, 0) AS wa_invalido FROM @empresas WHERE anonimizada = 0 ORDER BY created_at`);
+    const ign = new Set((await db.q(`SELECT par FROM @dup_ignoradas`)).map(x => x.par));
+    const total = rows.length, pct = n => total ? Math.round(1000 * n / total) / 10 : 0;
+    const telOk = e => !!numeroWa(e);
+    const cont = fn => rows.filter(fn).length;
+    const completude = [['telefone', 'Telefone válido para WhatsApp', cont(telOk)], ['site', 'Site', cont(e => !!e.site)], ['instagram', 'Instagram', cont(e => !!e.instagram)], ['email', 'E-mail', cont(e => !!e.email)], ['cnpj', 'CNPJ', cont(e => !!e.cnpj)], ['cidade', 'Cidade', cont(e => !!String(e.cidade || '').trim())]].map(x => ({ campo: x[0], rotulo: x[1], n: x[2], pct: pct(x[2]) }));
+    const problemas = [
+      ['sem_contato', 'Sem telefone, e-mail, site nem Instagram (não há como contatar)', cont(e => !telOk(e) && !e.email && !e.site && !e.instagram)],
+      ['tel_invalido', 'Telefone preenchido que não funciona no WhatsApp', cont(e => e.telefone && !telOk(e))],
+      ['fora_da_fila', 'Fora da fila de rascunhos por número inválido ou na lista de saída', cont(e => num(e.wa_invalido) === 1)],
+      ['sem_nome_util', 'Nome muito curto ou genérico', cont(e => semAc(e.nome).replace(/[^a-z0-9]/g, '').length < 4)]
+    ].map(x => ({ id: x[0], rotulo: x[1], n: x[2] }));
+    // chaves de comparacao
+    const chaves = {}, grandes = {}, add = (tipo, valor, id) => { if (!valor) return; const k = tipo + '\u0001' + valor; (chaves[k] = chaves[k] || []).push(id); };
+    for (const e of rows) {
+      add('cnpj', e.cnpj, e.id); add('place_id', e.place_id, e.id); add('whatsapp', numeroWa(e), e.id); add('email', e.email && String(e.email).toLowerCase(), e.id);
+      add('site', e.site_host, e.id); add('instagram', handleDe(e.instagram), e.id); add('facebook', handleDe(e.facebook), e.id); add('nome', nomeChave(e), e.id);
+    }
+    const pai = {}, ach = x => { while (pai[x] !== x) { pai[x] = pai[pai[x]]; x = pai[x]; } return x; };
+    rows.forEach(e => { pai[e.id] = e.id; });
+    const motivos = {}; let compartilhadas = 0;
+    for (const k of Object.keys(chaves)) {
+      const ids = chaves[k]; if (ids.length < 2) continue;
+      if (ids.length > 30) { compartilhadas++; continue; } /* chave usada por muitos cadastros (central de atendimento, rede grande): nao e prova de duplicidade */
+      const [tipo, valor] = k.split('\u0001'); let ligou = false;
+      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) if (!ign.has(parDe(ids[i], ids[j]))) { const a = ach(ids[i]), b = ach(ids[j]); if (a !== b) pai[a] = b; ligou = true; }
+      if (ligou) ids.forEach(id => { (motivos[id] = motivos[id] || []).push({ tipo, valor }); });
+    }
+    const gr = {}; for (const e of rows) { if (!motivos[e.id]) continue; (gr[ach(e.id)] = gr[ach(e.id)] || []).push(e); }
+    const msgs = {}; for (const r of await db.q(`SELECT empresa_id, COUNT(*) AS c FROM @empresa_msgs GROUP BY empresa_id`)) msgs[r.empresa_id] = num(r.c);
+    const grupos = Object.keys(gr).filter(k => gr[k].length >= 2).map(k => {
+      const lista = gr[k], tipos = {}; lista.forEach(e => (motivos[e.id] || []).forEach(m => { const t = m.tipo + '\u0001' + m.valor; tipos[t] = (tipos[t] || 0) + 1; }));
+      const razoes = Object.keys(tipos).filter(t => tipos[t] >= 2).map(t => { const [tipo, valor] = t.split('\u0001'); return { tipo, rotulo: ROTULO_DUP[tipo], valor: tipo === 'nome' ? valor.split('|')[0] : valor }; });
+      return { id: lista.map(e => e.id).sort()[0], forca: razoes.some(r => FORTE.includes(r.tipo)) ? 'forte' : 'media', razoes, empresas: lista.map(e => ({ id: e.id, nome: e.nome, cidade: e.cidade || null, status: e.status, telefone: e.telefone || null, email: e.email || null, site: e.site || null, instagram: e.instagram || null, mensagens: msgs[e.id] || 0, criada_em: e.created_at })) };
+    }).sort((a, b) => (a.forca === b.forca ? 0 : a.forca === 'forte' ? -1 : 1) || b.empresas.length - a.empresas.length);
+    return { total, completude, problemas, grupos: grupos.slice(0, 60), total_grupos: grupos.length, forte: grupos.filter(g => g.forca === 'forte').length, empresas_em_grupos: grupos.reduce((a, g) => a + g.empresas.length, 0), chaves_compartilhadas: compartilhadas };
+  });
+  route('POST', '/api/admin/qualidade/ignorar', adminOnly, async ({ db, user, body }) => {
+    const ids = (Array.isArray(body && body.ids) ? body.ids : []).filter(x => typeof x === 'string' && /^[\w-]{1,64}$/.test(x)).slice(0, 30);
+    if (ids.length < 2) throw bad('Informe as empresas do grupo.');
+    const ex = new Set((await db.q(`SELECT id FROM @empresas WHERE id IN (${ids.map((_, i) => '$' + (i + 1)).join(',')})`, ids)).map(x => x.id)); if (ex.size !== ids.length) throw new HttpError(404, 'Empresa não encontrada.');
+    let n = 0;
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const par = parDe(ids[i], ids[j]); if ((await db.q(`SELECT par FROM @dup_ignoradas WHERE par = $1`, [par]))[0]) continue; await db.q(`INSERT INTO @dup_ignoradas (par, por, em) VALUES ($1,$2,$3)`, [par, user.id, nowIso()]); n++; }
+    await evento(db, user, 'duplicada_ignorada', ids[0], { empresas: ids.length, pares: n });
+    return { ok: true, pares: n };
+  });
   /* ---------- painel de acompanhamento da geracao de rascunhos (tempo real: a tela consulta de poucos em poucos segundos) ---------- */
   route('GET', '/api/admin/rascunhos/painel', adminOnly, async ({ db }) => {
     const cg = await cfgAg(db), agora = Date.now(), iso = ms => new Date(ms).toISOString();
