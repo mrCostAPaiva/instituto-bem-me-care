@@ -1143,20 +1143,22 @@ async function vAdmAgente(id) {
       ${info.instagram_instituto ? '' : '<p class="err" style="display:block">Cadastre o @ oficial do Instagram do Instituto em Ajustes antes de gerar.</p>'}
       <div class="prog" style="margin:10px 0"><i id="lt_b" style="width:0%"></i></div>
       <p class="small" id="lt_s" role="status">Pronto para começar.</p>
+      <div class="small" id="lt_m"></div>
       <p class="small muted">Cada rascunho sem interação nas redes consulta o site (e a IA) uma vez, e isso tem custo por chamada. Dá para parar a qualquer momento.</p>
       <div class="row" style="gap:8px;margin-top:12px"><button class="btn btn-green" id="lt_go" ${info.elegiveis && info.instagram_instituto ? '' : 'disabled'}>Gerar rascunhos</button><button class="btn" id="lt_pare" style="display:none">Parar</button></div>`);
-    let parar = false, tot = 0, semBase = 0, rep = 0; const falhas = [], ini = info.elegiveis;
+    let parar = false, tot = 0, semBase = 0, rep = 0; const falhas = [], porMotivo = {}, ini = info.elegiveis; let seg = 0;
     $('#lt_pare').onclick = () => { parar = true; $('#lt_s').textContent = 'Parando ao fim do lote atual...'; };
     $('#lt_go').onclick = async () => {
       $('#lt_go').style.display = 'none'; $('#lt_pare').style.display = '';
       try {
         for (let i = 0; i < 400 && !parar; i++) {
           const r = await api('POST', '/api/admin/rascunhos-lote', { limite: 25, ignorar: falhas });
-          tot += r.criados; semBase += r.genericos; rep += r.reprovados_juiz; falhas.push(...r.falhas);
+          tot += r.criados; semBase += r.genericos; rep += r.reprovados_juiz; falhas.push(...r.falhas); seg += r.segundos || 0; for (const x of r.por_motivo || []) porMotivo[x.motivo] = (porMotivo[x.motivo] || 0) + x.total;
           const feito = tot + falhas.length;
           $('#lt_b').style.width = Math.min(100, ini ? Math.round(100 * feito / ini) : 100) + '%';
           $('#lt_n').textContent = r.restantes;
-          $('#lt_s').textContent = tot + ' rascunho(s) criado(s)' + (semBase ? ' · ' + semBase + ' com o modelo genérico (sem base no site nem no Instagram)' : '') + (rep ? ' · ' + rep + ' reprovado(s) pelo Juiz' : '') + ' · restam ' + r.restantes;
+          $('#lt_s').textContent = tot + ' rascunho(s) criado(s)' + (semBase ? ' · ' + semBase + ' com o modelo genérico (sem base no site nem no Instagram)' : '') + (rep ? ' · ' + rep + ' reprovado(s) pelo Juiz' : '') + ' · restam ' + r.restantes + ' · ' + falhas.length + ' sem rascunho · ' + Math.round(seg) + ' s';
+          $('#lt_m').innerHTML = Object.keys(porMotivo).length ? '<b>Por que ' + falhas.length + ' empresa(s) ficaram sem rascunho:</b><ul style="margin:4px 0 0 18px">' + Object.keys(porMotivo).map(k => '<li>' + esc(k) + ' (' + porMotivo[k] + ')</li>').join('') + '</ul>' : '';
           if (r.parar || !r.restantes || (!r.criados && !r.falhas.length)) break;
         }
       } catch (e) { $('#lt_s').textContent = 'Parou: ' + (e.message || 'erro') + '. Criados até aqui: ' + tot + '.'; }
