@@ -52,7 +52,7 @@ async function julgarMsg(db, e, m) {
   let params = []; try { params = m.params ? JSON.parse(m.params) : []; } catch (x) { params = []; }
   const cg = await cfgAg(db), ctx = await ctxWa(db, e);
   const jaEnviou = num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE empresa_id = $1 AND direcao = 'saida' AND status IN ('enviada','entregue','lida')`, [e.id]))[0].c) > 0;
-  return juiz.julgar({ canal: m.canal, texto: m.texto, assunto: m.assunto, variante: m.variante, params }, ctx, { primeiroContato: !jaEnviou, max: Number(cg.ag_juiz_max_wa) > 0 && m.canal === 'whatsapp' ? Number(cg.ag_juiz_max_wa) : undefined });
+  return juiz.julgar({ canal: m.canal, texto: m.texto, assunto: m.assunto, variante: m.variante, params }, ctx, { primeiroContato: m.canal === 'email' ? false : !jaEnviou, max: Number(cg.ag_juiz_max_wa) > 0 && m.canal === 'whatsapp' ? Number(cg.ag_juiz_max_wa) : undefined });
 }
 
 async function suprimido(db, canal, chave) {
@@ -768,10 +768,15 @@ function register(c) {
     const c = a => rows.filter(r => r.acao === a).length, aprov = c('aprovou'), desc = c('descartou'), outra = c('outra_versao'), edit = c('editou');
     const motivos = {}; for (const r of rows) if (r.acao === 'descartou' && r.motivo) motivos[r.motivo] = (motivos[r.motivo] || 0) + 1;
     const dec = aprov + desc + outra;
+    /* reprovacoes do Juiz medidas na auditoria: quantas, por que regra, e em relacao aos rascunhos feitos */
+    const au = await db.q(`SELECT acao, detalhe FROM @auditoria WHERE acao IN ('empresa.juiz_reprovou','empresa.rascunho') AND quando >= $1`, [desde]);
+    const rep = {}; let nRep = 0, nRasc = 0;
+    for (const r of au) { if (r.acao === 'empresa.rascunho') { nRasc++; continue; } nRep++; try { for (const c of (JSON.parse(r.detalhe).motivos || [])) rep[c] = (rep[c] || 0) + 1; } catch (x) { /* sem detalhe */ } }
     const g = await guiaEquipe(db), cg = await cfgAg(db);
     return { dias: 30, aprovadas: aprov, descartadas: desc, outra_versao: outra, editadas: edit, taxa_aprovacao_pct: dec ? Math.round(aprov * 100 / dec) : null,
       aprovadas_com_aviso_ia: rows.filter(r => r.acao === 'aprovou' && r.opiniao_nota === 'atencao').length, descartadas_apos_ia_ok: rows.filter(r => r.acao === 'descartou' && r.opiniao_nota === 'ok').length,
       motivos: Object.keys(motivos).map(k => ({ motivo: k, rotulo: MOTIVOS_DESC[k] || 'outro motivo', total: motivos[k] })).sort((a, b) => b.total - a.total),
+      juiz: { rascunhos: nRasc, reprovados: nRep, taxa_reprovacao_pct: nRasc ? Math.round(nRep * 100 / nRasc) : null, por_regra: Object.keys(rep).map(k => ({ regra: k, total: rep[k] })).sort((x, y) => y.total - x.total) },
       ligado: cg.ag_aprende !== '0', usando: g ? { frases_de_referencia: g.bons.length, cuidados: g.evitar } : null, minimo_para_usar: 5 };
   });
   /* ---- fila de aprovacao rapida: um rascunho por vez, ja com o veredito do Juiz e a evidencia; aprovar e descartar usam as rotas de sempre ---- */

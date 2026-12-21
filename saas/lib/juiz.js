@@ -15,7 +15,7 @@ const dna = require('./dna');
 const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const MAX_PADRAO = { whatsapp: 1024, email: 6000, comentario: 300 }; /* 1024 = limite do corpo de um modelo da Meta; o modelo aprovado de hoje tem ~630 caracteres */
 /* "doacao" e "doar" sozinhos podem ser assunto da propria empresa ("projeto de doacao de paes"); so contam quando ha pedido ("faca uma doacao", "pode doar") */
-const PEDIDO_RE = /\b(doe|doem|contribua|contribuam|patrocine|patrocinem|pix|boleto|apoio financeiro|r\$)\b|\b(faca|fazer|realize|realizar|envie|enviar|mande|sua|nossa|uma)\s+(\w+\s+)?doac(ao|oes)\b|\b(pode|podem|quer|queira|queiram|poderia|poderiam|vamos)\s+(\w+\s+)?doar\b|\b(envie|mande|doe|empreste|transfira|faca)\s+(\w+\s+)?(dinheiro|valor|quantia|transferencia)\b/;
+const PEDIDO_RE = /\b(doe|doem|contribua|contribuam|patrocine|patrocinem|pix|boleto|apoio financeiro|r\$)\b|\b(faca|fazer|realize|realizar|envie|enviar|mande|sua|nossa)\s+(\w+\s+)?doac(ao|oes)\b|\b(pode|podem|quer|queira|queiram|poderia|poderiam|vamos)\s+(\w+\s+)?doar\b|\b(envie|mande|doe|empreste|transfira|faca)\s+(\w+\s+)?(dinheiro|valor|quantia|transferencia)\b/;
 const ALEGA_RE = /\b(curtimos|curtiu|curtida|curtidas|comentamos|comentei|comentou|seguimos (o|a|voces|vcs|seu|sua|perfil|pagina)|ja seguimos|passamos a seguir|estamos seguindo (o|a|voces|vcs|seu|sua|perfil|pagina)|visitamos (o|a|seu|sua|perfil|pagina))\b/;
 const PROIBIDO_RE = /\b(bem me quer|bmqr|afiliad[oa]s?)\b/;
 const PRESSAO_RE = /\b(urgente|ultima chance|so hoje|ultimas vagas|garantimos|resultado garantido|retorno garantido|sem voce nao|nao perca|voce precisa doar)\b/;
