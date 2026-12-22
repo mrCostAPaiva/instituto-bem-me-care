@@ -20,6 +20,7 @@ DNA completo no código: `saas/lib/dna.js` (fonte única para os assistentes).
 - Trava de consentimento antes do primeiro WhatsApp: desligada por padrão, religável em Ajustes do agente. SAIR sempre vale.
 - E-mail a empresas: manual e só com consentimento.
 - Segredos: sempre direto na Vercel, nunca no chat.
+- Link no primeiro contato por WhatsApp: continua proibido no texto da mensagem (o Juiz barra). Única exceção, decidida pelo dono em 22/12/2026: um botão fixo "Conheça o Instituto" no modelo da Meta, apontando para o site oficial do Instituto. O botão não passa pelo Juiz porque não faz parte do corpo. Detalhes em `docs/MODELOS-META-WHATSAPP.md`.
 
 ## Ordem de operação (espelha a tela "Hoje")
 1 Preparar → 2 Conectar canais → 3 Rotina do dia (08:30 automática, depois de cima para baixo) → 4 Semana, mês e testes.
