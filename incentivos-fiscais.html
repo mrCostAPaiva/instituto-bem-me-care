@@ -60,6 +60,7 @@ ul.ck{list-style:none;margin-top:10px}ul.ck li{display:flex;gap:10px;margin:8px 
 .chip{border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.1);color:#fff;border-radius:999px;padding:9px 14px;font:600 13px var(--sans);cursor:pointer;margin:6px 6px 0 0;text-align:left}
 .fim{background:linear-gradient(135deg,var(--green),#A7C76A);text-align:center;color:#0B2338;padding:52px 0}.fim h2{color:#0B2338}.fim h2 em{color:#fff}.fim .btn{background:var(--deep);color:#fff}.fim .btn.w{background:#fff;color:var(--deep)}
 .aviso{background:#FCEFD0;color:#5C4000;border-radius:16px;padding:14px 16px;font-weight:700;margin-top:22px}
+.doar{display:grid;gap:14px;background:linear-gradient(135deg,#fff,#EAF3DA);border:1px solid var(--line);border-radius:28px;padding:26px;margin-top:26px}@media(min-width:760px){.doar{grid-template-columns:1fr auto;align-items:center}}.doar h3{font-size:22px;margin-bottom:6px}.doar p{color:var(--muted);font-size:15px;max-width:60ch}.doar .btns{margin-top:0}.doar .note{margin-top:8px}
 footer{padding:26px 0 40px;color:var(--muted);font-size:13px;text-align:center}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
@@ -71,7 +72,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:13px;text-align:center}
   <div><p class="kicker">Incentivos fiscais</p>
   <h1>Parte do imposto que você já paga pode virar <em>cuidado.</em></h1>
   <p class="lead">Em alguns casos, a lei permite destinar parte do imposto de renda a fundos que apoiam pessoas idosas, crianças e adolescentes, entre outros programas. Aqui você entende as regras com calma, com a lei à mostra e sem pegadinha.</p>
-  <div class="btns"><a class="btn" href="#como">Ver como funciona</a><button class="btn ghost" type="button" data-ask="Como posso destinar parte do meu imposto de renda a um fundo da pessoa idosa?">Perguntar ao assistente</button></div>
+  <div class="btns"><a class="btn" href="#como">Ver como funciona</a><a class="btn ghost" href="https://amigosbemmecare.com.br/#/doar" rel="noopener">Doar ao Instituto</a><button class="btn ghost" type="button" data-ask="Como posso destinar parte do meu imposto de renda a um fundo da pessoa idosa?">Perguntar ao assistente</button></div>
   <div class="trust"><span>Regras conferidas em textos oficiais em 20/12/2026</span><span>Sem promessa de economia</span><span>Consulte seu contador</span></div></div>
 </div></div>
 
@@ -119,6 +120,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:13px;text-align:center}
       <ul class="ck"><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg><span>Em geral, para empresas tributadas pelo lucro real: o contador confirma.</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg><span>Fundos da Pessoa Idosa e da Criança e do Adolescente: até 1% do imposto devido em cada um.</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg><span>Doação a entidade sem fins lucrativos: até 2% do lucro operacional, em dinheiro por crédito em conta da entidade.</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg><span>A doação conta no período de apuração em que foi feita.</span></li></ul></div>
   </div>
   <div class="diff"><b>Destinar imposto a um fundo não é o mesmo que doar ao Instituto.</b> O fundo é gerido por um Conselho. Se você quer apoiar o Instituto diretamente, a doação direta e a Empresa Amiga Bem Me Care seguem as regras próprias. Esta página não afirma que o Instituto participa de cada programa: isso está sendo validado pelo jurídico e pela contabilidade.</div>
+  <div class="doar" id="doar-direta"><div><h3>Quer apoiar o Instituto diretamente?</h3><p>A doação direta vai para o Instituto Bem Me Care e financia o cuidado com pessoas idosas, no valor que você escolher, uma vez ou todo mês. Ela segue regras próprias e esta página não afirma que dá direito a dedução. Para destinar imposto, siga os passos dos fundos acima e fale com o seu contador.</p></div><div class="btns"><a class="btn" href="https://amigosbemmecare.com.br/#/doar" rel="noopener">Quero doar ao Instituto</a></div></div>
 </div></section>
 
 <section id="programas"><div class="wrap">
@@ -140,6 +142,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:13px;text-align:center}
 <details class="prog" id="reciclagem"><summary><span><b>Reciclagem</b><small>Lei 14.260/2021, art. 4º · atualizado em 20/12/2026</small></span></summary><div class="pb"><p><b>O que é.</b> Incentivos à indústria da reciclagem, com projetos previamente aprovados pelo Ministério do Meio Ambiente.</p><p><b>Pessoa física.</b> Pode ser possível deduzir até 6% do imposto de renda devido (art. 4º, redação da LC 222/2025).</p><p><b>Empresa.</b> Até 1% do imposto devido, em cada período de apuração, para o lucro real (art. 4º).</p><p><b>Limite e prazo.</b> A janela de vigência não ficou clara no texto lido: confira antes de apoiar.</p><p><b>Como o apoiador procede.</b> Apoiar projeto aprovado pelo Ministério do Meio Ambiente.</p><p><b>O que o Instituto precisa ter.</b> Não é área de atuação do Instituto. <span class="ph">[A VALIDAR PELO JURÍDICO/CONTABILIDADE se for de interesse]</span></p><p class="src">Fontes lidas em 20/12/2026: <a href="https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2021/lei/l14260.htm" target="_blank" rel="noopener">Lei 14.260/2021 (Planalto)</a></p></div></details>
 
   <div class="aviso">Consulte seu contador. Regras e limites mudam; confira a data de atualização desta página. Atualizado em 20/12/2026.</div>
+  <div class="doar"><div><h3>Sua empresa quer caminhar com o Instituto?</h3><p>A Empresa Amiga Bem Me Care é o programa para empresas que querem apoiar o Instituto de forma direta e transparente. A equipe conversa com você e explica cada passo, sem compromisso. Se houver benefício fiscal no seu caso, o seu contador confirma.</p></div><div class="btns"><a class="btn dark" href="index.html#empresas">Conhecer a Empresa Amiga</a><a class="btn ghost" style="color:var(--ink);border-color:var(--line);background:#fff" href="https://amigosbemmecare.com.br/#/cadastro" rel="noopener">Fazer o cadastro</a></div></div>
 </div></section>
 
 <section class="mist"><div class="wrap">
@@ -157,7 +160,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:13px;text-align:center}
   </div>
 </div></section>
 
-<div class="fim"><div class="wrap"><h2>Venha ser um <em>Amigo Bem Me Care!</em></h2><p style="max-width:52ch;margin:0 auto">O bem começa com você. Apoie o Instituto diretamente ou leve a sua empresa para o programa Empresa Amiga Bem Me Care.</p><div class="btns" style="justify-content:center"><a class="btn" href="index.html#doar">Quero doar</a><a class="btn w" href="index.html#empresas">Empresa Amiga Bem Me Care</a></div></div></div>
+<div class="fim"><div class="wrap"><h2>Venha ser um <em>Amigo Bem Me Care!</em></h2><p style="max-width:52ch;margin:0 auto">O bem começa com você. Apoie o Instituto diretamente ou leve a sua empresa para o programa Empresa Amiga Bem Me Care.</p><div class="btns" style="justify-content:center"><a class="btn" href="https://amigosbemmecare.com.br/#/doar" rel="noopener">Quero doar</a><a class="btn w" href="index.html#empresas">Empresa Amiga Bem Me Care</a></div></div></div>
 <footer><div class="wrap">Cuidar com amor. Transformar com coragem. Educar com sabedoria.<br>© 2026 Instituto Bem Me Care · CNPJ 01.741.695/0001-25 · Regras conferidas em 20/12/2026. Consulte seu contador.</div></footer>
 <script>
 (function(){
