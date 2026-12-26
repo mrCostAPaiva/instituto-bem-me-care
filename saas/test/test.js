@@ -1695,7 +1695,8 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert(l.some(x => x.id === 'sm-lote-1') && !l.some(x => x.id === 'sm-lote-2'), 'dado sensivel nunca entra no lote');
       const emp = l.find(x => x.tipo === 'empresa');
       const r = (await call('POST', '/api/admin/lote/aprovar', { itens: [{ tipo: 'empresa', id: emp.id }, { tipo: 'empresa', id: 'nao-estava-na-lista' }] }, adm)).j.resultado;
-      assert.strictEqual(r[0].ok, true, JSON.stringify(r)); assert.strictEqual(r[1].ok, false); assert.strictEqual(env2.length, 1, 'um envio');
+      assert.strictEqual(r[0].ok, true, JSON.stringify(r)); assert.strictEqual(r[1].ok, false); assert.strictEqual(env2.length, 0, 'o lote so aprova: sem disparo automatizado, o envio e da equipe, um a um');
+      assert.strictEqual((await db.q(`SELECT status FROM @empresa_msgs WHERE id = $1`, [emp.id]))[0].status, 'aprovada', 'fica aprovada, esperando a equipe');
       assert((await call('GET', '/api/admin/lote', null, adm)).j.itens.every(x => x.id !== emp.id), 'nao reaparece');
       assert.strictEqual((await call('GET', '/api/admin/jornada', null, null)).s, 401);
     } finally { global.fetch = realFetch; delete process.env.WHATSAPP_TOKEN; delete process.env.WHATSAPP_PHONE_ID; }

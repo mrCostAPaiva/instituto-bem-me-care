@@ -397,12 +397,13 @@ function ligaJornada(recarrega) {
   const lb = $('#lote'); if (lb) lb.onclick = () => run(lb, async () => {
     const { itens } = await api('GET', '/api/admin/lote');
     if (!itens.length) { toast('Nada seguro para aprovar agora. O que tem dado pessoal, crítica ou prioridade alta fica para você ler.'); return; }
-    const d = sheet('Aprovar em lote', `<p class="small muted">Leia e desmarque o que não quiser. Só entram itens sem dado pessoal, sem crítica e sem prioridade alta. Ao confirmar, <b>o que está marcado é enviado agora</b>.</p>${itens.map((x, i) => `<label class="chk lote-i"><input type="checkbox" data-li="${i}" checked><span><b>${esc(x.titulo)}</b> <span class="pill">${esc(x.canal)}</span>${x.original ? `<span class="small muted" style="display:block">Disseram: ${esc(x.original)}</span>` : ''}<span class="small" style="display:block;margin-top:2px">${esc(x.texto)}</span></span></label>`).join('')}<p class="err" id="er" role="alert"></p>`, '<button class="btn btn-dark btn-block" id="lgo">Enviar os marcados</button>');
+    const d = sheet('Aprovar em lote', `<p class="small muted">Leia e desmarque o que não quiser. Só entram itens sem dado pessoal, sem crítica e sem prioridade alta. Ao confirmar, as respostas das redes marcadas são enviadas agora. <b>Mensagens para empresas só ficam aprovadas</b>: a equipe envia uma a uma em Enviar WhatsApp.</p>${itens.map((x, i) => `<label class="chk lote-i"><input type="checkbox" data-li="${i}" checked><span><b>${esc(x.titulo)}</b> <span class="pill">${esc(x.canal)}</span>${x.original ? `<span class="small muted" style="display:block">Disseram: ${esc(x.original)}</span>` : ''}<span class="small" style="display:block;margin-top:2px">${esc(x.texto)}</span></span></label>`).join('')}<p class="err" id="er" role="alert"></p>`, '<button class="btn btn-dark btn-block" id="lgo">Enviar os marcados</button>');
     $('#lgo').onclick = () => run($('#lgo'), async () => {
       const sel = $$('[data-li]', d).filter(c => c.checked).map(c => ({ tipo: itens[Number(c.dataset.li)].tipo, id: itens[Number(c.dataset.li)].id }));
       if (!sel.length) { $('#er').textContent = 'Marque ao menos um item.'; return; }
       const r = await api('POST', '/api/admin/lote/aprovar', { itens: sel }); const ok = r.resultado.filter(x => x.ok).length, no = r.resultado.filter(x => !x.ok);
-      closeSheet(); toast(`${ok} ${r.assistido ? 'aprovada(s). Envie em "Enviar WhatsApp"' : 'enviada(s)'}` + (no.length ? `, ${no.length} não saiu: ${no[0].erro}` : '')); recarrega();
+      const nEmp = r.resultado.filter(x => x.ok && x.tipo === 'empresa').length, nRede = r.resultado.filter(x => x.ok && x.tipo !== 'empresa').length;
+      closeSheet(); toast([nEmp ? `${nEmp} mensagem(ns) a empresas aprovada(s): envie em "Enviar WhatsApp"` : '', nRede ? `${nRede} resposta(s) das redes enviada(s)` : ''].filter(Boolean).join('. ') + (no.length ? `. ${no.length} não saiu: ${no[0].erro}` : '')); recarrega();
     }, $('#er'));
   });
 }
