@@ -1534,7 +1534,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     g = (await call('GET', '/api/admin/retomadas', null, adm)).j; assert.strictEqual(g.itens.filter(x => [T[3], T[4]].includes(x.telefone)).length, 0);
   });
   await t('esquema do banco: mudou tabela, coluna ou indice? entao SCHEMA_V sobe (senao a producao fica sem a coluna e as telas dao erro 500)', async () => {
-    const SC = require('../lib/schema'); const ESPERADO = { v: '19', fp: '44cf252da019' };
+    const SC = require('../lib/schema'); const ESPERADO = { v: '20', fp: '2338392e9b0e' };
     assert(SC.SCHEMA_V === ESPERADO.v && SC.fingerprint() === ESPERADO.fp, 'O esquema mudou (impressao ' + SC.fingerprint() + ', versao ' + SC.SCHEMA_V + '). Suba SCHEMA_V em lib/schema.js e atualize ESPERADO neste teste: a migracao so roda quando a versao sobe.');
     // um banco que ficou na versao anterior recebe as tabelas e colunas novas na proxima partida
     const db = await getDb(); await db.q(`DELETE FROM @config WHERE chave = 'schema_v'`); await db.q(`INSERT INTO @config (chave, valor) VALUES ('schema_v', '15')`);
@@ -2002,6 +2002,29 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const cc = it.find(x => x.empresa_id === c); assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${cc.id}/descartar`, {}, adm)).s, 200);
     const f2 = (await call('GET', '/api/admin/aprovacao', null, adm)).j; assert.strictEqual(f2.total, 1); assert.strictEqual(f2.itens[0].empresa_id, b);
     assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${f2.itens[0].id}/aprovar`, {}, adm)).s, 422, 'o Juiz continua barrando a aprovacao');
+  });
+  await t('prioridade regional: RMSP (39) e litoral de SP so ordenam; o Brasil inteiro continua liberado', async () => {
+    const R = require('../lib/regiao');
+    assert.strictEqual(R.RMSP.length, 39);
+    assert.strictEqual(R.classificar({ cidade: 'São Paulo' }).prioritaria, 1);
+    assert.strictEqual(R.classificar({ cidade: 'sao bernardo do campo', uf: 'SP' }).prioritaria, 1);
+    assert.strictEqual(R.classificar({ cidade: 'Santos - SP' }).prioritaria, 1);
+    assert.strictEqual(R.classificar({ cidade: 'Ubatuba' }).prioritaria, 1);
+    assert.strictEqual(R.classificar({ cidade: 'Campinas', uf: 'SP' }).prioritaria, 0);
+    assert.strictEqual(R.classificar({ cidade: 'Manaus' }).prioritaria, 0);
+    assert.strictEqual(R.classificar({ cidade: 'Santa Isabel', uf: 'PA' }).prioritaria, 0, 'mesmo nome em outro estado nao conta');
+    assert.strictEqual(R.classificar({ cidade: '' }).prioritaria, 0);
+    const g = R.classificar({ cidade: 'X', endereco: 'Rua A, 10 - Mooca, São Paulo - SP, 03100-000, Brasil' });
+    assert.strictEqual(g.prioritaria, 1); assert.strictEqual(g.uf, 'SP');
+    const m = R.classificar({ endereco: 'Av B, 5 - Centro, Manaus - AM, 69000-000, Brasil' }); assert.strictEqual(m.prioritaria, 0); assert.strictEqual(m.uf, 'AM');
+    const mk = async (nome, cidade) => (await call('POST', '/api/admin/empresas', { nome, cidade, email: nome.replace(/\W/g, '').toLowerCase() + '@reg.com.br' }, adm)).j.id;
+    const idManaus = await mk('Reg Manaus Ltda', 'Manaus'), idSp = await mk('Reg Mooca Ltda', 'São Paulo'), idCampinas = await mk('Reg Campinas Ltda', 'Campinas');
+    const todas = (await call('GET', '/api/admin/empresas', null, adm)).j.empresas;
+    for (const id of [idManaus, idSp, idCampinas]) assert(todas.find(e => e.id === id), 'o Brasil inteiro aparece sem filtro');
+    assert.strictEqual(todas.find(e => e.id === idSp).prior_reg, 1); assert.strictEqual(todas.find(e => e.id === idManaus).prior_reg, 0);
+    assert(todas.findIndex(e => e.id === idSp) < todas.findIndex(e => e.id === idManaus), 'a regiao prioritaria vem antes');
+    const so = (await call('GET', '/api/admin/empresas?regiao=prioritaria', null, adm)).j.empresas;
+    assert(so.find(e => e.id === idSp) && !so.find(e => e.id === idManaus), 'o filtro de tela recorta, sem excluir nada do cadastro');
   });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();

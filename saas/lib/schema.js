@@ -1,4 +1,4 @@
-const SCHEMA_V = '19';
+const SCHEMA_V = '20';
 const DDL = [
 `CREATE TABLE IF NOT EXISTS @config (chave TEXT PRIMARY KEY, valor TEXT)`,
 `CREATE TABLE IF NOT EXISTS @users (
@@ -109,7 +109,7 @@ let ready = null;
 /* colunas acrescentadas depois da criacao das tabelas; ignora quando ja existem */
 const ALTERS = [`ALTER TABLE @empresas ADD COLUMN campanha TEXT`, `ALTER TABLE @empresas ADD COLUMN site_host TEXT`, `ALTER TABLE @empresas ADD COLUMN cnpj TEXT`,
       `ALTER TABLE @empresas ADD COLUMN permissao_via TEXT`, `ALTER TABLE @empresas ADD COLUMN instagram TEXT`, `ALTER TABLE @empresas ADD COLUMN facebook TEXT`, `ALTER TABLE @empresas ADD COLUMN permissao_em TEXT`, `ALTER TABLE @doacoes ADD COLUMN empresa_id TEXT`, `ALTER TABLE @doacoes ADD COLUMN assinatura_id TEXT`,
-      `ALTER TABLE @empresa_interacoes ADD COLUMN publicacao TEXT`, `ALTER TABLE @empresa_interacoes ADD COLUMN post_url TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN variante TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN params TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN opiniao TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN classe TEXT`, `ALTER TABLE @empresas ADD COLUMN wa_invalido INTEGER DEFAULT 0`, `ALTER TABLE @empresa_msgs ADD COLUMN classe_info TEXT`, `ALTER TABLE @social_msgs ADD COLUMN via TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN juiz_ignorado TEXT`];
+      `ALTER TABLE @empresa_interacoes ADD COLUMN publicacao TEXT`, `ALTER TABLE @empresa_interacoes ADD COLUMN post_url TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN variante TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN params TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN opiniao TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN classe TEXT`, `ALTER TABLE @empresas ADD COLUMN wa_invalido INTEGER DEFAULT 0`, `ALTER TABLE @empresa_msgs ADD COLUMN classe_info TEXT`, `ALTER TABLE @social_msgs ADD COLUMN via TEXT`, `ALTER TABLE @empresa_msgs ADD COLUMN juiz_ignorado TEXT`, `ALTER TABLE @empresas ADD COLUMN uf TEXT`, `ALTER TABLE @empresas ADD COLUMN prior_reg INTEGER`];
 
 async function migrate(db) {
   if (ready) return ready;
