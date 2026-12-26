@@ -12,6 +12,7 @@ const juiz = require('./juiz');
 const opiniao = require('./opiniao');
 const regiao = require('./regiao');
 const grupos = require('./grupos');
+const categorias = require('./categorias');
 const resp = require('./respostas');
 
 const STATUS = ['nova', 'em_analise', 'aprovada', 'contatada', 'interessada', 'apoiadora', 'recusada', 'suprimida'];
@@ -305,6 +306,12 @@ function register(c) {
   });
   // Relatorio: marcas com muitas filiais na base (heuristica pelo nome). Nao envia nada, nao muda nada:
   // e a leitura humana que decide se a marca vira abordagem de matriz (Frente 2) ou fica fora por ora.
+  // Relatorio: categoria por nome (o cadastro nao grava categoria) e a hipotese de propensao a pequena
+  // doacao em volume. Hipotese de captacao, nao dado medido (o funil ainda nao tem resposta real).
+  route('GET', '/api/admin/empresas/categorias', adminOnly, async ({ db }) => {
+    const linhas = await db.q(`SELECT nome FROM @empresas WHERE anonimizada = 0 LIMIT 20000`);
+    return { categorias: categorias.relatorio(linhas), considerado: linhas.length };
+  });
   route('GET', '/api/admin/empresas/redes-grandes', adminOnly, async ({ db }) => {
     const linhas = await db.q(`SELECT id, nome, cidade FROM @empresas WHERE anonimizada = 0 LIMIT 20000`);
     return { redes: grupos.agrupar(linhas), limiar: grupos.LIMIAR, considerado: linhas.length };
