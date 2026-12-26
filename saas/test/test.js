@@ -2011,6 +2011,14 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual(C.classificar('Pet Shop Amigo Fiel'), 'pet');
     assert.strictEqual(C.classificar('Metalúrgica Soares Ltda'), 'industria');
     assert.strictEqual(C.classificar('xyz 123'), 'outras');
+    // corrigido em 26/12/2026, apos ler o relatorio real: "escola" nao deve casar dentro de "escolares",
+    // orgao de classe (conselho) nao e farmacia, e industria/metalurgica vence grafica/autopecas/oficina
+    // quando as duas aparecem juntas no nome (marcador de porte mais forte que palavra de comercio pequeno)
+    assert.notStrictEqual(C.classificar('Uniformes Escolares JM3K Confecções'), 'educacao_infantil');
+    assert.strictEqual(C.classificar('Conselho Regional de Farmácia do Distrito Federal'), 'outras');
+    assert.strictEqual(C.classificar('Jeangraf - Indústria Gráfica'), 'industria');
+    assert.strictEqual(C.classificar('GESTAMP BRASIL INDUSTRIA DE AUTOPEÇAS S/A'), 'industria');
+
     const rel = C.relatorio([{ nome: 'Padaria A' }, { nome: 'Padaria B' }, { nome: 'Salão de Beleza C' }, { nome: 'xyz' }]);
     const alim = rel.find(c => c.id === 'alimentacao_bairro'); assert.strictEqual(alim.empresas, 2); assert.strictEqual(alim.hipotese, 'alta');
     assert.strictEqual(rel.findIndex(c => c.id === 'alimentacao_bairro') < rel.findIndex(c => c.id === 'industria'), true, 'hipotese alta vem antes de baixa');
