@@ -1534,7 +1534,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     g = (await call('GET', '/api/admin/retomadas', null, adm)).j; assert.strictEqual(g.itens.filter(x => [T[3], T[4]].includes(x.telefone)).length, 0);
   });
   await t('esquema do banco: mudou tabela, coluna ou indice? entao SCHEMA_V sobe (senao a producao fica sem a coluna e as telas dao erro 500)', async () => {
-    const SC = require('../lib/schema'); const ESPERADO = { v: '21', fp: '1cb4d93c0e99' };
+    const SC = require('../lib/schema'); const ESPERADO = { v: '22', fp: '1def2643f81f' };
     assert(SC.SCHEMA_V === ESPERADO.v && SC.fingerprint() === ESPERADO.fp, 'O esquema mudou (impressao ' + SC.fingerprint() + ', versao ' + SC.SCHEMA_V + '). Suba SCHEMA_V em lib/schema.js e atualize ESPERADO neste teste: a migracao so roda quando a versao sobe.');
     // um banco que ficou na versao anterior recebe as tabelas e colunas novas na proxima partida
     const db = await getDb(); await db.q(`DELETE FROM @config WHERE chave = 'schema_v'`); await db.q(`INSERT INTO @config (chave, valor) VALUES ('schema_v', '15')`);
@@ -2024,6 +2024,15 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual(rel.findIndex(c => c.id === 'alimentacao_bairro') < rel.findIndex(c => c.id === 'industria'), true, 'hipotese alta vem antes de baixa');
     const r = (await call('GET', '/api/admin/empresas/categorias', null, adm)).j;
     assert(r.categorias.some(c => c.empresas > 0)); assert.strictEqual(typeof r.considerado, 'number');
+  });
+  await t('propensao alta (categoria por nome) prioriza a fila, sem excluir quem nao e de alta propensao', async () => {
+    const mk = async nome => (await call('POST', '/api/admin/empresas', { nome, email: nome.replace(/\W/g, '').toLowerCase() + '@prop.com.br' }, adm)).j.id;
+    const idPadaria = await mk('Padaria Propensao Teste'), idIndustria = await mk('Metalúrgica Propensao Teste');
+    const todas = (await call('GET', '/api/admin/empresas', null, adm)).j.empresas;
+    assert.strictEqual(todas.find(e => e.id === idPadaria).prop_alta, 1);
+    assert.strictEqual(todas.find(e => e.id === idIndustria).prop_alta, 0);
+    for (const id of [idPadaria, idIndustria]) assert(todas.find(e => e.id === id), 'nenhuma empresa some da lista');
+    assert(todas.findIndex(e => e.id === idPadaria) < todas.findIndex(e => e.id === idIndustria), 'alta propensao vem antes, mas as duas aparecem');
   });
   await t('redes grandes: nome repetido (filial, banco, estatal) so reordena; marca isolada e independente nao', async () => {
     const G = require('../lib/grupos');
