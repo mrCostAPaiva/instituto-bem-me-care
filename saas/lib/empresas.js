@@ -174,7 +174,7 @@ async function aoConfirmar(db, d) {
   const valor = (num(d.valor_cent) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   let canal = null;
   const pw = await podeContatar(db, e, 'whatsapp');
-  if (pw.ok && wa.configurado() && await janelaAberta(db, e.id)) {
+  if (pw.ok && wa.configurado() && (await cfgAg(db)).ag_agradecer_wa_auto === '1' && await janelaAberta(db, e.id)) {
     const texto = `Recebemos a doação de ${valor} da ${e.nome}. Muito obrigado por apoiar o Instituto Bem Me Care! O recibo fica disponível em ${mp.baseUrl()}/#/consulta, com o código ${d.codigo} e o e-mail da doação.`;
     try { const r = await wa.enviarTexto(numeroWa(e), texto); await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, status, autor, wa_id, created_at, enviada_em) VALUES ($1,$2,'whatsapp','saida',$3,'enviada','sistema',$4,$5,$5)`, [uid(), e.id, texto, r.id || null, nowIso()]); canal = 'whatsapp'; } catch (err) { /* cai para o rascunho de e-mail */ }
   }
@@ -876,7 +876,7 @@ function register(c) {
           if (m.status === 'rascunho') await registrarFb(db, user, m, 'aprovou');
           await db.q(`UPDATE @empresa_msgs SET status = 'aprovada', aprovado_por = $1 WHERE id = $2`, [user.id, m.id]);
           await evento(db, user, 'aprovar', e.id, { msg: m.id, canal: m.canal, lote: true });
-          if (modoWa(await cfgAg(db)) !== 'assistido') await enviarWhatsApp(db, e, m, user);
+          /* so aprova: o envio e feito pela equipe, uma a uma (sem disparo automatizado) */
         } else {
           await db.q(`UPDATE @social_msgs SET status = 'aprovada', aprovada_por = $1, updated_at = $2 WHERE id = $3 AND status = 'analisada'`, [user && user.email || null, nowIso(), it.id]);
           await audit(db, user, 'social.aprovar', it.id, { lote: true });
@@ -1306,16 +1306,7 @@ function register(c) {
     }
     // o que ainda resta (a rotina se encadeia enquanto houver trabalho e prazo)
     out.restam = { sites: num((await db.q(`SELECT COUNT(*) AS c ${sqlPend}`, [setentaDias]))[0].c), rascunhos: capDia - out.rascunhos > 0 ? num((await db.q(`SELECT COUNT(*) AS c FROM @empresas e WHERE anonimizada = 0 AND status IN ('nova','em_analise','aprovada') AND NOT EXISTS (SELECT 1 FROM @supressao s WHERE s.canal = 'empresa' AND s.chave = e.id) AND (resumo_em IS NOT NULL OR site IS NULL) AND ((telefone IS NOT NULL AND COALESCE(wa_invalido, 0) = 0) OR cons_email_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'saida' AND m.autor = 'agente') AND ($2 = 0 OR (instagram IS NULL AND facebook IS NULL) OR (EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id AND (i.status = 'pendente' OR i.feita_em >= $1)))) ${soB}`, [corte, exI ? 1 : 0]))[0].c) : 0, achados: cg.ag_cadastro_auto !== '0' ? num((await db.q(`SELECT COUNT(*) AS c FROM @varredura_achados a JOIN @varreduras v ON v.id = a.varredura_id WHERE v.iniciada_em IS NOT NULL AND NOT EXISTS (SELECT 1 FROM @empresas e WHERE e.place_id = a.place_id)`))[0].c) : 0 };
-    // 4) envia as mensagens JA APROVADAS pela equipe que ficaram esperando limite diario ou configuracao (so em horario comercial)
-    const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
-    if (h >= 8 && h < 20 && wa.configurado() && modoWa(cg) === 'api') {
-      const aprov = await db.q(`SELECT * FROM @empresa_msgs WHERE canal = 'whatsapp' AND direcao = 'saida' AND status = 'aprovada' ORDER BY created_at LIMIT 5`);
-      for (const m of aprov) {
-        const e = (await db.q(`SELECT * FROM @empresas WHERE id = $1`, [m.empresa_id]))[0]; if (!e) continue;
-        try { await enviarWhatsApp(db, e, m, null); out.enviadas++; }
-        catch (err) { if (err.status === 429) break; out.erros++; }
-      }
-    }
+    // 4) (removido) A rotina NUNCA envia. Mensagem aprovada espera a equipe enviar, uma a uma (decisao do dono, 26/12/2026: sem disparo automatizado).
     // 5) retencao: so se a equipe ligou a limpeza automatica
     if (cg.ag_retencao_auto === '1') {
       const corte = new Date(Date.now() - num(cg.ag_retencao_dias) * 864e5).toISOString();
