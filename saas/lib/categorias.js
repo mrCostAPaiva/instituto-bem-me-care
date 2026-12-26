@@ -1,5 +1,7 @@
-/* Categoria de negocio por palavras do NOME (o campo `categoria` do cadastro nunca foi preenchido).
-   So leitura e relatorio: nao grava nada, nao decide nada, nao muda a ordem da fila.
+/* Categoria de negocio por palavras do NOME. So LEITURA desta funcao: nao decide nada, nao exclui ninguem,
+   so orienta a ORDEM da fila. Desde 26/12/2026 a rotina (empresas.js) grava o id aqui calculado na coluna
+   `categoria` do cadastro (antes nunca preenchida) para dar filtro por categoria na tela de Empresas; nenhuma
+   tela deixa a pessoa digitar essa coluna, entao nao ha conflito com entrada manual.
    `hipotese` e `porque` sao RACIOCINIO DE CAPTACAO, nao dado medido: ate hoje o funil tem 0 respostas
    e 0 autorizacoes, entao nenhuma propensao foi provada ainda. A regra que orienta o ranking:
    quem atende o telefone decide (alta propensao) x quem atende precisa perguntar para alguem (baixa). */
@@ -98,14 +100,21 @@ const CATALOGO = [
   { id: 'institucional_religioso', rotulo: 'Igreja, templo e entidade social', hipotese: 'baixa',
     porque: 'Decisão colegiada ou de liderança institucional, não é uma compra comercial comum.',
     padroes: ['igreja', 'paroquia', 'templo', 'associacao beneficente', 'entidade social'] },
+  /* catch-all: nenhum padrao especifico bateu, mas o nome nao e de orgao publico (isso fica em NAO_COMERCIAL/"outras").
+     padroes vazio nunca compara igual (ver `tem`), entao so e alcancada pelo "else" de classificar() - garante que toda
+     empresa comercial sai com uma categoria (hipotese neutra, nem alta nem baixa) em vez de ficar sem dado nenhum. */
+  { id: 'comercio_servico_geral', rotulo: 'Comércio ou serviço local (sem palavra de ramo no nome)', hipotese: 'media',
+    porque: 'O nome não trouxe uma palavra de ramo reconhecida (muitas vezes é uma marca própria, sem substantivo do setor). Tratamos como comércio/serviço comum até ter mais dado: mesmo critério de decisão rápida do pequeno comércio, mas sem evidência direta do nicho.',
+    padroes: [] },
 ];
 const ORDEM_HIPOTESE = { alta: 0, 'alta-media': 1, 'media-alta': 2, media: 3, 'media-baixa': 4, 'baixa-media': 5, baixa: 6 };
 
+const FALLBACK_ID = 'comercio_servico_geral';
 function classificar(nome) {
   const n = ' ' + semAc(nome).replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
   if (tem(n, NAO_COMERCIAL)) return 'outras';
   const achado = CATALOGO.find(c => tem(n, c.padroes));
-  return achado ? achado.id : 'outras';
+  return achado ? achado.id : FALLBACK_ID;
 }
 /* [{id, nome}] -> relatorio por categoria, ordenado pela hipotese (alta primeiro), com amostra de nomes */
 function relatorio(linhas) {
@@ -113,7 +122,7 @@ function relatorio(linhas) {
   (linhas || []).forEach(l => { const id = classificar(l.nome); if (!porId.has(id)) porId.set(id, []); porId.get(id).push(l.nome); });
   const cats = CATALOGO.map(c => ({ id: c.id, rotulo: c.rotulo, hipotese: c.hipotese, porque: c.porque, empresas: (porId.get(c.id) || []).length, exemplos: (porId.get(c.id) || []).slice(0, 3) }));
   const outras = porId.get('outras') || [];
-  cats.push({ id: 'outras', rotulo: 'Outras / sem categoria reconhecida', hipotese: 'nao_classificada', porque: 'O nome não bateu com nenhum padrão conhecido; não é dado sobre propensão.', empresas: outras.length, exemplos: outras.slice(0, 3) });
+  cats.push({ id: 'outras', rotulo: 'Órgão público ou de classe (fora do alcance comercial)', hipotese: 'nao_classificada', porque: 'Prefeitura, conselho de classe, secretaria etc.: não é alvo comercial de doação por este critério.', empresas: outras.length, exemplos: outras.slice(0, 3) });
   return cats.sort((a, b) => (ORDEM_HIPOTESE[a.hipotese] ?? 9) - (ORDEM_HIPOTESE[b.hipotese] ?? 9));
 }
 const ALTA = new Set(['alta', 'alta-media']);

@@ -220,7 +220,9 @@ function register(c) {
     let gr = false;
     if (k) { const nomes = await db.q(`SELECT nome FROM @empresas WHERE anonimizada = 0 LIMIT 20000`); gr = nomes.filter(x => grupos.chave(x.nome) === k).length >= grupos.LIMIAR; }
     const pa = categorias.propensaoAlta(d.nome);
-    await db.q(`UPDATE @empresas SET campanha = $1, site_host = $2, cnpj = $3, uf = $4, prior_reg = $5, grande_rede = $6, prop_alta = $7 WHERE id = $8`, [d.campanha || null, d.site ? hostDe(d.site) : null, d.cnpj || null, rg.uf || null, rg.prioritaria, gr ? 1 : 0, pa ? 1 : 0, id]);
+    /* so classifica pelo nome se ninguem informou uma categoria manual na criacao (hoje nenhuma tela faz isso, mas a API aceita) */
+    const catId = d.categoria || categorias.classificar(d.nome);
+    await db.q(`UPDATE @empresas SET campanha = $1, site_host = $2, cnpj = $3, uf = $4, prior_reg = $5, grande_rede = $6, prop_alta = $7, categoria = $8 WHERE id = $9`, [d.campanha || null, d.site ? hostDe(d.site) : null, d.cnpj || null, rg.uf || null, rg.prioritaria, gr ? 1 : 0, pa ? 1 : 0, catId, id]);
     return { id, codigo };
   }
   // deduplicacao: telefone, e-mail e dominio do site normalizados
@@ -328,6 +330,7 @@ function register(c) {
     if (query.regiao === 'prioritaria') w.push('COALESCE(prior_reg,0) = 1'); /* so um recorte de tela: sem o filtro, o Brasil inteiro aparece */
     if (query.rede === 'grande') w.push('COALESCE(grande_rede,0) = 1');
     if (query.rede === 'independente') w.push('COALESCE(grande_rede,0) = 0');
+    if (categorias.CATALOGO.some(c => c.id === query.categoria)) { p.push(query.categoria); w.push(`categoria = $${p.length}`); }
     if (query.permissao === '1') w.push(`cons_email_at IS NULL AND cons_whatsapp_at IS NULL AND status <> 'suprimida' AND origem <> 'whatsapp_entrada'`);
     if (query.rascunho === '1') w.push(`id IN (SELECT empresa_id FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'rascunho')`);
     if (query.fila === '1') w.push(`id IN (SELECT empresa_id FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'aprovada')`);
@@ -1287,12 +1290,12 @@ function register(c) {
     // -0.5) rede grande e propensao alta (categoria pelo nome): so ordenam, nunca excluem. Relatorios em /api/admin/empresas/redes-grandes e /categorias
     out.redes_grandes = 0;
     try {
-      const todas = await db.q(`SELECT id, nome, grande_rede, prop_alta FROM @empresas WHERE anonimizada = 0 LIMIT 20000`);
+      const todas = await db.q(`SELECT id, nome, grande_rede, prop_alta, categoria FROM @empresas WHERE anonimizada = 0 LIMIT 20000`);
       const marcado = grupos.classificar(todas);
-      const divergem = todas.filter(e => Number(e.grande_rede || 0) !== marcado.get(e.id) || Number(e.prop_alta || 0) !== (categorias.propensaoAlta(e.nome) ? 1 : 0));
+      const divergem = todas.filter(e => Number(e.grande_rede || 0) !== marcado.get(e.id) || Number(e.prop_alta || 0) !== (categorias.propensaoAlta(e.nome) ? 1 : 0) || (e.categoria || '') !== categorias.classificar(e.nome));
       for (let i = 0; i < divergem.length && Date.now() < ate - 20000; i += 200) {
         const fatia = divergem.slice(i, i + 200);
-        for (const e of fatia) await db.q(`UPDATE @empresas SET grande_rede = $1, prop_alta = $2 WHERE id = $3`, [marcado.get(e.id), categorias.propensaoAlta(e.nome) ? 1 : 0, e.id]);
+        for (const e of fatia) await db.q(`UPDATE @empresas SET grande_rede = $1, prop_alta = $2, categoria = $3 WHERE id = $4`, [marcado.get(e.id), categorias.propensaoAlta(e.nome) ? 1 : 0, categorias.classificar(e.nome), e.id]);
         out.redes_grandes += fatia.length;
       }
     } catch (err) { console.error('rotina.redes_grandes', err && err.stack || err); }

@@ -2010,7 +2010,9 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual(C.classificar('Consultório Dr. João'), 'saude_bairro');
     assert.strictEqual(C.classificar('Pet Shop Amigo Fiel'), 'pet');
     assert.strictEqual(C.classificar('Metalúrgica Soares Ltda'), 'industria');
-    assert.strictEqual(C.classificar('xyz 123'), 'outras');
+    // ampliado em 26/12/2026: nao ha mais "sem categoria" para nome comercial sem palavra de ramo (fallback neutro),
+    // "outras" fica reservado so para orgao publico/de classe (NAO_COMERCIAL)
+    assert.strictEqual(C.classificar('xyz 123'), 'comercio_servico_geral');
     // corrigido em 26/12/2026, apos ler o relatorio real: "escola" nao deve casar dentro de "escolares",
     // orgao de classe (conselho) nao e farmacia, e industria/metalurgica vence grafica/autopecas/oficina
     // quando as duas aparecem juntas no nome (marcador de porte mais forte que palavra de comercio pequeno)
@@ -2032,6 +2034,8 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const rel = C.relatorio([{ nome: 'Padaria A' }, { nome: 'Padaria B' }, { nome: 'Salão de Beleza C' }, { nome: 'xyz' }]);
     const alim = rel.find(c => c.id === 'alimentacao_bairro'); assert.strictEqual(alim.empresas, 2); assert.strictEqual(alim.hipotese, 'alta');
     assert.strictEqual(rel.findIndex(c => c.id === 'alimentacao_bairro') < rel.findIndex(c => c.id === 'industria'), true, 'hipotese alta vem antes de baixa');
+    const geral = rel.find(c => c.id === 'comercio_servico_geral'); assert.strictEqual(geral.empresas, 1); assert.strictEqual(geral.hipotese, 'media');
+    assert.strictEqual(rel.find(c => c.id === 'outras').empresas, 0, '"outras" so tem orgao publico/de classe, nenhum aqui');
     const r = (await call('GET', '/api/admin/empresas/categorias', null, adm)).j;
     assert(r.categorias.some(c => c.empresas > 0)); assert.strictEqual(typeof r.considerado, 'number');
   });
@@ -2043,6 +2047,15 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual(todas.find(e => e.id === idIndustria).prop_alta, 0);
     for (const id of [idPadaria, idIndustria]) assert(todas.find(e => e.id === id), 'nenhuma empresa some da lista');
     assert(todas.findIndex(e => e.id === idPadaria) < todas.findIndex(e => e.id === idIndustria), 'alta propensao vem antes, mas as duas aparecem');
+    // ampliado em 26/12/2026: a rotina tambem grava a categoria calculada na coluna (antes sempre vazia),
+    // o que destrava o filtro ?categoria= na lista de empresas
+    assert.strictEqual(todas.find(e => e.id === idPadaria).categoria, 'alimentacao_bairro');
+    assert.strictEqual(todas.find(e => e.id === idIndustria).categoria, 'industria');
+    const soPadarias = (await call('GET', '/api/admin/empresas?categoria=alimentacao_bairro', null, adm)).j.empresas;
+    assert(soPadarias.find(e => e.id === idPadaria)); assert(!soPadarias.find(e => e.id === idIndustria));
+    assert(soPadarias.every(e => e.categoria === 'alimentacao_bairro'));
+    const semFiltro = (await call('GET', '/api/admin/empresas?categoria=nao_existe', null, adm)).j.empresas;
+    assert(semFiltro.find(e => e.id === idPadaria) && semFiltro.find(e => e.id === idIndustria), 'categoria fora do catalogo e ignorada, nao filtra nada');
   });
   await t('redes grandes: nome repetido (filial, banco, estatal) so reordena; marca isolada e independente nao', async () => {
     const G = require('../lib/grupos');
