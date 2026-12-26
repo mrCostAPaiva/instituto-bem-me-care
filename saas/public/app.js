@@ -876,7 +876,7 @@ async function vAdmQualidade() {
     <div class="kpis"><div class="kpi"><b>${q.total_grupos}</b><span>Grupos suspeitos</span></div><div class="kpi"><b>${q.forte}</b><span>Muito prováveis</span></div><div class="kpi"><b>${q.empresas_em_grupos}</b><span>Cadastros envolvidos</span></div></div>
     <div class="card"><h3>Completude do cadastro</h3><div class="adm-list">${q.completude.map(barra).join('')}</div></div>
     <div class="card"><h3>Problemas</h3><div class="adm-list">${q.problemas.map(p => `<div class="adm-row" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>${esc(p.rotulo)}</span><b>${p.n.toLocaleString('pt-BR')}</b></div>`).join('')}</div></div>
-    <div class="card"><h3>Propensão a doação e redes grandes</h3><p class="small muted">Relatórios de revisão humana usados para ordenar a fila de WhatsApp (nunca excluem empresas).</p><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn btn-sm" id="q_cat">Ver categorias de propensão</button><button class="btn btn-sm" id="q_redes">Ver redes grandes</button></div></div>
+    <div class="card"><h3>Propensão a doação e redes grandes</h3><p class="small muted">Relatórios de revisão humana usados para ordenar a fila de WhatsApp (nunca excluem empresas).</p><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn btn-sm" id="q_cat">Ver painel de propensão</button><button class="btn btn-sm" id="q_redes">Ver redes grandes</button></div></div>
     <div class="notice">Nada é mesclado automaticamente. Para juntar cadastros, use <b>Mesclar...</b>: você escolhe a ficha que fica, vê a prévia e confirma. A mesclagem não pode ser desfeita. ${q.chaves_compartilhadas ? `${q.chaves_compartilhadas} dado(s) repetido(s) em mais de 30 cadastros (como uma central de atendimento) foram ignorados na comparação.` : ''}</div>
     <h3 style="margin-top:14px">Possíveis duplicadas${q.total_grupos > q.grupos.length ? ` <span class="small muted">(mostrando ${q.grupos.length} de ${q.total_grupos})</span>` : ''}</h3>
     ${q.grupos.length ? q.grupos.map(grupo).join('') : '<p class="muted">Nenhuma possível duplicada encontrada.</p>'}`);
@@ -908,11 +908,25 @@ async function vAdmQualidade() {
     };
     document.querySelectorAll('[data-mg]').forEach(b => { b.onclick = () => mesclar(b.dataset.mg); });
     document.querySelectorAll('[data-ign]').forEach(b => { b.onclick = () => run(b, async () => { await api('POST', '/api/admin/qualidade/ignorar', { ids: b.dataset.ign.split(',') }); toast('Marcado como não duplicada'); carrega(); }); });
-    const HIP = { alta: ['Alta', 'green'], 'alta-media': ['Alta-média', 'green'], 'media-alta': ['Média-alta', 'gold'], media: ['Média', 'gold'], 'media-baixa': ['Média-baixa', ''], 'baixa-media': ['Baixa-média', ''], baixa: ['Baixa', 'red'], nao_classificada: ['Sem categoria', ''] };
+    const TIERS = ['alta', 'alta-media', 'media-alta', 'media', 'media-baixa', 'baixa-media', 'baixa'];
+    const TIER_ROTULO = { alta: 'Alta', 'alta-media': 'Alta-média', 'media-alta': 'Média-alta', media: 'Média', 'media-baixa': 'Média-baixa', 'baixa-media': 'Baixa-média', baixa: 'Baixa' };
+    const RAMP = ['#1F5D0C', '#3E7A1C', '#5C9A3B', '#86B86A', '#AFC98F', '#C9D9B3', '#E2E8D5'];
     const qCat = $('#q_cat'); if (qCat) qCat.onclick = () => run(qCat, async () => {
       const r = await api('GET', '/api/admin/empresas/categorias');
-      const linhas = r.categorias.map(c => { const h = HIP[c.hipotese] || [c.hipotese, '']; return `<div class="adm-row" style="display:block"><div class="row between" style="gap:8px"><span><b>${esc(c.rotulo)}</b> <span class="pill ${h[1]}">${esc(h[0])}</span></span><b>${c.empresas.toLocaleString('pt-BR')}</b></div><p class="small muted" style="margin:4px 0 0">${esc(c.porque)}</p><p class="small muted">Exemplos: ${c.exemplos.map(esc).join(' · ') || '—'}</p></div>`; }).join('');
-      sheet('Categorias de propensão a doação', `<p class="small muted">Classificação pelo nome da empresa, só para ORDENAR a fila (nunca exclui). ${r.considerado.toLocaleString('pt-BR')} empresa(s) considerada(s).</p><div class="adm-list" style="margin-top:8px">${linhas}</div>`);
+      const reconhecidas = r.categorias.filter(c => c.id !== 'outras');
+      const outras = r.categorias.find(c => c.id === 'outras') || { empresas: 0 };
+      const altaN = reconhecidas.filter(c => c.hipotese === 'alta' || c.hipotese === 'alta-media').reduce((s, c) => s + c.empresas, 0);
+      const classificadasN = reconhecidas.reduce((s, c) => s + c.empresas, 0);
+      const pct = n => (r.considerado ? Math.round(1000 * n / r.considerado) / 10 : 0);
+      const max = Math.max(1, ...reconhecidas.map(c => c.empresas));
+      const barraCat = c => {
+        const idx = TIERS.indexOf(c.hipotese), cor = RAMP[idx < 0 ? RAMP.length - 1 : idx];
+        const w = Math.max(2, Math.round(100 * c.empresas / max));
+        return `<div class="adm-row" style="display:block"><div class="row between" style="gap:8px"><span><b>${esc(c.rotulo)}</b> <span class="pill" style="background:${cor}26;color:${cor}">${esc(TIER_ROTULO[c.hipotese] || c.hipotese)}</span></span><b>${c.empresas.toLocaleString('pt-BR')}</b></div><div style="height:8px;border-radius:4px;background:var(--a-line,#e4e4e4);margin-top:6px"><div style="height:8px;border-radius:4px;width:${w}%;background:${cor}"></div></div><p class="small muted" style="margin:6px 0 0">${esc(c.porque)}</p><p class="small muted">Exemplos: ${c.exemplos.map(esc).join(' · ') || '—'}</p></div>`;
+      };
+      const kpis = `<div class="kpis"><div class="kpi"><b>${r.considerado.toLocaleString('pt-BR')}</b><span>Empresas consideradas</span></div><div class="kpi"><b>${pct(classificadasN)}%</b><span>Com categoria reconhecida</span></div><div class="kpi"><b>${altaN.toLocaleString('pt-BR')}</b><span>Alta propensão (${pct(altaN)}%)</span></div><div class="kpi"><b>${outras.empresas.toLocaleString('pt-BR')}</b><span>Sem categoria (${pct(outras.empresas)}%)</span></div></div>`;
+      const legenda = `<div class="row" style="gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap"><span class="small muted">Propensão:</span>${TIERS.map((t, i) => `<span class="small" style="display:inline-flex;align-items:center;gap:4px"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${RAMP[i]}"></i>${TIER_ROTULO[t]}</span>`).join('')}</div>`;
+      sheet('Painel de propensão a doação', `<p class="small muted">Classificação pelo nome da empresa, só para ORDENAR a fila (nunca exclui).</p>${kpis}${legenda}<div class="adm-list" style="margin-top:10px">${reconhecidas.map(barraCat).join('')}</div><p class="small muted" style="margin-top:10px">Sem categoria reconhecida: ${outras.empresas.toLocaleString('pt-BR')} empresa(s) (${pct(outras.empresas)}%) — o nome não bateu com nenhum padrão conhecido; não entra na comparação acima.</p>`);
     });
     const qRedes = $('#q_redes'); if (qRedes) qRedes.onclick = () => run(qRedes, async () => {
       const r = await api('GET', '/api/admin/empresas/redes-grandes');
