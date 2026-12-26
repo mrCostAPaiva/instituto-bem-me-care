@@ -2003,6 +2003,20 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const f2 = (await call('GET', '/api/admin/aprovacao', null, adm)).j; assert.strictEqual(f2.total, 1); assert.strictEqual(f2.itens[0].empresa_id, b);
     assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${f2.itens[0].id}/aprovar`, {}, adm)).s, 422, 'o Juiz continua barrando a aprovacao');
   });
+  await t('categorias (hipotese de propensao a pequena doacao, por nome): so leitura, nao muda nada', async () => {
+    const C = require('../lib/categorias');
+    assert.strictEqual(C.classificar('Padaria Boa Massa'), 'alimentacao_bairro');
+    assert.strictEqual(C.classificar('Salão de Beleza da Ana'), 'beleza_bem_estar');
+    assert.strictEqual(C.classificar('Consultório Dr. João'), 'saude_bairro');
+    assert.strictEqual(C.classificar('Pet Shop Amigo Fiel'), 'pet');
+    assert.strictEqual(C.classificar('Metalúrgica Soares Ltda'), 'industria');
+    assert.strictEqual(C.classificar('xyz 123'), 'outras');
+    const rel = C.relatorio([{ nome: 'Padaria A' }, { nome: 'Padaria B' }, { nome: 'Salão de Beleza C' }, { nome: 'xyz' }]);
+    const alim = rel.find(c => c.id === 'alimentacao_bairro'); assert.strictEqual(alim.empresas, 2); assert.strictEqual(alim.hipotese, 'alta');
+    assert.strictEqual(rel.findIndex(c => c.id === 'alimentacao_bairro') < rel.findIndex(c => c.id === 'industria'), true, 'hipotese alta vem antes de baixa');
+    const r = (await call('GET', '/api/admin/empresas/categorias', null, adm)).j;
+    assert(r.categorias.some(c => c.empresas > 0)); assert.strictEqual(typeof r.considerado, 'number');
+  });
   await t('redes grandes: nome repetido (filial, banco, estatal) so reordena; marca isolada e independente nao', async () => {
     const G = require('../lib/grupos');
     assert.strictEqual(G.chave('Banco da Amazônia'), 'banco amazonia');
