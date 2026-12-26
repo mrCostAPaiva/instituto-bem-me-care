@@ -72,4 +72,11 @@ function relatorio(linhas) {
   cats.push({ id: 'outras', rotulo: 'Outras / sem categoria reconhecida', hipotese: 'nao_classificada', porque: 'O nome não bateu com nenhum padrão conhecido; não é dado sobre propensão.', empresas: outras.length, exemplos: outras.slice(0, 3) });
   return cats.sort((a, b) => (ORDEM_HIPOTESE[a.hipotese] ?? 9) - (ORDEM_HIPOTESE[b.hipotese] ?? 9));
 }
-module.exports = { classificar, relatorio, CATALOGO };
+const ALTA = new Set(['alta', 'alta-media']);
+/* usado para ORDENAR a fila (nunca para excluir): true para as categorias que a captacao local costuma decidir
+   na hora (quem atende o telefone decide). Hipotese de dominio, nao dado medido. */
+function propensaoAlta(nome) {
+  const id = classificar(nome), cat = CATALOGO.find(c => c.id === id);
+  return !!(cat && ALTA.has(cat.hipotese));
+}
+module.exports = { classificar, relatorio, propensaoAlta, CATALOGO };
