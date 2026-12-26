@@ -2011,6 +2011,18 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual(G.chave('MAPFRE Seguros | Coworking'), G.chave('Mapfre Seguros'));
     assert.notStrictEqual(G.chave('Mapfre Seguros'), G.chave('Padaria Boa Massa'));
     assert.strictEqual(G.chave('Dikma'), null, 'nome curto demais nao vira chave (muito ambiguo sozinho)');
+    // corrigido em 26/12/2026, apos achar em producao: "metalurgica" (114), "confeccoes" (110), "alimentos" (30),
+    // "seguros" (25), "distribuidora" (17) e "mineracao" (16) empresas agrupadas so por tipo de negocio, sem relacao nenhuma
+    assert.strictEqual(G.chave('Metalúrgica nv'), null, 'tipo de negocio sozinho nao e marca');
+    assert.strictEqual(G.chave('RR Confecções - Brás'), null);
+    assert.strictEqual(G.chave('Industria alimentos'), null);
+    assert.strictEqual(G.chave('NC Seguros'), null);
+    assert.strictEqual(G.chave('2 A Corretora de Seguros'), null, 'dois tipos de negocio juntos tambem nao formam marca');
+    assert.strictEqual(G.chave('J S A Mineração'), null);
+    assert.strictEqual(G.chave('Clínica de Estética'), null);
+    assert.strictEqual(G.chave('Metalúrgica Silva'), 'metalurgica silva', 'tipo de negocio + nome proprio ainda agrupa (risco aceito, documentado)');
+    assert.strictEqual(G.chave('Banco Bradesco - Agência 6192'), 'banco bradesco', 'marca real continua detectada');
+
     const linhas = [1, 2, 3, 4].map(i => ({ id: 'bda' + i, nome: 'Banco da Amazônia - Unidade ' + i })).concat([{ id: 'unica', nome: 'Oficina do Zé Ltda' }]);
     const mapa = G.classificar(linhas);
     assert.strictEqual(mapa.get('bda1'), 1); assert.strictEqual(mapa.get('unica'), 0, 'marca isolada fica independente');
