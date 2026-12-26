@@ -11,6 +11,7 @@ const docs = require('./doc');
 const juiz = require('./juiz');
 const opiniao = require('./opiniao');
 const regiao = require('./regiao');
+const grupos = require('./grupos');
 const resp = require('./respostas');
 
 const STATUS = ['nova', 'em_analise', 'aprovada', 'contatada', 'interessada', 'apoiadora', 'recusada', 'suprimida'];
@@ -212,7 +213,8 @@ function register(c) {
       [id, cod, d.nome, d.site || null, d.cidade || null, d.categoria || null, d.contato_nome || null, d.contato_cargo || null, d.email || null, d.telefone || null, d.origem, d.amigo_id || null, d.place_id || null, d.nota || null,
         d.cons_email ? t : null, d.cons_email ? TXT_EMAIL : null, d.cons_wa ? t : null, d.cons_wa ? TXT_WA : null, d.cons_wa ? d.telefone : null, d.precisa_humano ? 1 : 0, t]); return cod; });
     const rg = regiao.classificar({ cidade: d.cidade, uf: d.uf, endereco: d.endereco });
-    await db.q(`UPDATE @empresas SET campanha = $1, site_host = $2, cnpj = $3, uf = $4, prior_reg = $5 WHERE id = $6`, [d.campanha || null, d.site ? hostDe(d.site) : null, d.cnpj || null, rg.uf || null, rg.prioritaria, id]);
+    const k = grupos.chave(d.nome), gr = k ? num((await db.q(`SELECT COUNT(*) AS c FROM @empresas WHERE anonimizada = 0 AND nome LIKE $1`, ['%' + k.split(' ')[0] + '%']))[0].c) >= grupos.LIMIAR : false;
+    await db.q(`UPDATE @empresas SET campanha = $1, site_host = $2, cnpj = $3, uf = $4, prior_reg = $5, grande_rede = $6 WHERE id = $7`, [d.campanha || null, d.site ? hostDe(d.site) : null, d.cnpj || null, rg.uf || null, rg.prioritaria, gr ? 1 : 0, id]);
     return { id, codigo };
   }
   // deduplicacao: telefone, e-mail e dominio do site normalizados
@@ -301,18 +303,26 @@ function register(c) {
       rascunhos: await q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE status = 'rascunho'`), suprimidos: await q(`SELECT COUNT(*) AS c FROM @supressao`)
     };
   });
+  // Relatorio: marcas com muitas filiais na base (heuristica pelo nome). Nao envia nada, nao muda nada:
+  // e a leitura humana que decide se a marca vira abordagem de matriz (Frente 2) ou fica fora por ora.
+  route('GET', '/api/admin/empresas/redes-grandes', adminOnly, async ({ db }) => {
+    const linhas = await db.q(`SELECT id, nome, cidade FROM @empresas WHERE anonimizada = 0 LIMIT 20000`);
+    return { redes: grupos.agrupar(linhas), limiar: grupos.LIMIAR, considerado: linhas.length };
+  });
   route('GET', '/api/admin/empresas', adminOnly, async ({ db, query }) => {
     const w = ['anonimizada = 0'], p = [];
     if (STATUS.includes(query.status)) { p.push(query.status); w.push(`status = $${p.length}`); }
     if (query.humano === '1') w.push('precisa_humano = 1');
     if (query.regiao === 'prioritaria') w.push('COALESCE(prior_reg,0) = 1'); /* so um recorte de tela: sem o filtro, o Brasil inteiro aparece */
+    if (query.rede === 'grande') w.push('COALESCE(grande_rede,0) = 1');
+    if (query.rede === 'independente') w.push('COALESCE(grande_rede,0) = 0');
     if (query.permissao === '1') w.push(`cons_email_at IS NULL AND cons_whatsapp_at IS NULL AND status <> 'suprimida' AND origem <> 'whatsapp_entrada'`);
     if (query.rascunho === '1') w.push(`id IN (SELECT empresa_id FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'rascunho')`);
     if (query.fila === '1') w.push(`id IN (SELECT empresa_id FROM @empresa_msgs WHERE direcao = 'saida' AND status = 'aprovada')`);
     if (query.falhas === '1') { p.push(new Date(Date.now() - 14 * 864e5).toISOString()); w.push(`id IN (SELECT empresa_id FROM @empresa_msgs WHERE status = 'falhou' AND created_at > $${p.length})`); }
     if (query.campanha) { p.push(str(query.campanha, 80)); w.push(`campanha = $${p.length}`); }
     if (query.q) { p.push('%' + str(query.q, 60).toLowerCase() + '%'); w.push(`(LOWER(nome) LIKE $${p.length} OR LOWER(COALESCE(email,'')) LIKE $${p.length} OR LOWER(COALESCE(contato_nome,'')) LIKE $${p.length})`); }
-    return { empresas: await db.q(`SELECT id, codigo, nome, cidade, uf, COALESCE(prior_reg,0) AS prior_reg, categoria, contato_nome, campanha, origem, status, afinidade, precisa_humano, cons_email_at, cons_whatsapp_at, permissao_via, instagram, facebook, created_at FROM @empresas WHERE ${w.join(' AND ')} ORDER BY precisa_humano DESC, COALESCE(prior_reg,0) DESC, COALESCE(afinidade,-1) DESC, created_at DESC LIMIT 200`, p),
+    return { empresas: await db.q(`SELECT id, codigo, nome, cidade, uf, COALESCE(prior_reg,0) AS prior_reg, COALESCE(grande_rede,0) AS grande_rede, categoria, contato_nome, campanha, origem, status, afinidade, precisa_humano, cons_email_at, cons_whatsapp_at, permissao_via, instagram, facebook, created_at FROM @empresas WHERE ${w.join(' AND ')} ORDER BY precisa_humano DESC, COALESCE(prior_reg,0) DESC, COALESCE(grande_rede,0) ASC, COALESCE(afinidade,-1) DESC, created_at DESC LIMIT 200`, p),
       campanhas: (await db.q(`SELECT DISTINCT campanha FROM @empresas WHERE campanha IS NOT NULL AND anonimizada = 0 ORDER BY campanha LIMIT 50`)).map(r => r.campanha) };
   });
   const cadastrarEmpresa = async (db, user, body) => {
@@ -768,7 +778,7 @@ function register(c) {
   const dnaL = require('./dna'), socL = require('./social');
   async function elegiveisLote(db) {
     const itens = [];
-    const em = await db.q(`SELECT m.id, m.texto, e.id AS eid, e.nome FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.direcao = 'saida' AND m.status = 'rascunho' AND m.canal = 'whatsapp' AND m.autor = 'agente' AND e.anonimizada = 0 AND e.precisa_humano = 0 ORDER BY COALESCE(e.prior_reg,0) DESC, m.created_at LIMIT 15`);
+    const em = await db.q(`SELECT m.id, m.texto, e.id AS eid, e.nome FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.direcao = 'saida' AND m.status = 'rascunho' AND m.canal = 'whatsapp' AND m.autor = 'agente' AND e.anonimizada = 0 AND e.precisa_humano = 0 ORDER BY COALESCE(e.prior_reg,0) DESC, COALESCE(e.grande_rede,0) ASC, m.created_at LIMIT 15`);
     for (const m of em) { const e = await get(db, m.eid); const p = await podeContatar(db, e, 'whatsapp'); const jzL = p.ok ? await julgarMsg(db, e, (await db.q(`SELECT * FROM @empresa_msgs WHERE id = $1`, [m.id]))[0]) : null; if (p.ok && jzL.aprovado) itens.push({ tipo: 'empresa', id: m.id, titulo: m.nome, texto: m.texto, canal: 'WhatsApp para empresa' }); }
     const sm = await db.q(`SELECT id, autor_nome, plataforma, tipo, texto, resposta, categoria, prioridade FROM @social_msgs WHERE status = 'analisada' AND origem = 'meta' AND precisa_humano = 0 ORDER BY created_at LIMIT 40`);
     for (const m of sm) {
@@ -844,7 +854,7 @@ function register(c) {
   });
   /* ---- fila de aprovacao rapida: um rascunho por vez, ja com o veredito do Juiz e a evidencia; aprovar e descartar usam as rotas de sempre ---- */
   route('GET', '/api/admin/aprovacao', adminOnly, async ({ db }) => {
-    const rows = await db.q(`SELECT m.id FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.direcao = 'saida' AND m.status = 'rascunho' AND m.autor = 'agente' AND e.anonimizada = 0 AND e.precisa_humano = 0 ORDER BY COALESCE(e.prior_reg,0) DESC, ${PRIO}, COALESCE(e.afinidade,-1) DESC, m.created_at LIMIT 20`);
+    const rows = await db.q(`SELECT m.id FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.direcao = 'saida' AND m.status = 'rascunho' AND m.autor = 'agente' AND e.anonimizada = 0 AND e.precisa_humano = 0 ORDER BY COALESCE(e.prior_reg,0) DESC, COALESCE(e.grande_rede,0) ASC, ${PRIO}, COALESCE(e.afinidade,-1) DESC, m.created_at LIMIT 20`);
     const total = num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.direcao = 'saida' AND m.status = 'rascunho' AND m.autor = 'agente' AND e.anonimizada = 0 AND e.precisa_humano = 0`))[0].c);
     const um = async r => {
       const m = (await db.q(`SELECT * FROM @empresa_msgs WHERE id = $1`, [r.id]))[0], e = await get(db, m.empresa_id);
@@ -1205,7 +1215,7 @@ function register(c) {
     if (!String(cg.ag_insta_instituto || '').trim()) throw new HttpError(409, 'Cadastre o @ oficial do Instagram do Instituto em Ajustes: a mensagem de abordagem o cita.', { codigo: 'sem_insta' });
     const lim = Math.max(1, Math.min(25, Number(body && body.limite) || 25)), ignorar = Array.isArray(body && body.ignorar) ? body.ignorar : [], exige = cg.ag_exige_interacao === '1', soBase = cg.ag_so_com_base === '1';
     const f = filtroLote(ignorar, corteLote(cg), exige, soBase);
-    const cand = await db.q(`SELECT * ${f.w} ORDER BY COALESCE(prior_reg,0) DESC, ${PRIO}, COALESCE(afinidade,-1) DESC, created_at LIMIT ${lim}`, f.p);
+    const cand = await db.q(`SELECT * ${f.w} ORDER BY COALESCE(prior_reg,0) DESC, COALESCE(grande_rede,0) ASC, ${PRIO}, COALESCE(afinidade,-1) DESC, created_at LIMIT ${lim}`, f.p);
     const out = { criados: 0, genericos: 0, sites_lidos: 0, reprovados_juiz: 0, falhas: [], falhas_detalhe: [], por_motivo: [], por_grupo: [{ criados: 0, genericos: 0 }, { criados: 0, genericos: 0 }, { criados: 0, genericos: 0 }], genericos_com_base: [], parar: false, tentadas: cand.length }, t0 = Date.now(), motivos = {};
     const falhou = (e, motivo) => { out.falhas.push(e.id); const m = String(motivo || 'Erro sem descrição').slice(0, 200); motivos[m] = (motivos[m] || 0) + 1; if (out.falhas_detalhe.length < 20) out.falhas_detalhe.push({ id: e.id, nome: e.nome, motivo: m }); };
     const processa = async (e) => {
@@ -1262,6 +1272,18 @@ function register(c) {
       const cids = await db.q(`SELECT DISTINCT cidade FROM @empresas WHERE prior_reg IS NULL AND cidade IS NOT NULL AND cidade <> '' LIMIT 300`);
       for (const c of cids) { if (Date.now() > ate - 25000) break; const rg = regiao.classificar({ cidade: c.cidade }); await db.q(`UPDATE @empresas SET prior_reg = $1, uf = COALESCE(uf, $2) WHERE prior_reg IS NULL AND cidade = $3`, [rg.prioritaria, rg.uf || null, c.cidade]); out.regiao++; }
     } catch (err) { console.error('rotina.regiao', err && err.stack || err); }
+    // -0.5) rede grande (heuristica pelo nome repetido): so ordena, nunca exclui. Relatorio para revisao humana em /api/admin/empresas/redes-grandes
+    out.redes_grandes = 0;
+    try {
+      const todas = await db.q(`SELECT id, nome, grande_rede FROM @empresas WHERE anonimizada = 0 LIMIT 20000`);
+      const marcado = grupos.classificar(todas);
+      const divergem = todas.filter(e => Number(e.grande_rede || 0) !== marcado.get(e.id));
+      for (let i = 0; i < divergem.length && Date.now() < ate - 20000; i += 200) {
+        const fatia = divergem.slice(i, i + 200);
+        for (const e of fatia) await db.q(`UPDATE @empresas SET grande_rede = $1 WHERE id = $2`, [marcado.get(e.id), e.id]);
+        out.redes_grandes += fatia.length;
+      }
+    } catch (err) { console.error('rotina.redes_grandes', err && err.stack || err); }
     // 0) cadastro automatico dos achados das campanhas de varredura que o dono iniciou (cadastrar nao e contatar: o contato segue as mesmas travas)
     out.cadastradas = 0;
     if (cg.ag_cadastro_auto !== '0') {
@@ -1302,7 +1324,7 @@ function register(c) {
     const corte = new Date(Date.now() - num(cg.ag_espera_h) * 36e5).toISOString();
     const exI = cg.ag_exige_interacao === '1';
     const soB = cg.ag_so_com_base === '1' ? ' AND (site IS NOT NULL OR instagram IS NOT NULL)' : '';
-    const cand = await db.q(`SELECT * FROM @empresas e WHERE anonimizada = 0 AND status IN ('nova','em_analise','aprovada') AND NOT EXISTS (SELECT 1 FROM @supressao s WHERE s.canal = 'empresa' AND s.chave = e.id) AND (resumo_em IS NOT NULL OR site IS NULL) AND ((telefone IS NOT NULL AND COALESCE(wa_invalido, 0) = 0) OR cons_email_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'saida' AND m.autor = 'agente') AND ($2 = 0 OR (instagram IS NULL AND facebook IS NULL) OR (EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id AND (i.status = 'pendente' OR i.feita_em >= $1)))) ${soB} ORDER BY COALESCE(prior_reg,0) DESC, ${PRIO}, afinidade DESC, created_at LIMIT 50`, [corte, exI ? 1 : 0]);
+    const cand = await db.q(`SELECT * FROM @empresas e WHERE anonimizada = 0 AND status IN ('nova','em_analise','aprovada') AND NOT EXISTS (SELECT 1 FROM @supressao s WHERE s.canal = 'empresa' AND s.chave = e.id) AND (resumo_em IS NOT NULL OR site IS NULL) AND ((telefone IS NOT NULL AND COALESCE(wa_invalido, 0) = 0) OR cons_email_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM @empresa_msgs m WHERE m.empresa_id = e.id AND m.direcao = 'saida' AND m.autor = 'agente') AND ($2 = 0 OR (instagram IS NULL AND facebook IS NULL) OR (EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id) AND NOT EXISTS (SELECT 1 FROM @empresa_interacoes i WHERE i.empresa_id = e.id AND (i.status = 'pendente' OR i.feita_em >= $1)))) ${soB} ORDER BY COALESCE(prior_reg,0) DESC, COALESCE(grande_rede,0) ASC, ${PRIO}, afinidade DESC, created_at LIMIT 50`, [corte, exI ? 1 : 0]);
     const hoje = num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE direcao = 'saida' AND autor = 'agente' AND created_at > $1`, [new Date(Date.now() - 864e5).toISOString()]))[0].c), capDia = Math.max(0, num(cg.ag_rascunhos_dia) - hoje);
     out.rascunhos_hoje = hoje; out.teto_rascunhos_dia = num(cg.ag_rascunhos_dia);
     const tR = Date.now();

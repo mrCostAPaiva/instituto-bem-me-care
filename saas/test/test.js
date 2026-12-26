@@ -1534,7 +1534,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     g = (await call('GET', '/api/admin/retomadas', null, adm)).j; assert.strictEqual(g.itens.filter(x => [T[3], T[4]].includes(x.telefone)).length, 0);
   });
   await t('esquema do banco: mudou tabela, coluna ou indice? entao SCHEMA_V sobe (senao a producao fica sem a coluna e as telas dao erro 500)', async () => {
-    const SC = require('../lib/schema'); const ESPERADO = { v: '20', fp: '2338392e9b0e' };
+    const SC = require('../lib/schema'); const ESPERADO = { v: '21', fp: '1cb4d93c0e99' };
     assert(SC.SCHEMA_V === ESPERADO.v && SC.fingerprint() === ESPERADO.fp, 'O esquema mudou (impressao ' + SC.fingerprint() + ', versao ' + SC.SCHEMA_V + '). Suba SCHEMA_V em lib/schema.js e atualize ESPERADO neste teste: a migracao so roda quando a versao sobe.');
     // um banco que ficou na versao anterior recebe as tabelas e colunas novas na proxima partida
     const db = await getDb(); await db.q(`DELETE FROM @config WHERE chave = 'schema_v'`); await db.q(`INSERT INTO @config (chave, valor) VALUES ('schema_v', '15')`);
@@ -2002,6 +2002,29 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const cc = it.find(x => x.empresa_id === c); assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${cc.id}/descartar`, {}, adm)).s, 200);
     const f2 = (await call('GET', '/api/admin/aprovacao', null, adm)).j; assert.strictEqual(f2.total, 1); assert.strictEqual(f2.itens[0].empresa_id, b);
     assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${f2.itens[0].id}/aprovar`, {}, adm)).s, 422, 'o Juiz continua barrando a aprovacao');
+  });
+  await t('redes grandes: nome repetido (filial, banco, estatal) so reordena; marca isolada e independente nao', async () => {
+    const G = require('../lib/grupos');
+    assert.strictEqual(G.chave('Banco da Amazônia'), 'banco amazonia');
+    assert.strictEqual(G.chave('Banco da Amazônia - Matriz'), 'banco amazonia');
+    assert.strictEqual(G.chave('Banco da Amazônia'), G.chave('Banco Da Amazonia - Araguaina'));
+    assert.strictEqual(G.chave('MAPFRE Seguros | Coworking'), G.chave('Mapfre Seguros'));
+    assert.notStrictEqual(G.chave('Mapfre Seguros'), G.chave('Padaria Boa Massa'));
+    assert.strictEqual(G.chave('Dikma'), null, 'nome curto demais nao vira chave (muito ambiguo sozinho)');
+    const linhas = [1, 2, 3, 4].map(i => ({ id: 'bda' + i, nome: 'Banco da Amazônia - Unidade ' + i })).concat([{ id: 'unica', nome: 'Oficina do Zé Ltda' }]);
+    const mapa = G.classificar(linhas);
+    assert.strictEqual(mapa.get('bda1'), 1); assert.strictEqual(mapa.get('unica'), 0, 'marca isolada fica independente');
+    const ag = G.agrupar(linhas); assert.strictEqual(ag.length, 1); assert.strictEqual(ag[0].marca, 'banco amazonia'); assert.strictEqual(ag[0].empresas, 4);
+    const mk = async nome => (await call('POST', '/api/admin/empresas', { nome, email: nome.replace(/\W/g, '').toLowerCase() + '@redes.com.br' }, adm)).j.id;
+    const ids = []; for (let i = 0; i < 4; i++) ids.push(await mk('Sabesp Unidade Teste ' + i));
+    const idIndep = await mk('Padaria Independente Teste');
+    await EMP.rotina(await getDb(), { ate: Date.now() + 40000 });
+    const todas = (await call('GET', '/api/admin/empresas', null, adm)).j.empresas;
+    for (const id of ids) assert.strictEqual(todas.find(e => e.id === id).grande_rede, 1, 'filial da rede marcada, sem sumir da lista');
+    assert.strictEqual(todas.find(e => e.id === idIndep).grande_rede, 0);
+    assert(todas.findIndex(e => e.id === idIndep) < todas.findIndex(e => e.id === ids[0]), 'independente vem antes da rede grande, mas as duas aparecem');
+    const rel = (await call('GET', '/api/admin/empresas/redes-grandes', null, adm)).j;
+    assert(rel.redes.some(r => r.empresas >= 4 && r.cidades), 'relatorio de marcas acha a rede, so para leitura humana');
   });
   await t('prioridade regional: RMSP (39) e litoral de SP so ordenam; o Brasil inteiro continua liberado', async () => {
     const R = require('../lib/regiao');
