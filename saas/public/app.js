@@ -876,6 +876,7 @@ async function vAdmQualidade() {
     <div class="kpis"><div class="kpi"><b>${q.total_grupos}</b><span>Grupos suspeitos</span></div><div class="kpi"><b>${q.forte}</b><span>Muito prováveis</span></div><div class="kpi"><b>${q.empresas_em_grupos}</b><span>Cadastros envolvidos</span></div></div>
     <div class="card"><h3>Completude do cadastro</h3><div class="adm-list">${q.completude.map(barra).join('')}</div></div>
     <div class="card"><h3>Problemas</h3><div class="adm-list">${q.problemas.map(p => `<div class="adm-row"><span>${esc(p.rotulo)}</span><b>${p.n.toLocaleString('pt-BR')}</b></div>`).join('')}</div></div>
+    <div class="card"><h3>Propensão a doação e redes grandes</h3><p class="small muted">Relatórios de revisão humana usados para ordenar a fila de WhatsApp (nunca excluem empresas).</p><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn btn-sm" id="q_cat">Ver categorias de propensão</button><button class="btn btn-sm" id="q_redes">Ver redes grandes</button></div></div>
     <div class="notice">Nada é mesclado automaticamente. Para juntar cadastros, use <b>Mesclar...</b>: você escolhe a ficha que fica, vê a prévia e confirma. A mesclagem não pode ser desfeita. ${q.chaves_compartilhadas ? `${q.chaves_compartilhadas} dado(s) repetido(s) em mais de 30 cadastros (como uma central de atendimento) foram ignorados na comparação.` : ''}</div>
     <h3 style="margin-top:14px">Possíveis duplicadas${q.total_grupos > q.grupos.length ? ` <span class="small muted">(mostrando ${q.grupos.length} de ${q.total_grupos})</span>` : ''}</h3>
     ${q.grupos.length ? q.grupos.map(grupo).join('') : '<p class="muted">Nenhuma possível duplicada encontrada.</p>'}`);
@@ -907,6 +908,17 @@ async function vAdmQualidade() {
     };
     document.querySelectorAll('[data-mg]').forEach(b => { b.onclick = () => mesclar(b.dataset.mg); });
     document.querySelectorAll('[data-ign]').forEach(b => { b.onclick = () => run(b, async () => { await api('POST', '/api/admin/qualidade/ignorar', { ids: b.dataset.ign.split(',') }); toast('Marcado como não duplicada'); carrega(); }); });
+    const HIP = { alta: ['Alta', 'green'], 'alta-media': ['Alta-média', 'green'], 'media-alta': ['Média-alta', 'gold'], media: ['Média', 'gold'], 'media-baixa': ['Média-baixa', ''], 'baixa-media': ['Baixa-média', ''], baixa: ['Baixa', 'red'], nao_classificada: ['Sem categoria', ''] };
+    const qCat = $('#q_cat'); if (qCat) qCat.onclick = () => run(qCat, async () => {
+      const r = await api('GET', '/api/admin/empresas/categorias');
+      const linhas = r.categorias.map(c => { const h = HIP[c.hipotese] || [c.hipotese, '']; return `<div class="adm-row" style="display:block"><div class="row between" style="gap:8px"><span><b>${esc(c.rotulo)}</b> <span class="pill ${h[1]}">${esc(h[0])}</span></span><b>${c.empresas.toLocaleString('pt-BR')}</b></div><p class="small muted" style="margin:4px 0 0">${esc(c.porque)}</p><p class="small muted">Exemplos: ${c.exemplos.map(esc).join(' · ') || '—'}</p></div>`; }).join('');
+      sheet('Categorias de propensão a doação', `<p class="small muted">Classificação pelo nome da empresa, só para ORDENAR a fila (nunca exclui). ${r.considerado.toLocaleString('pt-BR')} empresa(s) considerada(s).</p><div class="adm-list" style="margin-top:8px">${linhas}</div>`);
+    });
+    const qRedes = $('#q_redes'); if (qRedes) qRedes.onclick = () => run(qRedes, async () => {
+      const r = await api('GET', '/api/admin/empresas/redes-grandes');
+      const linhas = r.redes.map(g => `<div class="adm-row" style="display:block"><div class="row between" style="gap:8px"><span><b>${esc(g.marca)}</b></span><b>${g.empresas.toLocaleString('pt-BR')}</b></div><p class="small muted">Exemplo: ${esc(g.exemplo)}${g.cidades.length ? ' · ' + g.cidades.map(esc).join(', ') : ''}</p></div>`).join('');
+      sheet('Redes grandes (filial de marca, não é prioridade no WhatsApp)', `<p class="small muted">Nome repetido ${r.limiar}+ vezes na base, só para ORDENAR a fila (nunca exclui). ${r.considerado.toLocaleString('pt-BR')} empresa(s) considerada(s), ${r.redes.length} marca(s) encontrada(s).</p><div class="adm-list" style="margin-top:8px">${linhas || '<p class="muted">Nenhuma rede grande encontrada.</p>'}</div>`);
+    });
   };
   carrega();
 }
