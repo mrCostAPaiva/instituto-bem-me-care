@@ -4,7 +4,7 @@
    e 0 autorizacoes, entao nenhuma propensao foi provada ainda. A regra que orienta o ranking:
    quem atende o telefone decide (alta propensao) x quem atende precisa perguntar para alguem (baixa). */
 const semAc = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const tem = (n, padroes) => padroes.some(p => n.includes(p));
+const tem = (n, padroes) => padroes.some(p => n.includes(' ' + p + ' '));
 
 /* ordem importa: primeiro match vence (ex.: "Barbearia e Estética Automotiva" cai em beleza, nao em automotivo) */
 const CATALOGO = [
@@ -32,6 +32,9 @@ const CATALOGO = [
   { id: 'fitness', rotulo: 'Academia e estúdio', hipotese: 'media',
     porque: 'Mesmo padrão de bairro, ticket pequeno plausível.',
     padroes: ['academia', 'pilates', 'crossfit', 'estudio fitness', 'personal trainer', 'jiu jitsu', 'boxe'] },
+  { id: 'industria', rotulo: 'Indústria, mineração, usina', hipotese: 'baixa',
+    porque: 'Decisão corporativa, ciclo de aprovação longo; cruzar com a lista de redes grandes.',
+    padroes: ['industria', 'industrial', 'metalurgica', 'mineracao', 'mineradora', 'usina'] },
   { id: 'papelaria_otica', rotulo: 'Papelaria, livraria e ótica', hipotese: 'media',
     porque: 'Comércio de bairro clássico, decisão do próprio dono.',
     padroes: ['papelaria', 'livraria', 'otica', 'grafica'] },
@@ -43,21 +46,20 @@ const CATALOGO = [
     padroes: ['contabilidade', 'contador', 'advocacia', 'advogado', 'corretora de imoveis', 'imobiliaria', 'corretora de seguros'] },
   { id: 'comercio_vestuario', rotulo: 'Moda, vestuário e acessórios', hipotese: 'media',
     porque: 'Comércio de bairro, decisão do dono, mas marca menos ligada à causa do idoso.',
-    padroes: ['loja de roupas', 'confeccao', 'moda', 'vestuario', 'calcados', 'sapataria', 'bijuteria'] },
+    padroes: ['loja de roupas', 'confeccao', 'confeccoes', 'moda', 'vestuario', 'calcados', 'sapataria', 'bijuteria'] },
   { id: 'construcao', rotulo: 'Construção e materiais', hipotese: 'baixa-media',
     porque: 'Ticket de doação menos natural no fluxo de caixa do setor.',
     padroes: ['material de construcao', 'construtora', 'marcenaria', 'serralheria', 'vidracaria'] },
-  { id: 'industria', rotulo: 'Indústria, mineração, usina', hipotese: 'baixa',
-    porque: 'Decisão corporativa, ciclo de aprovação longo; cruzar com a lista de redes grandes.',
-    padroes: ['industria', 'metalurgica', 'mineracao', 'mineradora', 'usina'] },
   { id: 'tecnologia', rotulo: 'Tecnologia e software', hipotese: 'baixa-media',
     porque: 'Pode ter cultura de ESG, mas é minoria do cadastro e o ciclo de decisão varia muito.',
     padroes: ['tecnologia', 'software', 'sistemas', 'aplicativo', 'startup'] },
 ];
 const ORDEM_HIPOTESE = { alta: 0, 'alta-media': 1, 'media-alta': 2, media: 3, 'media-baixa': 4, 'baixa-media': 5, baixa: 6 };
 
+/* orgaos de classe (conselho regional/federal) nao sao alvo comercial de nenhuma categoria aqui */
 function classificar(nome) {
   const n = ' ' + semAc(nome).replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  if (tem(n, ['conselho regional', 'conselho federal'])) return 'outras';
   const achado = CATALOGO.find(c => tem(n, c.padroes));
   return achado ? achado.id : 'outras';
 }
