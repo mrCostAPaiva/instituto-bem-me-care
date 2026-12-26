@@ -73,22 +73,12 @@ function limpa(messages) {
 }
 
 async function responder(messages, ctx) {
-  const key = String(process.env.ANTHROPIC_API_KEY || '').trim();
-  if (!key) { const e = new Error('chat_off'); e.code = 'CHAT_OFF'; throw e; }
-  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 25000);
-  let r;
-  try {
-    r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST', signal: ac.signal,
-      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: process.env.CHAT_MODEL || 'claude-haiku-5-5', max_tokens: 450, system: baseConhecimento(ctx), messages })
-    });
-  } catch (e) { const er = new Error('upstream'); er.code = 'UPSTREAM'; throw er; } finally { clearTimeout(t); }
-  if (!r.ok) { let d = ''; try { d = (await r.text()).slice(0, 200); } catch (e) { /* */ } console.error('anthropic', r.status, d); const er = new Error('upstream'); er.code = 'UPSTREAM'; er.status = r.status; try { er.detalhe = String((JSON.parse(d).error || {}).message || '').replace(/[\r\n]+/g, ' ').slice(0, 160); } catch (x) { er.detalhe = ''; } throw er; }
-  const j = await r.json();
-  let text = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
-  const encaminhar = text.includes(MARCA);
-  text = text.split(MARCA).join('').trim();
+  /* usa chamar() (piso de max_tokens e retentativa em 429/529): sem isso, a resposta podia chegar
+     VAZIA com um limite curto (o modelo gastava o limite antes do texto) e a pessoa so via o plano B,
+     mesmo com a informacao certa na base de conhecimento. */
+  const text0 = await chamar({ system: baseConhecimento(ctx), messages, max_tokens: 450 });
+  const encaminhar = text0.includes(MARCA);
+  let text = text0.split(MARCA).join('').trim();
   let enc = encaminhar;
   if (!text) { text = 'Desculpe, não consegui responder agora. Posso encaminhar sua dúvida para a equipe?'; enc = true; }
   return { resposta: text, encaminhar: enc };
