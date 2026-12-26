@@ -2018,6 +2018,16 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual(C.classificar('Conselho Regional de Farmácia do Distrito Federal'), 'outras');
     assert.strictEqual(C.classificar('Jeangraf - Indústria Gráfica'), 'industria');
     assert.strictEqual(C.classificar('GESTAMP BRASIL INDUSTRIA DE AUTOPEÇAS S/A'), 'industria');
+    // ampliado em 26/12/2026: mais categorias e correcao do "salao" generico (pegava "Salao de Festas" como beleza)
+    assert.strictEqual(C.classificar('Salão de Festas Vitória'), 'bar_eventos');
+    assert.strictEqual(C.classificar('Delboni Mooca Laboratório de Exames e Vacinas'), 'saude_diagnostico');
+    assert.strictEqual(C.classificar('Banco Bradesco Agência Mooca'), 'financeiro');
+    assert.strictEqual(C.classificar('Transportadora Rápido Sul'), 'transporte_logistica');
+    assert.strictEqual(C.classificar('Pousada Recanto Verde'), 'hospedagem_turismo');
+    assert.strictEqual(C.classificar('Condomínio Edifício Aurora'), 'condominio_administradora');
+    assert.strictEqual(C.classificar('Igreja Batista da Mooca'), 'institucional_religioso');
+    assert.strictEqual(C.classificar('Clínica Veterinária Amigo Fiel'), 'pet');
+    assert.strictEqual(C.classificar('Prefeitura Municipal de Santos'), 'outras');
 
     const rel = C.relatorio([{ nome: 'Padaria A' }, { nome: 'Padaria B' }, { nome: 'Salão de Beleza C' }, { nome: 'xyz' }]);
     const alim = rel.find(c => c.id === 'alimentacao_bairro'); assert.strictEqual(alim.empresas, 2); assert.strictEqual(alim.hipotese, 'alta');
