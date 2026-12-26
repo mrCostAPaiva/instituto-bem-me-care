@@ -12,6 +12,9 @@ const phone = v => { const d = dig(v); return d.length === 11 ? `(${d.slice(0, 2
 const waLink = (v, msg) => { let d = dig(v); if (d.length <= 11) d = '55' + d; return 'https://wa.me/' + d + '?text=' + encodeURIComponent(msg || ''); };
 const ESTAGIOS = { novo: 'Novo', contatado: 'Contatado', interessado: 'Interessado', link_enviado: 'Link enviado', doou: 'Doou', perdido: 'Perdido' };
 const STATUS_DOA = { aguardando: ['Aguardando', 'gold'], confirmada: ['Confirmada', 'green'], estornada: ['Estornada', 'red'] };
+const TIERS_PROP = ['alta', 'alta-media', 'media-alta', 'media', 'media-baixa', 'baixa-media', 'baixa'];
+const TIER_ROTULO_PROP = { alta: 'Alta', 'alta-media': 'Alta-média', 'media-alta': 'Média-alta', media: 'Média', 'media-baixa': 'Média-baixa', 'baixa-media': 'Baixa-média', baixa: 'Baixa' };
+const RAMP_PROP = ['#1F5D0C', '#3E7A1C', '#5C9A3B', '#86B86A', '#AFC98F', '#C9D9B3', '#E2E8D5'];
 let me = null, cfg = null;
 const app = $('#app');
 
@@ -87,7 +90,7 @@ function amigoShell(tab, inner) {
 /* ---------- Painel da equipe: 5 areas, um menu so. Menu lateral no computador, barra inferior no celular, abas da area no topo ---------- */
 const ADM_AREAS = [
   { id: 'hoje', nome: 'Hoje', ic: 'sun', grupo: 'Operação', itens: [['resumo', 'Visão geral'], ['aprovar', 'Aprovar mensagens'], ['fila', 'Fila do dia']] },
-  { id: 'empresas', nome: 'Empresas', ic: 'building', grupo: 'Operação', itens: [['agente', 'Empresas'], ['rascunhos', 'Acompanhamento'], ['qualidade', 'Qualidade dos dados'], ['funil', 'Funil'], ['varreduras', 'Campanhas'], ['interagir', 'Interagir nas redes'], ['envio', 'Enviar WhatsApp']] },
+  { id: 'empresas', nome: 'Empresas', ic: 'building', grupo: 'Operação', itens: [['agente', 'Empresas'], ['rascunhos', 'Acompanhamento'], ['qualidade', 'Qualidade dos dados'], ['propensao', 'Propensão a doação'], ['funil', 'Funil'], ['varreduras', 'Campanhas'], ['interagir', 'Interagir nas redes'], ['envio', 'Enviar WhatsApp']] },
   { id: 'caixa', nome: 'Caixa', ic: 'inbox', grupo: 'Operação', itens: [['redes', 'Redes sociais'], ['mensagens', 'Mensagens']] },
   { id: 'comunidade', nome: 'Comunidade', ic: 'users', grupo: 'Gestão', itens: [['amigos', 'Amigos'], ['doacoes', 'Doações'], ['bens', 'Bens'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões']] },
   { id: 'sistema', nome: 'Sistema', ic: 'gear', grupo: 'Gestão', itens: [['ajustes', 'Ajustes'], ['dpo', 'Privacidade (DPO)'], ['auditoria', 'Auditoria']] }
@@ -908,26 +911,7 @@ async function vAdmQualidade() {
     };
     document.querySelectorAll('[data-mg]').forEach(b => { b.onclick = () => mesclar(b.dataset.mg); });
     document.querySelectorAll('[data-ign]').forEach(b => { b.onclick = () => run(b, async () => { await api('POST', '/api/admin/qualidade/ignorar', { ids: b.dataset.ign.split(',') }); toast('Marcado como não duplicada'); carrega(); }); });
-    const TIERS = ['alta', 'alta-media', 'media-alta', 'media', 'media-baixa', 'baixa-media', 'baixa'];
-    const TIER_ROTULO = { alta: 'Alta', 'alta-media': 'Alta-média', 'media-alta': 'Média-alta', media: 'Média', 'media-baixa': 'Média-baixa', 'baixa-media': 'Baixa-média', baixa: 'Baixa' };
-    const RAMP = ['#1F5D0C', '#3E7A1C', '#5C9A3B', '#86B86A', '#AFC98F', '#C9D9B3', '#E2E8D5'];
-    const qCat = $('#q_cat'); if (qCat) qCat.onclick = () => run(qCat, async () => {
-      const r = await api('GET', '/api/admin/empresas/categorias');
-      const reconhecidas = r.categorias.filter(c => c.id !== 'outras');
-      const outras = r.categorias.find(c => c.id === 'outras') || { empresas: 0 };
-      const altaN = reconhecidas.filter(c => c.hipotese === 'alta' || c.hipotese === 'alta-media').reduce((s, c) => s + c.empresas, 0);
-      const classificadasN = reconhecidas.reduce((s, c) => s + c.empresas, 0);
-      const pct = n => (r.considerado ? Math.round(1000 * n / r.considerado) / 10 : 0);
-      const max = Math.max(1, ...reconhecidas.map(c => c.empresas));
-      const barraCat = c => {
-        const idx = TIERS.indexOf(c.hipotese), cor = RAMP[idx < 0 ? RAMP.length - 1 : idx];
-        const w = Math.max(2, Math.round(100 * c.empresas / max));
-        return `<div class="adm-row" style="display:block"><div class="row between" style="gap:8px"><span><b>${esc(c.rotulo)}</b> <span class="pill" style="background:${cor}26;color:${cor}">${esc(TIER_ROTULO[c.hipotese] || c.hipotese)}</span></span><b>${c.empresas.toLocaleString('pt-BR')}</b></div><div style="height:8px;border-radius:4px;background:var(--a-line,#e4e4e4);margin-top:6px"><div style="height:8px;border-radius:4px;width:${w}%;background:${cor}"></div></div><p class="small muted" style="margin:6px 0 0">${esc(c.porque)}</p><p class="small muted">Exemplos: ${c.exemplos.map(esc).join(' · ') || '—'}</p></div>`;
-      };
-      const kpis = `<div class="kpis"><div class="kpi"><b>${r.considerado.toLocaleString('pt-BR')}</b><span>Empresas consideradas</span></div><div class="kpi"><b>${pct(classificadasN)}%</b><span>Com categoria reconhecida</span></div><div class="kpi"><b>${altaN.toLocaleString('pt-BR')}</b><span>Alta propensão (${pct(altaN)}%)</span></div><div class="kpi"><b>${outras.empresas.toLocaleString('pt-BR')}</b><span>Sem categoria (${pct(outras.empresas)}%)</span></div></div>`;
-      const legenda = `<div class="row" style="gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap"><span class="small muted">Propensão:</span>${TIERS.map((t, i) => `<span class="small" style="display:inline-flex;align-items:center;gap:4px"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${RAMP[i]}"></i>${TIER_ROTULO[t]}</span>`).join('')}</div>`;
-      sheet('Painel de propensão a doação', `<p class="small muted">Classificação pelo nome da empresa, só para ORDENAR a fila (nunca exclui).</p>${kpis}${legenda}<div class="adm-list" style="margin-top:10px">${reconhecidas.map(barraCat).join('')}</div><p class="small muted" style="margin-top:10px">Sem categoria reconhecida: ${outras.empresas.toLocaleString('pt-BR')} empresa(s) (${pct(outras.empresas)}%) — o nome não bateu com nenhum padrão conhecido; não entra na comparação acima.</p>`);
-    });
+    const qCat = $('#q_cat'); if (qCat) qCat.onclick = () => go('#/admin/propensao');
     const qRedes = $('#q_redes'); if (qRedes) qRedes.onclick = () => run(qRedes, async () => {
       const r = await api('GET', '/api/admin/empresas/redes-grandes');
       const linhas = r.redes.map(g => `<div class="adm-row" style="display:block"><div class="row between" style="gap:8px"><span><b>${esc(g.marca)}</b></span><b>${g.empresas.toLocaleString('pt-BR')}</b></div><p class="small muted">Exemplo: ${esc(g.exemplo)}${g.cidades.length ? ' · ' + g.cidades.map(esc).join(', ') : ''}</p></div>`).join('');
@@ -935,6 +919,37 @@ async function vAdmQualidade() {
     });
   };
   carrega();
+}
+
+/* Propensao a doacao: tela dedicada (menu Empresas > Propensao a doacao). So leitura e ORDENACAO da fila de
+   WhatsApp; nenhuma empresa e excluida por categoria. O botao "Ver estas empresas" de cada categoria leva
+   para a lista de Empresas ja filtrada (acao direta, nao so um numero na tela). */
+async function vAdmPropensao() {
+  adminShell('propensao', '<div class="sk"></div>');
+  let r; try { r = await api('GET', '/api/admin/empresas/categorias'); } catch (e) { return adminShell('propensao', `<p class="err" style="display:block">${esc(e.message || 'Erro ao carregar')}</p>`); }
+  const geral = r.categorias.find(c => c.id === 'comercio_servico_geral') || { empresas: 0, porque: '' };
+  const naoComercial = r.categorias.find(c => c.id === 'outras') || { empresas: 0 };
+  const reconhecidas = r.categorias.filter(c => c.id !== 'outras' && c.id !== 'comercio_servico_geral');
+  const altaN = reconhecidas.filter(c => c.hipotese === 'alta' || c.hipotese === 'alta-media').reduce((s, c) => s + c.empresas, 0);
+  const comCategoria = r.considerado - naoComercial.empresas;
+  const pct = n => (r.considerado ? Math.round(1000 * n / r.considerado) / 10 : 0);
+  const max = Math.max(1, ...reconhecidas.map(c => c.empresas), geral.empresas);
+  const barraCat = c => {
+    const idx = TIERS_PROP.indexOf(c.hipotese), cor = RAMP_PROP[idx < 0 ? RAMP_PROP.length - 1 : idx];
+    const w = Math.max(2, Math.round(100 * c.empresas / max));
+    return `<div class="adm-row" style="display:block"><div class="row between" style="gap:8px"><span><b>${esc(c.rotulo)}</b> <span class="pill" style="background:${cor}26;color:${cor}">${esc(TIER_ROTULO_PROP[c.hipotese] || c.hipotese)}</span></span><b>${c.empresas.toLocaleString('pt-BR')}</b></div><div style="height:8px;border-radius:4px;background:var(--a-line,#e4e4e4);margin-top:6px"><div style="height:8px;border-radius:4px;width:${w}%;background:${cor}"></div></div><p class="small muted" style="margin:6px 0 0">${esc(c.porque)}</p>${(c.exemplos || []).length ? `<p class="small muted">Exemplos: ${c.exemplos.map(esc).join(' · ')}</p>` : ''}${c.empresas ? `<button class="btn btn-ghost btn-sm" data-vercat="${esc(c.id)}" style="margin-top:8px">Ver estas empresas</button>` : ''}</div>`;
+  };
+  const kpis = `<div class="kpis"><div class="kpi"><b>${r.considerado.toLocaleString('pt-BR')}</b><span>Empresas consideradas</span></div><div class="kpi"><b>${pct(comCategoria)}%</b><span>Com categoria (reconhecida ou genérica)</span></div><div class="kpi"><b>${altaN.toLocaleString('pt-BR')}</b><span>Alta propensão (${pct(altaN)}%)</span></div><div class="kpi"><b>${geral.empresas.toLocaleString('pt-BR')}</b><span>Comércio/serviço genérico (${pct(geral.empresas)}%)</span></div></div>`;
+  const legenda = `<div class="row" style="gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap"><span class="small muted">Propensão:</span>${TIERS_PROP.map((t, i) => `<span class="small" style="display:inline-flex;align-items:center;gap:4px"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${RAMP_PROP[i]}"></i>${TIER_ROTULO_PROP[t]}</span>`).join('')}</div>`;
+  adminShell('propensao', `<div class="adm-hello"><div><h2>Propensão a doação</h2><p>Classificação pelo nome da empresa, só para ORDENAR a fila de WhatsApp (nunca exclui ninguém). Toda empresa comercial sai com uma categoria.</p></div></div>
+  ${kpis}${legenda}
+  <div class="card" style="margin-top:12px"><h3>Categorias reconhecidas por palavra do nome</h3><div class="adm-list" style="margin-top:8px">${reconhecidas.map(barraCat).join('')}</div></div>
+  <div class="card" style="margin-top:12px"><h3>Comércio ou serviço genérico</h3><p class="small muted">Nome sem palavra de ramo reconhecida (muitas vezes é uma marca própria). Entra na fila com propensão neutra, não fica de fora.</p><div class="adm-list" style="margin-top:8px">${barraCat(geral)}</div></div>
+  ${naoComercial.empresas ? `<p class="small muted" style="margin-top:10px">${naoComercial.empresas.toLocaleString('pt-BR')} cadastro(s) (${pct(naoComercial.empresas)}%) são órgão público ou de classe — fora do alcance comercial desta classificação.</p>` : ''}`);
+  $$('[data-vercat]').forEach(b => b.onclick = () => {
+    const id = b.dataset.vercat, cat = r.categorias.find(c => c.id === id);
+    agFiltro = 'cat:' + id; agFiltroRotulo = cat ? cat.rotulo : id; go('#/admin/agente');
+  });
 }
 
 /* Acompanhamento da geracao de rascunhos em tempo real: a tela consulta o painel de poucos em poucos segundos enquanto estiver aberta e visivel */
@@ -1282,11 +1297,11 @@ async function vEmpresasAmigo() {
     $('#fi').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => { const r = await api('POST', '/api/amigo/empresas', { nome: $('#i_n').value, contato_nome: $('#i_c').value, site: $('#i_s').value, cidade: $('#i_ci').value, nota: $('#i_o').value }); closeSheet(); copy(r.convite, 'Indicação criada. Convite copiado'); vEmpresasAmigo(); }, $('#er')); };
   };
 }
-let agFiltro = '', agBusca = '';
+let agFiltro = '', agBusca = '', agFiltroRotulo = '';
 async function vAdmAgente(id) {
   if (id) return vAdmEmpresa(id);
   adminShell('agente', '<div class="sk"></div>');
-  const qs = []; if (agFiltro === 'humano') qs.push('humano=1'); else if (agFiltro === 'permissao') qs.push('permissao=1'); else if (agFiltro === 'rascunho') qs.push('rascunho=1'); else if (agFiltro === 'fila') qs.push('fila=1'); else if (agFiltro === 'falhas') qs.push('falhas=1'); else if (agFiltro.startsWith('c:')) qs.push('campanha=' + encodeURIComponent(agFiltro.slice(2))); else if (agFiltro) qs.push('status=' + agFiltro);
+  const qs = []; if (agFiltro === 'humano') qs.push('humano=1'); else if (agFiltro === 'permissao') qs.push('permissao=1'); else if (agFiltro === 'rascunho') qs.push('rascunho=1'); else if (agFiltro === 'fila') qs.push('fila=1'); else if (agFiltro === 'falhas') qs.push('falhas=1'); else if (agFiltro.startsWith('c:')) qs.push('campanha=' + encodeURIComponent(agFiltro.slice(2))); else if (agFiltro.startsWith('cat:')) qs.push('categoria=' + encodeURIComponent(agFiltro.slice(4))); else if (agFiltro) qs.push('status=' + agFiltro);
   if (agBusca) qs.push('q=' + encodeURIComponent(agBusca));
   const fq = qs.length ? '?' + qs.join('&') : '';
   const [st, { empresas, campanhas }, { metricas: mt }, ro] = await Promise.all([api('GET', '/api/admin/agente'), api('GET', '/api/admin/empresas' + fq), api('GET', '/api/admin/agente/metricas'), api('GET', '/api/admin/rotina')]);
@@ -1300,6 +1315,7 @@ async function vAdmAgente(id) {
   const quando = u.quando ? new Date(u.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null, rr = u.resultado || {}, re = rr.empresas || {};
   const aten = [[pp.empresas_sem_telefone, 'empresas sem telefone para o WhatsApp'], [pp.dm_janela_fechando, 'mensagens diretas a menos de 6 h de fechar a janela de 24 h da Meta'], [pp.falhas_7d, 'falhas de envio nos últimos 7 dias'], [re.sem_insta_instituto, 'empresas prontas, mas falta o @ oficial do Instagram do Instituto (cadastre em Ajustes)']].filter(x => x[0]);
   adminShell('agente', `<div class="adm-hello"><div><h2>Empresas</h2><p>${total} cadastrada(s)${st.precisa_humano ? ' · ' + st.precisa_humano + ' aguardando a equipe' : ''}</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn btn-dark" id="gb">Buscar no Google</button><button class="btn" id="gr">Gerar rascunhos de WhatsApp</button><button class="btn" id="ne">+ Nova empresa</button></div></div>
+  ${agFiltro.startsWith('cat:') ? `<div class="notice">Filtrando por categoria de propensão: <b>${esc(agFiltroRotulo || agFiltro.slice(4))}</b> <button class="btn btn-ghost btn-sm" id="ag_catx" type="button" style="margin-left:8px">Limpar filtro</button></div>` : ''}
   ${todo ? `<div class="adm-todo">${todo}</div>` : ''}
   <div class="kpis"><div class="kpi"><b>${mt.cadastradas}</b><span>Cadastradas</span></div><div class="kpi"><b>${mt.contatadas}</b><span>Contatadas</span></div><div class="kpi"><b>${mt.responderam}</b><span>Responderam${mt.taxa_resposta == null ? '' : ' (' + mt.taxa_resposta + '%)'}</span></div><div class="kpi"><b>${mt.interessadas}</b><span>Interessadas</span></div><div class="kpi"><b>${mt.apoiadoras}</b><span>Apoiadoras</span></div><div class="kpi"><b>${brl(mt.apoio_total_cent)}</b><span>Apoio confirmado</span></div></div>
   <div class="adm-bar"><input id="ag_q" type="search" placeholder="Buscar por nome, e-mail ou contato" value="${esc(agBusca)}" aria-label="Buscar empresas"><select id="ag_st" aria-label="Filtrar por status"><option value="">Todos os status</option>${Object.keys(EST_EMP).map(k => `<option value="${k}" ${selSt === k ? 'selected' : ''}>${EST_EMP[k][0]}${st.contagem[k] ? ' (' + st.contagem[k] + ')' : ''}</option>`).join('')}</select>${(campanhas || []).length ? `<select id="ag_ca" aria-label="Filtrar por campanha"><option value="">Todas as campanhas</option>${campanhas.map(c => `<option value="c:${esc(c)}" ${selCa === 'c:' + c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}</div>
@@ -1316,6 +1332,7 @@ async function vAdmAgente(id) {
   { const q = $('#ag_q'); let t; if (q) q.oninput = () => { clearTimeout(t); t = setTimeout(() => { agBusca = q.value.trim(); vAdmAgente().then(() => { const n = $('#ag_q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }); }, 350); }; }
   { const a1 = $('#ag_st'), a2 = $('#ag_ca'); if (a1) a1.onchange = () => { agFiltro = a1.value; vAdmAgente(); }; if (a2) a2.onchange = () => { agFiltro = a2.value; vAdmAgente(); }; }
   $$('[data-f]').forEach(b => b.onclick = () => { agFiltro = b.dataset.f; vAdmAgente(); });
+  { const cx = $('#ag_catx'); if (cx) cx.onclick = () => { agFiltro = ''; agFiltroRotulo = ''; vAdmAgente(); }; }
   $('#ne').onclick = () => { sheet('Cadastrar empresa', `<form id="fe" novalidate><p class="small muted">Cadastro manual não dá autorização de contato. Registre o consentimento depois, com a origem.</p><label class="f" for="x_n">Nome da empresa</label><input id="x_n" maxlength="140"><label class="f" for="x_c">Contato (opcional)</label><input id="x_c" maxlength="120"><div class="grid2"><div><label class="f" for="x_m">E-mail</label><input id="x_m" type="email"></div><div><label class="f" for="x_t">Telefone</label><input id="x_t" type="tel"></div></div><div class="grid2"><div><label class="f" for="x_s">Site</label><input id="x_s" maxlength="200"></div><div><label class="f" for="x_ci">Cidade</label><input id="x_ci" maxlength="80"></div></div><div class="grid2"><div><label class="f" for="x_cn">CNPJ (opcional)</label><input id="x_cn" inputmode="numeric" maxlength="18"></div><div><label class="f" for="x_ca">Campanha (opcional)</label><input id="x_ca" maxlength="60" placeholder="ex.: Natal 2026"></div></div><label class="f" for="x_p">ID do lugar no Google Maps (opcional)</label><input id="x_p" maxlength="200" placeholder="place_id"><p class="err" id="er" role="alert"></p><button class="btn btn-dark btn-block" id="go" type="submit">Cadastrar</button></form>`);
     $('#fe').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => { const r = await api('POST', '/api/admin/empresas', { nome: $('#x_n').value, contato_nome: $('#x_c').value, email: $('#x_m').value, telefone: $('#x_t').value, site: $('#x_s').value, cidade: $('#x_ci').value, place_id: $('#x_p').value, cnpj: $('#x_cn').value, campanha: $('#x_ca').value }); closeSheet(); location.hash = '#/admin/agente/' + r.id; }, $('#er')); };
   };
@@ -1552,7 +1569,7 @@ async function route() {
     }
     if (p[0] === 'admin') {
       if (!need('admin')) return;
-      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, aprovar: vAdmAprovar, rascunhos: vAdmRascunhos, qualidade: vAdmQualidade, dpo: vAdmDpo, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil };
+      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, aprovar: vAdmAprovar, rascunhos: vAdmRascunhos, qualidade: vAdmQualidade, propensao: vAdmPropensao, dpo: vAdmDpo, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil };
       return await (V[t] || vAdmResumo)(p[2]);
     }
     vHome();
