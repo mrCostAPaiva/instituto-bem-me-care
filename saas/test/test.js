@@ -1237,6 +1237,15 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const dur = await call('POST', `/api/admin/empresa-msgs/${rd.j.id}/aprovar`, { mesmo_assim: true }, adm); assert.strictEqual(dur.s, 422, 'acima do tamanho nao passa nem assim');
     await call('PUT', '/api/admin/agente/config', { limite_dia: 20 }, adm);
   });
+  await t('radar: plano da IA vira segmentos e bairros limpos; resposta invalida nao quebra', async () => {
+    const RD = require('../lib/radar');
+    const ok = RD.lerPlano('claro: {"segmentos": ["padaria", "padaria", "clínica"], "bairros": ["Mooca", "Penha"]}');
+    assert.deepStrictEqual(ok.segmentos, ['padaria', 'clínica']); assert.deepStrictEqual(ok.bairros, ['Mooca', 'Penha']);
+    assert.deepStrictEqual(RD.lerPlano('sem json'), { segmentos: [], bairros: [] });
+    assert.deepStrictEqual(RD.lerPlano('{ruim'), { segmentos: [], bairros: [] });
+    const r = await call('GET', '/api/admin/radar/cobertura', null, adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j));
+    assert(Array.isArray(r.j.cobertura) && typeof r.j.total.cadastradas === 'number', 'forma da cobertura');
+  });
   await t('evidencias dos envios: resumo com indicadores e lista paginada, sem expor telefone completo', async () => {
     const r = await call('GET', '/api/admin/evidencias/resumo?dias=7', null, adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j));
     assert(Array.isArray(r.j.por_dia) && Array.isArray(r.j.insights) && typeof r.j.limite_dia === 'number', 'forma do resumo');

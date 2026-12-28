@@ -954,6 +954,7 @@ route('GET', '/api/admin/rotina', 'admin', async ({ db }) => ({ ultima: await ro
 require('./places').register({ route, HttpError, bad, str, audit, limited, adminOnly });
 require('./varreduras').register({ route, HttpError, bad, str, audit, adminOnly });
 require('./evidencias').register({ route, HttpError, bad, str, adminOnly });
+require('./radar').register({ route, HttpError, bad, str, limited, adminOnly });
 
 /* ---------- despacho ---------- */
 const CORS_ORIGENS = ['https://institutobemmecare.com.br', 'https://www.institutobemmecare.com.br', 'https://institutobemmecare.org.br', 'https://www.institutobemmecare.org.br', 'https://instituto-bem-me-care.vercel.app', 'https://amigosbemmecare.com.br', 'https://amigos-bem-me-care.vercel.app'];
