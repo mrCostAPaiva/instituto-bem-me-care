@@ -127,7 +127,7 @@ async function podeContatar(db, e, canal) {
   if (await paradaEmpresa(db, e)) return { ok: false, motivo: 'A empresa pediu para parar. Nenhum canal pode ser usado.' };
   if (canal === 'whatsapp') {
     const numero = numeroWa(e);
-    if (!numero) return { ok: false, motivo: 'A empresa não tem telefone cadastrado.' };
+    if (!numero || Number(e.wa_invalido) === 1) return { ok: false, motivo: 'A empresa não tem telefone cadastrado.' };
     // regra do fluxo: o WhatsApp so sai depois que a interacao nas redes da empresa foi concluida (ou pulada pela equipe)
     if (await exigeInteracao(db) && num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_interacoes WHERE empresa_id = $1 AND status = 'pendente'`, [e.id]))[0].c) > 0) return { ok: false, motivo: 'Aguardando a interação nas redes desta empresa. O WhatsApp só sai depois (tela Interagir nas redes).' };
     if (!e.cons_whatsapp_at && await exigePermissao(db)) return { ok: false, motivo: 'A empresa ainda não autorizou contato por WhatsApp.' };
@@ -392,6 +392,7 @@ function register(c) {
     if (body.precisa_humano !== undefined) put('precisa_humano', body.precisa_humano ? 1 : 0);
     if (body.observacao !== undefined) { const r = parseResumo(e) || { atividade: '', fonte: '', modo: 'manual' }; r.observacao = str(body.observacao, 220); put('resumo', JSON.stringify(r)); }
     await toca(db, e.id, sets.join(', '), vals);
+    if (body.telefone !== undefined && !v.telefone) await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE empresa_id = $1 AND canal = 'whatsapp' AND direcao = 'saida' AND status = 'rascunho'`, [e.id]);
     await evento(db, user, 'editar', e.id, { campos: Object.keys(body) });
     return { ok: true };
   });
