@@ -1070,40 +1070,75 @@ async function vAdmEvidencias() {
 }
 
 /* Radar de escala: a IA sugere o plano da cidade; a equipe ajusta, cria a campanha e inicia (a rotina avanca sozinha). */
+/* Radar de cadastro: tudo numa tela. Planeja com a IA, cria e inicia campanhas, roda a rotina e acompanha o progresso. */
 async function vAdmRadar() {
-  adminShell('radar', '<div class="sk"></div>');
-  const d = await api('GET', '/api/admin/radar/cobertura');
-  const linhas = d.cobertura.length ? d.cobertura.map(c => `<tr><td><b>${esc(c.cidade)}</b> <span class="small muted">${esc(c.estado)}</span></td><td>${c.campanhas}</td><td>${c.ativas}</td><td>${c.chamadas}</td><td>${c.achados}</td><td>${c.com_telefone}</td><td><b>${c.cadastradas}</b></td></tr>`).join('') : '<tr><td colspan="7" class="muted">Nenhuma campanha ainda. Comece por uma cidade abaixo.</td></tr>';
   const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
-  adminShell('radar', `<div class="adm-hello"><div><h2>Radar de cadastro</h2><p>A IA sugere o plano de busca de uma cidade; você confere, cria a campanha e inicia. A rotina avança sozinha e cadastra só quem passa no critério de nota, avaliações, telefone e operação.</p></div></div>
-    <div class="ev-kpis"><div class="ev-kpi"><span>Empresas cadastradas pela busca</span><b>${d.total.cadastradas}</b></div><div class="ev-kpi"><span>Achados qualificados</span><b>${d.total.achados}</b></div><div class="ev-kpi"><span>Campanhas criadas</span><b>${d.total.campanhas}</b></div></div>
-    <div class="card"><h3>Nova cidade</h3>
+  adminShell('radar', `<div class="adm-hello"><div><h2>Radar de cadastro</h2><p>Tudo nesta tela: a IA sugere o plano da cidade, você cria e inicia a campanha, a rotina avança sozinha e cadastra só quem passa no critério de nota, avaliações, telefone e operação.</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn btn-green" id="rd_rot" type="button">Rodar a rotina agora</button><button class="btn btn-ghost btn-sm" id="rd_atual" type="button">Atualizar</button></div></div>
+    <div id="rd_kpi"><div class="sk"></div></div>
+    <div class="card" style="margin-top:12px"><h3>Nova cidade</h3>
       <div class="grid2" style="margin-top:8px"><div><label class="f" for="rd_c">Cidade</label><input id="rd_c" maxlength="60" placeholder="ex.: Campinas"></div><div><label class="f" for="rd_e">Estado</label><select id="rd_e">${UFS.map(u => `<option value="${u}" ${u === 'SP' ? 'selected' : ''}>${u}</option>`).join('')}</select></div></div>
       <label class="f" for="rd_r">Região (opcional)</label><input id="rd_r" maxlength="60" placeholder="ex.: Zona Sul">
       <button class="btn btn-dark btn-block" id="rd_ia" type="button" style="margin-top:10px">Sugerir plano com IA</button>
       <p class="err" id="rd_er" role="alert"></p>
       <div id="rd_plano"></div></div>
-    <div class="card" style="margin-top:12px"><h3>Cobertura por cidade</h3><div style="overflow-x:auto"><table class="ev-tab" style="margin-top:8px"><thead><tr><th>Cidade</th><th>Campanhas</th><th>Ativas</th><th>Chamadas</th><th>Achados</th><th>Com telefone</th><th>Cadastradas</th></tr></thead><tbody>${linhas}</tbody></table></div></div>`);
+    <div class="card" style="margin-top:12px"><h3>Campanhas</h3><div id="rd_camp"></div></div>
+    <div class="card" style="margin-top:12px"><h3>Cobertura por cidade</h3><div id="rd_cov"></div></div>`);
+
+  const tela = async () => {
+    const [cov, vs, rot] = await Promise.all([api('GET', '/api/admin/radar/cobertura'), api('GET', '/api/admin/varreduras'), api('GET', '/api/admin/rotina').catch(() => null)]);
+    const camps = vs.campanhas || [];
+    const ultima = rot && rot.ultima ? new Date(rot.ultima.quando).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'ainda não rodou';
+    $('#rd_kpi').innerHTML = `<div class="ev-kpis">
+      <div class="ev-kpi"><span>Empresas cadastradas pela busca</span><b>${cov.total.cadastradas}</b></div>
+      <div class="ev-kpi"><span>Achados qualificados</span><b>${cov.total.achados}</b></div>
+      <div class="ev-kpi"><span>Campanhas ativas</span><b>${camps.filter(c => c.status === 'executando').length}</b><small class="muted">de ${camps.length} criadas</small></div>
+      <div class="ev-kpi"><span>Última rotina</span><b style="font-size:15px">${esc(ultima)}</b></div></div>`;
+    $('#rd_camp').innerHTML = camps.length ? camps.map(c => {
+      const pct = c.consultas_total ? Math.round(100 * c.consultas_feitas / c.consultas_total) : 0;
+      const acao = c.status === 'executando' ? `<button class="btn btn-ghost btn-sm" data-vp="${esc(c.id)}">Parar</button>` : (['pronta', 'pausada', 'parada'].includes(c.status) ? `<button class="btn btn-green btn-sm" data-vi="${esc(c.id)}">Iniciar</button>` : '');
+      return `<div class="card" style="margin-top:8px"><div class="row between" style="gap:8px;flex-wrap:wrap"><b>${esc(c.nome)}</b><span class="pill ${c.status === 'executando' ? 'green' : 'gold'}">${esc(VR_ST[c.status] || c.status)}</span></div>
+        <div class="small muted" style="margin-top:4px">${c.consultas_feitas} de ${c.consultas_total} consultas · ${c.chamadas} de ${c.teto_chamadas} chamadas · ${c.encontradas} achados</div>
+        <div class="ev-bar"><i style="width:${pct}%"></i></div>
+        <div class="row" style="gap:8px;margin-top:8px">${acao}</div></div>`;
+    }).join('') : '<p class="small muted">Nenhuma campanha ainda. Planeje uma cidade acima.</p>';
+    $('#rd_cov').innerHTML = cov.cobertura.length ? `<div style="overflow-x:auto"><table class="ev-tab" style="margin-top:8px"><thead><tr><th>Cidade</th><th>Campanhas</th><th>Ativas</th><th>Chamadas</th><th>Achados</th><th>Com telefone</th><th>Cadastradas</th></tr></thead><tbody>${cov.cobertura.map(c => `<tr><td><b>${esc(c.cidade)}</b> <span class="small muted">${esc(c.estado)}</span></td><td>${c.campanhas}</td><td>${c.ativas}</td><td>${c.chamadas}</td><td>${c.achados}</td><td>${c.com_telefone}</td><td><b>${c.cadastradas}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="small muted">Nenhuma cidade pesquisada ainda.</p>';
+  };
+  await tela();
+
+  $('#rd_atual').onclick = () => run($('#rd_atual'), tela);
+  $('#rd_rot').onclick = () => run($('#rd_rot'), async () => {
+    const r = await api('POST', '/api/admin/rotina/executar', {});
+    const e = r.empresas || {}, v = r.varreduras || {};
+    toast(`Rotina concluída: ${v.passos || 0} passos nas campanhas, ${v.telefones ? v.telefones.com_telefone : 0} telefones achados, ${e.cadastradas || 0} empresas cadastradas.`);
+    await tela();
+  });
+  $('#rd_camp').onclick = ev => {
+    const i = ev.target.closest('[data-vi]'), p = ev.target.closest('[data-vp]');
+    if (i) run(i, async () => { await api('POST', `/api/admin/varreduras/${i.dataset.vi}/iniciar`, {}); toast('Campanha iniciada.'); await tela(); });
+    if (p) run(p, async () => { await api('POST', `/api/admin/varreduras/${p.dataset.vp}/parar`, {}); toast('Campanha parada.'); await tela(); });
+  };
   $('#rd_ia').onclick = () => run($('#rd_ia'), async () => {
     const p = await api('POST', '/api/admin/radar/planejar', { cidade: $('#rd_c').value, estado: $('#rd_e').value, regiao: $('#rd_r').value });
     $('#rd_plano').innerHTML = `${p.aviso ? `<p class="small muted" style="margin-top:8px">${esc(p.aviso)}</p>` : ''}
       <div class="card" style="margin-top:12px"><h3>Plano sugerido</h3>
         <label class="f" for="rd_s">Segmentos (separe por vírgula)</label><textarea id="rd_s" rows="2">${esc(p.segmentos.join(', '))}</textarea>
         <label class="f" for="rd_b">Bairros (separe por vírgula)</label><textarea id="rd_b" rows="3">${esc(p.bairros.join(', '))}</textarea>
-        <div class="grid2" style="margin-top:8px"><div><label class="f" for="rd_t">Teto de chamadas ao Google</label><input id="rd_t" type="number" min="1" max="20000" value="${p.sugestao.teto_chamadas}"></div><div style="align-self:end"><label class="chk"><input type="checkbox" id="rd_a" checked><span>Iniciar agora (a rotina avança sozinha)</span></label></div></div>
+        <div class="grid2" style="margin-top:8px"><div><label class="f" for="rd_t">Teto de chamadas ao Google</label><input id="rd_t" type="number" min="1" max="20000" value="${p.sugestao.teto_chamadas}"></div><div style="align-self:end"><label class="chk"><input type="checkbox" id="rd_a" checked><span>Iniciar agora</span></label></div></div>
         <p class="small muted" style="margin-top:6px">Critério de cadastro: nota 4,0 ou mais, 10 avaliações ou mais, telefone e operando.</p>
         <p class="err" id="rd_er2" role="alert"></p>
         <button class="btn btn-green btn-block" id="rd_go" type="button" style="margin-top:8px">Criar campanha</button></div>`;
     $('#rd_go').onclick = () => run($('#rd_go'), async () => {
       const segmentos = $('#rd_s').value.split(',').map(x => x.trim()).filter(Boolean);
       const bairros = $('#rd_b').value.split(',').map(x => x.trim()).filter(Boolean);
-      const body = { nome: p.nome, segmentos, cidade: p.cidade, estado: p.estado, zona: p.regiao || '', bairros, teto_chamadas: Number($('#rd_t').value), contato: true, amplo: false };
-      const cr = await api('POST', '/api/admin/varreduras', body);
+      const cr = await api('POST', '/api/admin/varreduras', { nome: p.nome, segmentos, cidade: p.cidade, estado: p.estado, zona: p.regiao || '', bairros, teto_chamadas: Number($('#rd_t').value), contato: true, amplo: false });
       if ($('#rd_a').checked) await api('POST', `/api/admin/varreduras/${cr.id}/iniciar`, {});
-      toast($('#rd_a').checked ? 'Campanha criada e iniciada. A rotina avança sozinha.' : 'Campanha criada. Inicie em Campanhas quando quiser.');
-      await vAdmRadar();
+      toast($('#rd_a').checked ? 'Campanha criada e iniciada.' : 'Campanha criada. Inicie quando quiser.');
+      $('#rd_plano').innerHTML = '';
+      await tela();
     }, $('#rd_er2'));
   }, $('#rd_er'));
+
+  const timer = setInterval(() => { if (!/#\/admin\/radar/.test(location.hash)) { clearInterval(timer); return; } tela().catch(() => {}); }, 30000);
 }
 
 async function vAdmFunil() {
