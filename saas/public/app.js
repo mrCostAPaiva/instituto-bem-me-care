@@ -90,7 +90,7 @@ function amigoShell(tab, inner) {
 /* ---------- Painel da equipe: 5 areas, um menu so. Menu lateral no computador, barra inferior no celular, abas da area no topo ---------- */
 const ADM_AREAS = [
   { id: 'hoje', nome: 'Hoje', ic: 'sun', grupo: 'Operação', itens: [['resumo', 'Visão geral'], ['aprovar', 'Aprovar mensagens'], ['fila', 'Fila do dia']] },
-  { id: 'empresas', nome: 'Empresas', ic: 'building', grupo: 'Operação', itens: [['agente', 'Empresas'], ['rascunhos', 'Acompanhamento'], ['qualidade', 'Qualidade dos dados'], ['propensao', 'Propensão a doação'], ['funil', 'Funil'], ['varreduras', 'Campanhas'], ['interagir', 'Interagir nas redes'], ['envio', 'Enviar WhatsApp']] },
+  { id: 'empresas', nome: 'Empresas', ic: 'building', grupo: 'Operação', itens: [['agente', 'Empresas'], ['rascunhos', 'Acompanhamento'], ['qualidade', 'Qualidade dos dados'], ['propensao', 'Propensão a doação'], ['funil', 'Funil'], ['varreduras', 'Campanhas'], ['interagir', 'Interagir nas redes'], ['envio', 'Enviar WhatsApp'], ['evidencias', 'Evidências de envio']] },
   { id: 'caixa', nome: 'Caixa', ic: 'inbox', grupo: 'Operação', itens: [['redes', 'Redes sociais'], ['mensagens', 'Mensagens']] },
   { id: 'comunidade', nome: 'Comunidade', ic: 'users', grupo: 'Gestão', itens: [['amigos', 'Amigos'], ['doacoes', 'Doações'], ['bens', 'Bens'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões']] },
   { id: 'sistema', nome: 'Sistema', ic: 'gear', grupo: 'Gestão', itens: [['ajustes', 'Ajustes'], ['dpo', 'Privacidade (DPO)'], ['auditoria', 'Auditoria']] }
@@ -1023,6 +1023,52 @@ async function vAdmRascunhos() {
   await busca(); timer = setInterval(busca, 4000);
 }
 /* Funil e Kanban das empresas: a etapa e calculada pelos registros (ver /api/admin/funil), por isso o quadro e so de leitura. */
+/* Evidencias dos envios: indicadores, grafico por dia, insights automaticos e lista com os retornos da Meta (telefone so com 4 digitos). */
+const EV_CSS = `.ev-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}.ev-kpi{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px}.ev-kpi b{display:block;font-size:24px}.ev-kpi span{font-size:12px;color:#6b7280}.ev-bar{height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden;margin-top:8px}.ev-bar i{display:block;height:8px;background:#16a34a}.ev-grafico{display:flex;align-items:flex-end;gap:6px;height:150px;padding:10px 0;overflow-x:auto}.ev-barra{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:34px;height:100%}.ev-barra i{display:block;width:22px;background:#16a34a;border-radius:4px 4px 0 0;min-height:2px}.ev-barra span{font-size:11px;color:#6b7280;margin-top:4px}.ev-barra b{font-size:11px}.ev-ins li{margin:4px 0}.ev-tab td{vertical-align:top;font-size:13px}.ev-msg{white-space:pre-wrap;max-width:460px;color:#374151}`;
+function evCsv(linhas) {
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const cab = ['data_hora', 'empresa', 'cidade', 'categoria', 'telefone', 'status', 'id_meta', 'modelo', 'aprovado_por', 'mensagem'];
+  return [cab.join(';')].concat(linhas.map(x => [x.enviada_em, x.empresa, x.cidade, x.categoria, x.telefone_mascarado, x.status, x.wa_id, x.modelo, x.aprovado_por, x.mensagem].map(q).join(';'))).join('\r\n');
+}
+async function vAdmEvidencias() {
+  if (!document.getElementById('ev-css')) { const st = document.createElement('style'); st.id = 'ev-css'; st.textContent = EV_CSS; document.head.appendChild(st); }
+  adminShell('evidencias', '<div class="sk"></div>');
+  let dias = 7, pag = 0, busca = '';
+  const desenha = async () => {
+    const [r, e] = await Promise.all([
+      api('GET', `/api/admin/evidencias/resumo?dias=${dias}`),
+      api('GET', `/api/admin/evidencias/envios?dias=${dias}&pagina=${pag}&limite=50&busca=${encodeURIComponent(busca)}`)
+    ]);
+    const maxDia = Math.max(1, ...r.por_dia.map(d => d.enviadas));
+    const barras = r.por_dia.length ? r.por_dia.map(d => `<div class="ev-barra" title="${esc(d.dia)}: ${d.enviadas}"><b>${d.enviadas}</b><i style="height:${Math.round(100 * d.enviadas / maxDia)}%"></i><span>${esc(d.dia.slice(5))}</span></div>`).join('') : '<p class="small muted">Nenhum envio no período.</p>';
+    const pct = Math.min(100, Math.round(100 * r.enviadas_24h / r.limite_dia));
+    const kpis = `<div class="ev-kpis">
+      <div class="ev-kpi"><span>Enviadas nas últimas 24 h</span><b>${r.enviadas_24h}</b><small class="muted">de ${r.limite_dia} do limite</small><div class="ev-bar"><i style="width:${pct}%"></i></div></div>
+      <div class="ev-kpi"><span>Enviadas no período (${r.janela.dias} dia(s))</span><b>${r.enviadas_periodo}</b></div>
+      <div class="ev-kpi"><span>Falhas no período</span><b>${r.falhas_periodo}</b><small class="muted">${r.taxa_falha_pct}% dos envios</small></div>
+      <div class="ev-kpi"><span>Respostas recebidas</span><b>${r.respostas.reduce((a, x) => a + x.total, 0)}</b></div>
+      <div class="ev-kpi"><span>Interessadas</span><b>${(r.respostas.find(x => x.classe === 'interesse') || { total: 0 }).total}</b></div>
+    </div>`;
+    const ins = r.insights.length ? `<ul class="small ev-ins">${r.insights.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '';
+    const motivos = r.motivos_falha.length ? `<p class="small muted" style="margin-top:8px"><b>Motivos de falha:</b> ${r.motivos_falha.map(m => `${esc(m.nome)} (${m.total})`).join(' · ')}</p>` : '';
+    const aprovadores = r.por_aprovador.length ? `<p class="small muted"><b>Quem aprovou:</b> ${r.por_aprovador.map(a => `${esc(a.nome)} (${a.total})`).join(' · ')}</p>` : '';
+    const linhas = e.envios.length ? e.envios.map(x => `<tr><td>${esc(new Date(x.enviada_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }))}</td><td><b>${esc(x.empresa)}</b><div class="small muted">${esc(x.cidade || '')}${x.categoria ? ' · ' + esc(x.categoria) : ''}</div></td><td>${esc(x.telefone_mascarado)}</td><td><span class="pill green">${esc(x.status)}</span></td><td class="small">${esc(x.wa_id || '—')}</td><td>${esc(x.aprovado_por)}</td><td class="ev-msg">${esc(x.mensagem)}</td></tr>`).join('') : '<tr><td colspan="7" class="muted">Nenhum envio encontrado.</td></tr>';
+    const paginas = Math.max(1, Math.ceil(e.total / e.limite));
+    adminShell('evidencias', `<div class="adm-hello"><div><h2>Evidências de envio</h2><p>Cada mensagem enviada pela API oficial da Meta, com quando saiu, para quem (telefone parcial), quem aprovou e o retorno da Meta.</p></div><div class="row" style="gap:8px;flex-wrap:wrap"><select id="ev_d" aria-label="Período">${[1, 7, 30, 90].map(d => `<option value="${d}" ${d === dias ? 'selected' : ''}>${d === 1 ? 'Últimas 24 h' : 'Últimos ' + d + ' dias'}</option>`).join('')}</select><button class="btn btn-ghost btn-sm" id="ev_csv">Exportar CSV</button></div></div>
+      ${kpis}
+      <div class="card"><h3>Envios por dia</h3><div class="ev-grafico">${barras}</div>${ins}${motivos}${aprovadores}</div>
+      <div class="card" style="margin-top:12px"><div class="row between" style="gap:8px;flex-wrap:wrap"><h3>Evidências</h3><input id="ev_q" type="search" placeholder="Buscar empresa" value="${esc(busca)}" aria-label="Buscar empresa" style="max-width:260px"></div>
+      <div style="overflow-x:auto"><table class="ev-tab" style="width:100%;margin-top:8px"><thead><tr><th>Quando (SP)</th><th>Empresa</th><th>Telefone</th><th>Status</th><th>ID da Meta</th><th>Aprovado por</th><th>Mensagem enviada</th></tr></thead><tbody>${linhas}</tbody></table></div>
+      <div class="row between" style="margin-top:10px"><button class="btn btn-ghost btn-sm" id="ev_ant" ${pag === 0 ? 'disabled' : ''}>← Anterior</button><span class="small muted">Página ${pag + 1} de ${paginas} · ${e.total} envio(s)</span><button class="btn btn-ghost btn-sm" id="ev_prox" ${pag + 1 >= paginas ? 'disabled' : ''}>Próxima →</button></div></div>`);
+    $('#ev_d').onchange = () => { dias = Number($('#ev_d').value); pag = 0; desenha(); };
+    $('#ev_q').onchange = () => { busca = $('#ev_q').value.trim(); pag = 0; desenha(); };
+    $('#ev_ant').onclick = () => { pag = Math.max(0, pag - 1); desenha(); };
+    $('#ev_prox').onclick = () => { pag++; desenha(); };
+    $('#ev_csv').onclick = () => run($('#ev_csv'), async () => { const t = await api('GET', `/api/admin/evidencias/envios?dias=${dias}&pagina=0&limite=5000&busca=${encodeURIComponent(busca)}`); const b = new Blob(['﻿' + evCsv(t.envios)], { type: 'text/csv;charset=utf-8' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `evidencias-envios-${dias}d.csv`; a.click(); });
+  };
+  await desenha();
+}
+
 async function vAdmFunil() {
   adminShell('resumo', '<div class="sk"></div>');
   try {
@@ -1574,7 +1620,7 @@ async function route() {
     }
     if (p[0] === 'admin') {
       if (!need('admin')) return;
-      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, aprovar: vAdmAprovar, rascunhos: vAdmRascunhos, qualidade: vAdmQualidade, propensao: vAdmPropensao, dpo: vAdmDpo, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil };
+      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, aprovar: vAdmAprovar, rascunhos: vAdmRascunhos, qualidade: vAdmQualidade, propensao: vAdmPropensao, dpo: vAdmDpo, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil, evidencias: vAdmEvidencias };
       return await (V[t] || vAdmResumo)(p[2]);
     }
     vHome();

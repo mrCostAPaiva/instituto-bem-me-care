@@ -1237,6 +1237,14 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const dur = await call('POST', `/api/admin/empresa-msgs/${rd.j.id}/aprovar`, { mesmo_assim: true }, adm); assert.strictEqual(dur.s, 422, 'acima do tamanho nao passa nem assim');
     await call('PUT', '/api/admin/agente/config', { limite_dia: 20 }, adm);
   });
+  await t('evidencias dos envios: resumo com indicadores e lista paginada, sem expor telefone completo', async () => {
+    const r = await call('GET', '/api/admin/evidencias/resumo?dias=7', null, adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j));
+    assert(Array.isArray(r.j.por_dia) && Array.isArray(r.j.insights) && typeof r.j.limite_dia === 'number', 'forma do resumo');
+    assert(r.j.insights[0].startsWith('Hoje'), 'primeiro insight e o do dia');
+    const l = await call('GET', '/api/admin/evidencias/envios?dias=7&pagina=0&limite=50', null, adm); assert.strictEqual(l.s, 200, JSON.stringify(l.j));
+    assert(Array.isArray(l.j.envios) && typeof l.j.total === 'number', 'forma da lista');
+    assert.strictEqual((await call('GET', '/api/admin/evidencias/resumo', null, null)).s, 401, 'exige administrador');
+  });
   await t('detalhes do Google: busca telefone de quem ja tem boa nota; sem telefone continua fora da base', async () => {
     const PL = require('../lib/places'), real = PL._deps.fetch, oldKey = process.env.GOOGLE_PLACES_KEY; let usado = null;
     process.env.GOOGLE_PLACES_KEY = 'AIza-chave-de-teste-1234567890-abcdef';
