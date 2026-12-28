@@ -1245,6 +1245,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.deepStrictEqual(RD.lerPlano('{ruim'), { segmentos: [], bairros: [] });
     const r = await call('GET', '/api/admin/radar/cobertura', null, adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j));
     assert(Array.isArray(r.j.cobertura) && typeof r.j.total.cadastradas === 'number', 'forma da cobertura');
+    const ac = await call('GET', '/api/admin/radar/achados', null, adm); assert.strictEqual(ac.s, 200, JSON.stringify(ac.j)); assert(Array.isArray(ac.j.achados) && typeof ac.j.total === 'number', 'forma dos achados');
   });
   await t('evidencias dos envios: resumo com indicadores e lista paginada, sem expor telefone completo', async () => {
     const r = await call('GET', '/api/admin/evidencias/resumo?dias=7', null, adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j));

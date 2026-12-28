@@ -1082,6 +1082,7 @@ async function vAdmRadar() {
       <p class="err" id="rd_er" role="alert"></p>
       <div id="rd_plano"></div></div>
     <div class="card" style="margin-top:12px"><h3>Campanhas</h3><div id="rd_camp"></div></div>
+    <div class="card" style="margin-top:12px"><div class="row between" style="gap:8px;flex-wrap:wrap"><h3>Empresas para cadastrar</h3><button class="btn btn-green btn-sm" id="rd_cadtodas" type="button">Cadastrar todas com telefone</button></div><p class="small muted" style="margin-top:4px">Achados das campanhas que ainda não estão na base. Só cadastra quem tem telefone (critério de WhatsApp).</p><p class="err" id="rd_cader" role="alert"></p><div id="rd_ach"></div></div>
     <div class="card" style="margin-top:12px"><h3>Cobertura por cidade</h3><div id="rd_cov"></div></div>`);
 
   const tela = async () => {
@@ -1101,6 +1102,12 @@ async function vAdmRadar() {
         <div class="ev-bar"><i style="width:${pct}%"></i></div>
         <div class="row" style="gap:8px;margin-top:8px">${acao}</div></div>`;
     }).join('') : '<p class="small muted">Nenhuma campanha ainda. Planeje uma cidade acima.</p>';
+    const ach = await api('GET', '/api/admin/radar/achados');
+    window.__achados = ach.achados;
+    const comTel = ach.achados.filter(a => a.telefone).length;
+    $('#rd_cadtodas').textContent = `Cadastrar todas com telefone (${comTel})`;
+    $('#rd_cadtodas').disabled = comTel === 0;
+    $('#rd_ach').innerHTML = ach.achados.length ? `<div style="overflow-x:auto"><table class="ev-tab" style="margin-top:8px"><thead><tr><th>Empresa</th><th>Cidade</th><th>Nota</th><th>Telefone</th><th>Site</th><th></th></tr></thead><tbody>${ach.achados.map(a => `<tr><td><b>${esc(a.nome)}</b><div class="small muted">${esc(a.endereco)}</div></td><td>${esc(a.cidade)} <span class="small muted">${esc(a.estado)}</span></td><td>${a.avaliacao != null ? '★ ' + a.avaliacao.toFixed(1) + ' · ' + a.avaliacoes : '—'}</td><td>${a.telefone ? esc(a.telefone) : '<span class="pill gold">sem telefone</span>'}</td><td class="small">${esc((a.site || '').replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</td><td>${a.telefone ? `<button class="btn btn-green btn-sm" data-cad="${esc(a.place_id)}">Cadastrar</button>` : ''}</td></tr>`).join('')}</tbody></table></div><p class="small muted" style="margin-top:6px">Mostrando ${ach.achados.length} de ${ach.total} achados.</p>` : '<p class="small muted">Nenhum achado pendente. Quando as campanhas encontrarem empresas, elas aparecem aqui.</p>';
     $('#rd_cov').innerHTML = cov.cobertura.length ? `<div style="overflow-x:auto"><table class="ev-tab" style="margin-top:8px"><thead><tr><th>Cidade</th><th>Campanhas</th><th>Ativas</th><th>Chamadas</th><th>Achados</th><th>Com telefone</th><th>Cadastradas</th></tr></thead><tbody>${cov.cobertura.map(c => `<tr><td><b>${esc(c.cidade)}</b> <span class="small muted">${esc(c.estado)}</span></td><td>${c.campanhas}</td><td>${c.ativas}</td><td>${c.chamadas}</td><td>${c.achados}</td><td>${c.com_telefone}</td><td><b>${c.cadastradas}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="small muted">Nenhuma cidade pesquisada ainda.</p>';
   };
   await tela();
@@ -1112,6 +1119,24 @@ async function vAdmRadar() {
     toast(`Rotina concluída: ${v.passos || 0} passos nas campanhas, ${v.telefones ? v.telefones.com_telefone : 0} telefones achados, ${e.cadastradas || 0} empresas cadastradas.`);
     await tela();
   });
+  const cadastrarUma = async (a) => {
+    await api('POST', '/api/admin/empresas', { nome: a.nome, cidade: a.cidade, estado: a.estado, uf: a.estado, endereco: a.endereco, telefone: a.telefone || '', site: a.site || '', place_id: a.place_id, origem: 'google_places' });
+  };
+  $('#rd_ach').onclick = ev => {
+    const b = ev.target.closest('[data-cad]'); if (!b) return;
+    run(b, async () => {
+      const a = (window.__achados || []).find(x => x.place_id === b.dataset.cad); if (!a) return;
+      await cadastrarUma(a); toast(`${a.nome} cadastrada.`); await tela();
+    }, $('#rd_cader'));
+  };
+  $('#rd_cadtodas').onclick = () => run($('#rd_cadtodas'), async () => {
+    const ach = await api('GET', '/api/admin/radar/achados');
+    const lista = ach.achados.filter(a => a.telefone);
+    let ok = 0, erro = 0;
+    for (const a of lista) { try { await cadastrarUma(a); ok++; } catch (e) { erro++; } }
+    toast(`${ok} cadastrada(s)${erro ? ', ' + erro + ' com erro' : ''}.`);
+    await tela();
+  }, $('#rd_cader'));
   $('#rd_camp').onclick = ev => {
     const i = ev.target.closest('[data-vi]'), p = ev.target.closest('[data-vp]');
     if (i) run(i, async () => { await api('POST', `/api/admin/varreduras/${i.dataset.vi}/iniciar`, {}); toast('Campanha iniciada.'); await tela(); });

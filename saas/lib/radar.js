@@ -36,6 +36,14 @@ function register(c) {
     return { cidade, estado, regiao: regiao || null, nome, segmentos: plano.segmentos, bairros: plano.bairros, aviso, sugestao: { teto_chamadas: 200, amplo: false, contato: true } };
   });
 
+  route('GET', '/api/admin/radar/achados', adminOnly, async ({ db }) => {
+    const linhas = await db.q(`SELECT a.place_id, a.nome, a.endereco, a.telefone, a.site, a.avaliacao, a.avaliacoes, v.cidade, v.estado, v.nome AS campanha
+      FROM @varredura_achados a JOIN @varreduras v ON v.id = a.varredura_id
+      WHERE NOT EXISTS (SELECT 1 FROM @empresas e WHERE e.place_id = a.place_id AND e.anonimizada = 0)
+      ORDER BY COALESCE(a.avaliacoes, 0) DESC, a.nome LIMIT 300`);
+    const total = Number((await db.q(`SELECT COUNT(*) AS c FROM @varredura_achados a WHERE NOT EXISTS (SELECT 1 FROM @empresas e WHERE e.place_id = a.place_id AND e.anonimizada = 0)`))[0].c) || 0;
+    return { total, achados: linhas.map(a => ({ place_id: a.place_id, nome: a.nome, endereco: a.endereco || '', telefone: a.telefone || null, site: a.site || null, avaliacao: a.avaliacao, avaliacoes: Number(a.avaliacoes) || 0, cidade: a.cidade || '', estado: a.estado || '', campanha: a.campanha })) };
+  });
   route('GET', '/api/admin/radar/cobertura', adminOnly, async ({ db }) => {
     const linhas = await db.q(`SELECT v.cidade, v.estado, COUNT(DISTINCT v.id) AS campanhas, SUM(CASE WHEN v.status IN ('executando','pausada','pronta') THEN 1 ELSE 0 END) AS ativas, SUM(v.chamadas) AS chamadas
       FROM @varreduras v GROUP BY v.cidade, v.estado ORDER BY SUM(v.chamadas) DESC LIMIT 200`);
