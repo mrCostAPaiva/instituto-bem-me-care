@@ -697,6 +697,19 @@ function register(c) {
     await evento(db, user, 'editar_msg', m.empresa_id, { msg: m.id });
     return { ok: true, juiz: await julgarMsg(db, await get(db, m.empresa_id), { ...m, texto, assunto: str(body.assunto, 200) || m.assunto }) };
   });
+  /* cancela rascunhos de WhatsApp que nao podem sair (sem telefone de celular, fixo, lista de saida, pediu para parar). Nada e enviado. Roda em lotes ate o prazo. */
+  route('POST', '/api/admin/rascunhos/limpar-sem-whatsapp', adminOnly, async ({ db, user }) => {
+    const ate = Date.now() + 40000, rows = await db.q(`SELECT m.id, m.empresa_id FROM @empresa_msgs m WHERE m.canal = 'whatsapp' AND m.direcao = 'saida' AND m.status = 'rascunho' ORDER BY m.created_at LIMIT 1500`);
+    let canceladas = 0;
+    for (const r of rows) {
+      if (Date.now() > ate) break;
+      const e = await get(db, r.empresa_id);
+      if (!(await podeContatar(db, e, 'whatsapp')).ok) { await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE id = $1 AND status = 'rascunho'`, [r.id]); canceladas++; }
+    }
+    const restam = num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE canal = 'whatsapp' AND direcao = 'saida' AND status = 'rascunho'`))[0].c);
+    await evento(db, user, 'rascunhos_limpeza_whatsapp', null, { canceladas, restam });
+    return { canceladas, restam };
+  });
   route('POST', '/api/admin/empresa-msgs/:id/descartar', adminOnly, async ({ db, user, params, body }) => {
     const m = await getMsg(db, params.id);
     if (['rascunho', 'aprovada'].includes(m.status)) await registrarFb(db, user, m, 'descartou', { motivo: body && Object.prototype.hasOwnProperty.call(MOTIVOS_DESC, body.motivo) ? body.motivo : null });
