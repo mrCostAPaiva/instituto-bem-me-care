@@ -110,7 +110,10 @@ async function consultaOrcada(q, fields, orc) {
   }
   return { places: out, completa: true };
 }
-const camposVarredura = contato => BASICO.concat(contato ? CONTATO.concat(AVALIACAO) : []).concat(['nextPageToken']).join(',');
+const camposVarredura = () => BASICO.concat(CONTATO, AVALIACAO, ['nextPageToken']).join(',');
+const NOTA_MINIMA = 4, AVALIACOES_MINIMAS = 10;
+/* so entra na base quem tem telefone, opera e tem boa avaliacao no Google com volume suficiente */
+const qualifica = m => !!m.telefone && (!m.status || m.status === 'OPERATIONAL') && m.avaliacao >= NOTA_MINIMA && m.avaliacoes >= AVALIACOES_MINIMAS;
 /* sugestao de bairros pela IA: so uma ajuda para quem opera. A pessoa confere e desmarca o que nao for da regiao antes de buscar */
 const SISTEMA_BAIRROS = 'Voce ajuda a montar buscas de empresas em cidades brasileiras. O usuario informa uma cidade e uma zona ou regiao dela (por exemplo Zona Leste, Zona Norte, Recife Antigo). Responda SOMENTE com um array JSON de strings, com no maximo 15 nomes de bairros que voce tem certeza que pertencem a essa regiao dessa cidade. Se a regiao nao existir como divisao conhecida da cidade, ou se voce nao tiver certeza, responda []. Nao invente nomes, nao repita, nao escreva explicacoes.';
 function lerBairros(txt) {
@@ -158,4 +161,4 @@ function register(c) {
     return { total: lista.length, variacoes: achados.variacoes, locais: achados.locais, amplo: body.amplo === true, resultados: lista.map(a => Object.assign({}, a, { ja_cadastrada: cad[a.place_id] || null })) };
   });
 }
-module.exports = { register, buscar, plano, consultaOrcada, camposVarredura, mapa, emLotes, LOTE, MAX_PAGINAS, ufDe, UFS, NOME_UF, configurado, variacoes, locais, listaBairros, lerBairros, _deps };
+module.exports = { register, buscar, plano, consultaOrcada, camposVarredura, qualifica, mapa, emLotes, LOTE, MAX_PAGINAS, ufDe, UFS, NOME_UF, configurado, variacoes, locais, listaBairros, lerBairros, _deps };

@@ -1242,7 +1242,12 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     process.env.GOOGLE_PLACES_KEY = 'AIza-chave-de-teste-1234567890-abcdef';
     // cada consulta devolve 2 paginas; os ids se repetem entre consultas (o Google devolve a mesma empresa em buscas parecidas)
     PL._deps.fetch = async (u, o) => { chamadas++; const b = JSON.parse(o.body), k = b.textQuery.length % 3; const pg = b.pageToken ? 1 : 0;
-      return { ok: true, json: async () => ({ places: [0, 1, 2].map(i => ({ id: 'VAR' + (pg * 3 + i + k), displayName: { text: 'Empresa ' + (pg * 3 + i + k) }, formattedAddress: 'Rua X' })), nextPageToken: pg ? undefined : 'tok' }) }; };
+      return { ok: true, json: async () => ({ places: [0, 1, 2].map(i => ({ id: 'VAR' + (pg * 3 + i + k), displayName: { text: 'Empresa ' + (pg * 3 + i + k) }, formattedAddress: 'Rua X', nationalPhoneNumber: '(11) 98888-7777', businessStatus: 'OPERATIONAL', rating: 4.6, userRatingCount: 80 })), nextPageToken: pg ? undefined : 'tok' }) }; };
+    assert(PL.qualifica({ telefone: '(11) 98888-7777', status: 'OPERATIONAL', avaliacao: 4.6, avaliacoes: 80 }), 'boa empresa passa');
+    assert(!PL.qualifica({ telefone: '(11) 98888-7777', status: 'OPERATIONAL', avaliacao: 3.9, avaliacoes: 80 }), 'nota baixa fica de fora');
+    assert(!PL.qualifica({ telefone: '(11) 98888-7777', status: 'OPERATIONAL', avaliacao: 4.8, avaliacoes: 2 }), 'pouca avaliacao fica de fora');
+    assert(!PL.qualifica({ telefone: null, status: 'OPERATIONAL', avaliacao: 4.8, avaliacoes: 80 }), 'sem telefone fica de fora');
+    assert(!PL.qualifica({ telefone: '(11) 98888-7777', status: 'CLOSED_PERMANENTLY', avaliacao: 4.8, avaliacoes: 80 }), 'fechada fica de fora');
     try {
       const rec = { segmentos: ['padaria', 'confeitaria artesanal'], cidade: 'São Paulo', estado: 'SP', bairros: ['Mooca', 'Tatuapé'], teto_chamadas: 5 };
       // estimativa nao chama o Google
@@ -1540,7 +1545,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     g = (await call('GET', '/api/admin/retomadas', null, adm)).j; assert.strictEqual(g.itens.filter(x => [T[3], T[4]].includes(x.telefone)).length, 0);
   });
   await t('esquema do banco: mudou tabela, coluna ou indice? entao SCHEMA_V sobe (senao a producao fica sem a coluna e as telas dao erro 500)', async () => {
-    const SC = require('../lib/schema'); const ESPERADO = { v: '22', fp: '1def2643f81f' };
+    const SC = require('../lib/schema'); const ESPERADO = { v: '23', fp: '0b5e845ab8c6' };
     assert(SC.SCHEMA_V === ESPERADO.v && SC.fingerprint() === ESPERADO.fp, 'O esquema mudou (impressao ' + SC.fingerprint() + ', versao ' + SC.SCHEMA_V + '). Suba SCHEMA_V em lib/schema.js e atualize ESPERADO neste teste: a migracao so roda quando a versao sobe.');
     // um banco que ficou na versao anterior recebe as tabelas e colunas novas na proxima partida
     const db = await getDb(); await db.q(`DELETE FROM @config WHERE chave = 'schema_v'`); await db.q(`INSERT INTO @config (chave, valor) VALUES ('schema_v', '15')`);
