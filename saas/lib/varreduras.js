@@ -136,13 +136,13 @@ function register(c) {
     const orc = { usadas: num(v.chamadas), teto: num(v.teto_chamadas), estourou: false };
     let erro = null, feitas = 0, novos = 0, achadas = 0, prefixo = true;
     try {
-      const fields = PL.camposVarredura(!!num(v.contato));
+      const fields = PL.camposVarredura();
       const res = await PL.emLotes(lote, async q => { try { return { q, r: await PL.consultaOrcada(q, fields, orc) }; } catch (e) { return { q, e }; } });
       for (const x of res) {
         if (x.e) { erro = x.e; prefixo = false; continue; }
         for (const p of x.r.places) {
-          const m = PL.mapa(p); if (!m.place_id) continue; achadas++;
-          try { await db.q(`INSERT INTO @varredura_achados (id, varredura_id, place_id, nome, endereco, tipo, site, telefone, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [uid(), v.id, m.place_id, str(m.nome, 200), str(m.endereco, 300), str(m.tipo, 120), m.site ? str(m.site, 300) : null, m.telefone ? str(m.telefone, 40) : null, nowIso()]); novos++; }
+          const m = PL.mapa(p); if (!m.place_id || !PL.qualifica(m)) continue; achadas++;
+          try { await db.q(`INSERT INTO @varredura_achados (id, varredura_id, place_id, nome, endereco, tipo, site, telefone, avaliacao, avaliacoes, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [uid(), v.id, m.place_id, str(m.nome, 200), str(m.endereco, 300), str(m.tipo, 120), m.site ? str(m.site, 300) : null, m.telefone ? str(m.telefone, 40) : null, m.avaliacao, m.avaliacoes, nowIso()]); novos++; }
           catch (e) { if (!isUnique(e)) throw e; }
         }
         if (x.r.completa && prefixo) feitas++; else prefixo = false;
