@@ -7,6 +7,7 @@ const configurado = () => env('GOOGLE_PLACES_KEY').length > 20;
 const _deps = { fetch: (...a) => fetch(...a) };
 const BASICO = ['places.id', 'places.displayName', 'places.formattedAddress', 'places.googleMapsUri', 'places.businessStatus', 'places.primaryTypeDisplayName'];
 const CONTATO = ['places.websiteUri', 'places.nationalPhoneNumber'];
+const AVALIACAO = ['places.rating', 'places.userRatingCount'];
 const MAX_PAGINAS = 3; /* limite do Google: 20 por pagina, ate 60 por consulta */
 /* variacoes para a busca ampla: uma consulta so nunca passa de 60 resultados, entao o sistema repete a busca com termos proximos */
 const VARIACOES = [
@@ -37,7 +38,10 @@ async function pagina(q, fields, pageToken) {
   if (!r.ok) { const er = new Error((j.error && j.error.message) || 'Erro do Google Places.'); er.status = r.status; er.google = j.error && j.error.status; throw er; }
   return j;
 }
-const mapa = p => ({ place_id: String(p.id || ''), nome: (p.displayName && p.displayName.text) || '', endereco: p.formattedAddress || '', tipo: (p.primaryTypeDisplayName && p.primaryTypeDisplayName.text) || '', site: p.websiteUri || null, telefone: p.nationalPhoneNumber || null, maps: p.googleMapsUri || null, status: p.businessStatus || null });
+const mapa = p => ({ place_id: String(p.id || ''), nome: (p.displayName && p.displayName.text) || '', endereco: p.formattedAddress || '', tipo: (p.primaryTypeDisplayName && p.primaryTypeDisplayName.text) || '', site: p.websiteUri || null, telefone: p.nationalPhoneNumber || null, maps: p.googleMapsUri || null, status: p.businessStatus || null, avaliacao: typeof p.rating === 'number' ? p.rating : null, avaliacoes: Number(p.userRatingCount) || 0 });
+/* quem tem mais e melhores avaliacoes, site e telefone aparece primeiro. Nao e a nota do Google: e a ordem de quem vale a pena analisar */
+const pontuacao = m => (m.avaliacao || 0) * 10 + Math.min(m.avaliacoes, 300) / 300 * 40 + (m.site ? 10 : 0) + (m.telefone ? 10 : 0) + (m.status === 'OPERATIONAL' || !m.status ? 0 : -100);
+const ordenar = lista => lista.sort((a, b) => pontuacao(b) - pontuacao(a));
 /* uma consulta, todas as paginas (ate 60) */
 async function todasPaginas(q, fields) {
   const out = []; let token = null;
@@ -74,7 +78,7 @@ function locais({ cidade, estado, zona, bairros }) {
 }
 async function emLotes(itens, fn) { const out = []; for (let i = 0; i < itens.length; i += LOTE) out.push(...await Promise.all(itens.slice(i, i + LOTE).map(fn))); return out; }
 async function buscar({ consulta, cidade, estado, zona, bairros, contato, amplo }) {
-  const fields = BASICO.concat(contato ? CONTATO : []).concat(['nextPageToken']).join(',');
+  const fields = BASICO.concat(contato ? CONTATO.concat(AVALIACAO) : []).concat(['nextPageToken']).join(',');
   const ls = locais({ cidade, estado, zona, bairros }), todas = variacoes(consulta, amplo);
   /* varios locais: o total de consultas fica limitado, entao a busca ampla usa menos termos por local */
   const vs = ls.length > 1 ? todas.slice(0, Math.max(1, Math.floor(MAX_CONSULTAS / ls.length))) : todas;
@@ -82,7 +86,7 @@ async function buscar({ consulta, cidade, estado, zona, bairros, contato, amplo 
   const vistos = new Map(); let consultas = 0;
   const grupos = await emLotes(qs, q => todasPaginas(q, fields));
   grupos.forEach(g => { consultas += 1; g.forEach(p => { const m = mapa(p); if (m.place_id && !vistos.has(m.place_id)) vistos.set(m.place_id, m); }); });
-  return { lista: Array.from(vistos.values()), consultas, variacoes: qs.length, locais: ls.length, termos: vs.length };
+  return { lista: ordenar(Array.from(vistos.values())), consultas, variacoes: qs.length, locais: ls.length, termos: vs.length };
 }
 /* ---- campanhas de varredura: o plano (lista de consultas) sai do recorte salvo e a execucao respeita um teto de chamadas ----
    Uma "chamada" e uma requisicao ao Google (uma pagina de ate 20 resultados). Uma consulta custa de 1 a 3 chamadas. */
@@ -106,7 +110,7 @@ async function consultaOrcada(q, fields, orc) {
   }
   return { places: out, completa: true };
 }
-const camposVarredura = contato => BASICO.concat(contato ? CONTATO : []).concat(['nextPageToken']).join(',');
+const camposVarredura = contato => BASICO.concat(contato ? CONTATO.concat(AVALIACAO) : []).concat(['nextPageToken']).join(',');
 /* sugestao de bairros pela IA: so uma ajuda para quem opera. A pessoa confere e desmarca o que nao for da regiao antes de buscar */
 const SISTEMA_BAIRROS = 'Voce ajuda a montar buscas de empresas em cidades brasileiras. O usuario informa uma cidade e uma zona ou regiao dela (por exemplo Zona Leste, Zona Norte, Recife Antigo). Responda SOMENTE com um array JSON de strings, com no maximo 15 nomes de bairros que voce tem certeza que pertencem a essa regiao dessa cidade. Se a regiao nao existir como divisao conhecida da cidade, ou se voce nao tiver certeza, responda []. Nao invente nomes, nao repita, nao escreva explicacoes.';
 function lerBairros(txt) {
