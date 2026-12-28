@@ -699,10 +699,16 @@ function register(c) {
   });
   /* cancela rascunhos de WhatsApp que nao podem sair (sem telefone de celular, fixo, lista de saida, pediu para parar). Nada e enviado. Roda em lotes ate o prazo. */
   route('POST', '/api/admin/rascunhos/limpar-sem-whatsapp', adminOnly, async ({ db, user }) => {
-    await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE canal = 'whatsapp' AND direcao = 'saida' AND status = 'rascunho' AND empresa_id IN (SELECT id FROM @empresas WHERE telefone IS NULL OR TRIM(telefone) = '')`);
-    const ate = Date.now() + 40000, rows = await db.q(`SELECT m.id, m.empresa_id FROM @empresa_msgs m WHERE m.canal = 'whatsapp' AND m.direcao = 'saida' AND m.status = 'rascunho' ORDER BY m.created_at LIMIT 1500`);
+    const ate = Date.now() + 40000, rows = await db.q(`SELECT m.id, m.empresa_id, e.telefone, e.cons_whatsapp_numero, COALESCE(e.wa_invalido, 0) AS wa_invalido FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.canal = 'whatsapp' AND m.direcao = 'saida' AND m.status = 'rascunho' ORDER BY m.created_at LIMIT 5000`);
+    const semNumero = rows.filter(r => !(r.cons_whatsapp_numero || (r.telefone && wa.normTel(r.telefone))) || Number(r.wa_invalido) === 1).map(r => r.id);
     let canceladas = 0;
-    for (const r of rows) {
+    for (let i = 0; i < semNumero.length; i += 500) {
+      const lote = semNumero.slice(i, i + 500);
+      await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE status = 'rascunho' AND id IN (${lote.map((_, k) => '$' + (k + 1)).join(',')})`, lote);
+      canceladas += lote.length;
+    }
+    const restantes = rows.filter(r => !semNumero.includes(r.id));
+    for (const r of restantes) {
       if (Date.now() > ate) break;
       const e = await get(db, r.empresa_id);
       if (!(await podeContatar(db, e, 'whatsapp')).ok) { await db.q(`UPDATE @empresa_msgs SET status = 'cancelada' WHERE id = $1 AND status = 'rascunho'`, [r.id]); canceladas++; }
