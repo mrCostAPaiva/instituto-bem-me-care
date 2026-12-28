@@ -1266,7 +1266,7 @@ function register(c) {
           else { try { await enriquecerEmpresa(db, e, user); out.sites_lidos++; } catch (er) { await toca(db, e.id, `resumo_em = $1, resumo_modo = 'falhou', resumo_fonte = $2`, [nowIso(), String(er.message || 'falha').slice(0, 160)]); } }
           e = (await db.q(`SELECT * FROM @empresas WHERE id = $1`, [e.id]))[0];
         }
-        const r = await criarRascunho(db, e, 'whatsapp', user, { generico: true });
+        const r = await criarRascunho(db, e, 'whatsapp', user, {});
         out.criados++; if (r.generico) out.genericos++; if (!r.juiz.aprovado) out.reprovados_juiz++;
         /* a ordem da fila e por grupo; aqui se mostra a que grupo cada rascunho pertence e, se saiu generico mesmo com site ou Instagram, por que nao deu para ler */
         const gr = grupoDe(e); out.por_grupo[gr].criados++;
@@ -1369,7 +1369,7 @@ function register(c) {
       for (const canal of ['whatsapp', 'email']) {
         { const pc = await podeContatar(db, e, canal); if (!pc.ok) { if (canal === 'whatsapp') { await marcaSemWa(db, e, pc.motivo); await logRasc(db, 'rotina', e, 'pulado', { motivo: pc.motivo }); } continue; } }
         const ti = Date.now();
-        try { const rr = await criarRascunho(db, e, canal, null, { generico: true }); out.rascunhos++; await logRasc(db, 'rotina', e, rr.generico ? 'generico' : 'criado', { motivo: rr.motivo_generico, juiz_ok: rr.juiz.aprovado, ms: Date.now() - ti }); break; } catch (err) { await logRasc(db, 'rotina', e, 'falhou', { motivo: err.message, ms: Date.now() - ti }); if (err.extra && err.extra.codigo === 'sem_insta') { out.sem_insta_instituto = (out.sem_insta_instituto || 0) + 1; break; } if (err.extra && err.extra.codigo === 'sem_personalizacao') { out.sem_base = (out.sem_base || 0) + 1; continue; } out.erros++; }
+        try { const rr = await criarRascunho(db, e, canal, null, {}); out.rascunhos++; await logRasc(db, 'rotina', e, rr.generico ? 'generico' : 'criado', { motivo: rr.motivo_generico, juiz_ok: rr.juiz.aprovado, ms: Date.now() - ti }); break; } catch (err) { await logRasc(db, 'rotina', e, 'falhou', { motivo: err.message, ms: Date.now() - ti }); if (err.extra && err.extra.codigo === 'sem_insta') { out.sem_insta_instituto = (out.sem_insta_instituto || 0) + 1; break; } if (err.extra && err.extra.codigo === 'sem_personalizacao') { out.sem_base = (out.sem_base || 0) + 1; continue; } out.erros++; }
       }
     }
     // o que ainda resta (a rotina se encadeia enquanto houver trabalho e prazo)
