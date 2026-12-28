@@ -90,7 +90,7 @@ function amigoShell(tab, inner) {
 /* ---------- Painel da equipe: 5 areas, um menu so. Menu lateral no computador, barra inferior no celular, abas da area no topo ---------- */
 const ADM_AREAS = [
   { id: 'hoje', nome: 'Hoje', ic: 'sun', grupo: 'Operação', itens: [['resumo', 'Visão geral'], ['aprovar', 'Aprovar mensagens'], ['fila', 'Fila do dia']] },
-  { id: 'empresas', nome: 'Empresas', ic: 'building', grupo: 'Operação', itens: [['agente', 'Empresas'], ['rascunhos', 'Acompanhamento'], ['qualidade', 'Qualidade dos dados'], ['propensao', 'Propensão a doação'], ['funil', 'Funil'], ['varreduras', 'Campanhas'], ['interagir', 'Interagir nas redes'], ['envio', 'Enviar WhatsApp'], ['evidencias', 'Evidências de envio']] },
+  { id: 'empresas', nome: 'Empresas', ic: 'building', grupo: 'Operação', itens: [['agente', 'Empresas'], ['rascunhos', 'Acompanhamento'], ['qualidade', 'Qualidade dos dados'], ['propensao', 'Propensão a doação'], ['funil', 'Funil'], ['varreduras', 'Campanhas'], ['interagir', 'Interagir nas redes'], ['envio', 'Enviar WhatsApp'], ['evidencias', 'Evidências de envio'], ['radar', 'Radar de cadastro']] },
   { id: 'caixa', nome: 'Caixa', ic: 'inbox', grupo: 'Operação', itens: [['redes', 'Redes sociais'], ['mensagens', 'Mensagens']] },
   { id: 'comunidade', nome: 'Comunidade', ic: 'users', grupo: 'Gestão', itens: [['amigos', 'Amigos'], ['doacoes', 'Doações'], ['bens', 'Bens'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões']] },
   { id: 'sistema', nome: 'Sistema', ic: 'gear', grupo: 'Gestão', itens: [['ajustes', 'Ajustes'], ['dpo', 'Privacidade (DPO)'], ['auditoria', 'Auditoria']] }
@@ -1069,6 +1069,43 @@ async function vAdmEvidencias() {
   await desenha();
 }
 
+/* Radar de escala: a IA sugere o plano da cidade; a equipe ajusta, cria a campanha e inicia (a rotina avanca sozinha). */
+async function vAdmRadar() {
+  adminShell('radar', '<div class="sk"></div>');
+  const d = await api('GET', '/api/admin/radar/cobertura');
+  const linhas = d.cobertura.length ? d.cobertura.map(c => `<tr><td><b>${esc(c.cidade)}</b> <span class="small muted">${esc(c.estado)}</span></td><td>${c.campanhas}</td><td>${c.ativas}</td><td>${c.chamadas}</td><td>${c.achados}</td><td>${c.com_telefone}</td><td><b>${c.cadastradas}</b></td></tr>`).join('') : '<tr><td colspan="7" class="muted">Nenhuma campanha ainda. Comece por uma cidade abaixo.</td></tr>';
+  const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
+  adminShell('radar', `<div class="adm-hello"><div><h2>Radar de cadastro</h2><p>A IA sugere o plano de busca de uma cidade; você confere, cria a campanha e inicia. A rotina avança sozinha e cadastra só quem passa no critério de nota, avaliações, telefone e operação.</p></div></div>
+    <div class="ev-kpis"><div class="ev-kpi"><span>Empresas cadastradas pela busca</span><b>${d.total.cadastradas}</b></div><div class="ev-kpi"><span>Achados qualificados</span><b>${d.total.achados}</b></div><div class="ev-kpi"><span>Campanhas criadas</span><b>${d.total.campanhas}</b></div></div>
+    <div class="card"><h3>Nova cidade</h3>
+      <div class="grid2" style="margin-top:8px"><div><label class="f" for="rd_c">Cidade</label><input id="rd_c" maxlength="60" placeholder="ex.: Campinas"></div><div><label class="f" for="rd_e">Estado</label><select id="rd_e">${UFS.map(u => `<option value="${u}" ${u === 'SP' ? 'selected' : ''}>${u}</option>`).join('')}</select></div></div>
+      <label class="f" for="rd_r">Região (opcional)</label><input id="rd_r" maxlength="60" placeholder="ex.: Zona Sul">
+      <button class="btn btn-dark btn-block" id="rd_ia" type="button" style="margin-top:10px">Sugerir plano com IA</button>
+      <p class="err" id="rd_er" role="alert"></p>
+      <div id="rd_plano"></div></div>
+    <div class="card" style="margin-top:12px"><h3>Cobertura por cidade</h3><div style="overflow-x:auto"><table class="ev-tab" style="margin-top:8px"><thead><tr><th>Cidade</th><th>Campanhas</th><th>Ativas</th><th>Chamadas</th><th>Achados</th><th>Com telefone</th><th>Cadastradas</th></tr></thead><tbody>${linhas}</tbody></table></div></div>`);
+  $('#rd_ia').onclick = () => run($('#rd_ia'), async () => {
+    const p = await api('POST', '/api/admin/radar/planejar', { cidade: $('#rd_c').value, estado: $('#rd_e').value, regiao: $('#rd_r').value });
+    $('#rd_plano').innerHTML = `${p.aviso ? `<p class="small muted" style="margin-top:8px">${esc(p.aviso)}</p>` : ''}
+      <div class="card" style="margin-top:12px"><h3>Plano sugerido</h3>
+        <label class="f" for="rd_s">Segmentos (separe por vírgula)</label><textarea id="rd_s" rows="2">${esc(p.segmentos.join(', '))}</textarea>
+        <label class="f" for="rd_b">Bairros (separe por vírgula)</label><textarea id="rd_b" rows="3">${esc(p.bairros.join(', '))}</textarea>
+        <div class="grid2" style="margin-top:8px"><div><label class="f" for="rd_t">Teto de chamadas ao Google</label><input id="rd_t" type="number" min="1" max="20000" value="${p.sugestao.teto_chamadas}"></div><div style="align-self:end"><label class="chk"><input type="checkbox" id="rd_a" checked><span>Iniciar agora (a rotina avança sozinha)</span></label></div></div>
+        <p class="small muted" style="margin-top:6px">Critério de cadastro: nota 4,0 ou mais, 10 avaliações ou mais, telefone e operando.</p>
+        <p class="err" id="rd_er2" role="alert"></p>
+        <button class="btn btn-green btn-block" id="rd_go" type="button" style="margin-top:8px">Criar campanha</button></div>`;
+    $('#rd_go').onclick = () => run($('#rd_go'), async () => {
+      const segmentos = $('#rd_s').value.split(',').map(x => x.trim()).filter(Boolean);
+      const bairros = $('#rd_b').value.split(',').map(x => x.trim()).filter(Boolean);
+      const body = { nome: p.nome, segmentos, cidade: p.cidade, estado: p.estado, zona: p.regiao || '', bairros, teto_chamadas: Number($('#rd_t').value), contato: true, amplo: false };
+      const cr = await api('POST', '/api/admin/varreduras', body);
+      if ($('#rd_a').checked) await api('POST', `/api/admin/varreduras/${cr.id}/iniciar`, {});
+      toast($('#rd_a').checked ? 'Campanha criada e iniciada. A rotina avança sozinha.' : 'Campanha criada. Inicie em Campanhas quando quiser.');
+      await vAdmRadar();
+    }, $('#rd_er2'));
+  }, $('#rd_er'));
+}
+
 async function vAdmFunil() {
   adminShell('resumo', '<div class="sk"></div>');
   try {
@@ -1620,7 +1657,7 @@ async function route() {
     }
     if (p[0] === 'admin') {
       if (!need('admin')) return;
-      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, aprovar: vAdmAprovar, rascunhos: vAdmRascunhos, qualidade: vAdmQualidade, propensao: vAdmPropensao, dpo: vAdmDpo, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil, evidencias: vAdmEvidencias };
+      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, aprovar: vAdmAprovar, rascunhos: vAdmRascunhos, qualidade: vAdmQualidade, propensao: vAdmPropensao, dpo: vAdmDpo, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil, evidencias: vAdmEvidencias, radar: vAdmRadar };
       return await (V[t] || vAdmResumo)(p[2]);
     }
     vHome();
