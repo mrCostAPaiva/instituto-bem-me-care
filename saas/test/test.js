@@ -858,7 +858,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       qs.length = 0; r = await PL.buscar({ consulta: 'padaria', cidade: 'São Paulo', bairros: ['Mooca', 'Tatuapé', 'Penha'] });
       assert.deepStrictEqual(Array.from(new Set(qs)).sort(), ['padaria em Mooca, São Paulo', 'padaria em Penha, São Paulo', 'padaria em Tatuapé, São Paulo']); assert.strictEqual(r.locais, 3);
       qs.length = 0; const dez = Array.from({ length: 12 }, (_, i) => 'Bairro ' + i); r = await PL.buscar({ consulta: 'restaurante', cidade: 'São Paulo', bairros: dez, amplo: true });
-      assert(r.variacoes <= 24, 'total de consultas limitado'); assert.strictEqual(r.termos, 2); assert.strictEqual(r.locais, 12);
+      assert(r.variacoes <= 60, 'total de consultas limitado'); assert.strictEqual(r.termos, 5); assert.strictEqual(r.locais, 12);
     } finally { PL._deps.fetch = real; }
   });
   await t('places: IA sugere bairros so como ajuda: le so JSON valido, nao inventa quando nao sabe, exige admin e chave', async () => {
@@ -1237,6 +1237,18 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const dur = await call('POST', `/api/admin/empresa-msgs/${rd.j.id}/aprovar`, { mesmo_assim: true }, adm); assert.strictEqual(dur.s, 422, 'acima do tamanho nao passa nem assim');
     await call('PUT', '/api/admin/agente/config', { limite_dia: 20 }, adm);
   });
+  await t('detalhes do Google: busca telefone de quem ja tem boa nota; sem telefone continua fora da base', async () => {
+    const PL = require('../lib/places'), real = PL._deps.fetch, oldKey = process.env.GOOGLE_PLACES_KEY; let usado = null;
+    process.env.GOOGLE_PLACES_KEY = 'AIza-chave-de-teste-1234567890-abcdef';
+    PL._deps.fetch = async (u, o) => { usado = { u, fm: o.headers['x-goog-fieldmask'] }; return { ok: true, json: async () => ({ nationalPhoneNumber: '(11) 98888-7777', websiteUri: 'https://exemplo.com.br' }) }; };
+    try {
+      const d = await PL.detalhes('ABC123');
+      assert.strictEqual(d.telefone, '(11) 98888-7777'); assert.strictEqual(d.site, 'https://exemplo.com.br');
+      assert(usado.u.endsWith('/v1/places/ABC123') && usado.fm.includes('nationalPhoneNumber'), 'pede so telefone e site');
+      assert(PL.qualificaBase({ status: 'OPERATIONAL', avaliacao: 4.5, avaliacoes: 30 }), 'nota boa sem telefone ainda e qualificada na base');
+      assert(!PL.qualifica({ status: 'OPERATIONAL', avaliacao: 4.5, avaliacoes: 30, telefone: null }), 'sem telefone nao entra no cadastro');
+    } finally { PL._deps.fetch = real; if (oldKey === undefined) delete process.env.GOOGLE_PLACES_KEY; else process.env.GOOGLE_PLACES_KEY = oldKey; }
+  });
   await t('campanhas de varredura: estimativa antes, teto de chamadas que nunca estoura, retomar, achados sem repetir e parar', async () => {
     const PL = require('../lib/places'), real = PL._deps.fetch, oldKey = process.env.GOOGLE_PLACES_KEY; let chamadas = 0;
     process.env.GOOGLE_PLACES_KEY = 'AIza-chave-de-teste-1234567890-abcdef';
@@ -1545,7 +1557,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     g = (await call('GET', '/api/admin/retomadas', null, adm)).j; assert.strictEqual(g.itens.filter(x => [T[3], T[4]].includes(x.telefone)).length, 0);
   });
   await t('esquema do banco: mudou tabela, coluna ou indice? entao SCHEMA_V sobe (senao a producao fica sem a coluna e as telas dao erro 500)', async () => {
-    const SC = require('../lib/schema'); const ESPERADO = { v: '23', fp: '0b5e845ab8c6' };
+    const SC = require('../lib/schema'); const ESPERADO = { v: '24', fp: 'ab10310b07e6' };
     assert(SC.SCHEMA_V === ESPERADO.v && SC.fingerprint() === ESPERADO.fp, 'O esquema mudou (impressao ' + SC.fingerprint() + ', versao ' + SC.SCHEMA_V + '). Suba SCHEMA_V em lib/schema.js e atualize ESPERADO neste teste: a migracao so roda quando a versao sobe.');
     // um banco que ficou na versao anterior recebe as tabelas e colunas novas na proxima partida
     const db = await getDb(); await db.q(`DELETE FROM @config WHERE chave = 'schema_v'`); await db.q(`INSERT INTO @config (chave, valor) VALUES ('schema_v', '15')`);

@@ -11,7 +11,7 @@ async function grava(db, k, v) { await db.q(`DELETE FROM @config WHERE chave = $
 /* ROTINA CONTINUA: pode ser chamada com frequencia (agendador, botao ou a propria cadeia). Uma trava impede duas execucoes ao mesmo tempo e cada
    execucao respeita um prazo (a funcao da Vercel tem 60 s). O pipeline anda sozinho: varreduras iniciadas pelo dono, cadastro dos achados,
    leitura dos sites, rascunhos de WhatsApp (so rascunho: Juiz e aprovacao humana ficam como estao) e envio do que ja foi aprovado. */
-const PRAZO_MS = 50000, TRAVA_S = 90, CADEIA_MAX = 15;
+const PRAZO_MS = 50000, TRAVA_S = 90, CADEIA_MAX = 40;
 const vr = require('./varreduras');
 async function pegaTrava(db) {
   const r = (await db.q(`SELECT valor FROM @config WHERE chave = 'rot_trava'`))[0];
@@ -36,7 +36,7 @@ async function executar(db, origem, opts) {
   let restante = 0;
   try {
     const ate = ini + PRAZO_MS;
-    try { r.varreduras = await vr.rotina(db, ini + 18000); } catch (e) { console.error('rotina.varreduras', e && e.stack || e); r.varreduras = { erro: String(e && e.message || e).slice(0, 160) }; }
+    try { r.varreduras = await vr.rotina(db, ini + 30000); } catch (e) { console.error('rotina.varreduras', e && e.stack || e); r.varreduras = { erro: String(e && e.message || e).slice(0, 160) }; }
     for (const [k, fn] of [['empresas', () => emp.rotina(db, { ate })], ['redes', () => soc.rotina(db)]]) {
       try { r[k] = await fn(); } catch (e) { console.error('rotina.' + k, e && e.stack || e); r[k] = { erro: String(e && e.message || e).slice(0, 160) }; }
     }

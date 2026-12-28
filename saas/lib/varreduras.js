@@ -10,7 +10,7 @@ const PL = require('./places');
 const { isUnique } = require('./db');
 const uid = () => crypto.randomUUID(), nowIso = () => new Date().toISOString();
 const num = v => Number(v) || 0;
-const TETO_MAX = 2000, SEGMENTOS_MAX = 5, LOCK_MIN = 3;
+const TETO_MAX = 20000, SEGMENTOS_MAX = 12, LOCK_MIN = 3;
 const MAX_CHAMADAS_POR_CONSULTA = PL.MAX_PAGINAS;
 let _passo = null; // o passo de execucao, para a rotina em segundo plano usar o mesmo codigo da tela
 
@@ -141,7 +141,7 @@ function register(c) {
       for (const x of res) {
         if (x.e) { erro = x.e; prefixo = false; continue; }
         for (const p of x.r.places) {
-          const m = PL.mapa(p); if (!m.place_id || !PL.qualifica(m)) continue; achadas++;
+          const m = PL.mapa(p); if (!m.place_id || !PL.qualificaBase(m)) continue; achadas++;
           try { await db.q(`INSERT INTO @varredura_achados (id, varredura_id, place_id, nome, endereco, tipo, site, telefone, avaliacao, avaliacoes, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [uid(), v.id, m.place_id, str(m.nome, 200), str(m.endereco, 300), str(m.tipo, 120), m.site ? str(m.site, 300) : null, m.telefone ? str(m.telefone, 40) : null, m.avaliacao, m.avaliacoes, nowIso()]); novos++; }
           catch (e) { if (!isUnique(e)) throw e; }
         }
@@ -175,18 +175,32 @@ function register(c) {
 }
 /* ROTINA EM SEGUNDO PLANO: avanca a campanha que o dono iniciou (status "executando") ate o prazo, sem tela aberta.
    Nunca passa do teto gravado (o proprio passo confere) e para no primeiro erro do Google. */
+/* achados com boa nota que a busca nao trouxe telefone: uma consulta de detalhe cada, ate o prazo da rotina */
+async function enriquecer(db, ate) {
+  const out = { consultados: 0, com_telefone: 0 };
+  if (!PL.configurado()) return out;
+  const rows = await db.q(`SELECT id, place_id FROM @varredura_achados WHERE telefone IS NULL AND detalhes_em IS NULL ORDER BY created_at LIMIT 400`);
+  for (const a of rows) {
+    if (Date.now() > ate) break;
+    let d; try { d = await PL.detalhes(a.place_id); } catch (e) { console.error('varredura.detalhes', e.status, String(e.message).slice(0, 160)); break; }
+    await db.q(`UPDATE @varredura_achados SET telefone = $1, site = COALESCE(site, $2), detalhes_em = $3 WHERE id = $4`, [d.telefone ? str(d.telefone, 40) : null, d.site ? str(d.site, 300) : null, nowIso(), a.id]);
+    out.consultados++; if (d.telefone) out.com_telefone++;
+  }
+  return out;
+}
 async function rotina(db, ate) {
   const out = { passos: 0, achadas: 0, executando: 0 };
   if (!_passo || !PL.configurado()) return out;
-  const vs = await db.q(`SELECT id FROM @varreduras WHERE status = 'executando' ORDER BY atualizada_em LIMIT 3`);
+  const vs = await db.q(`SELECT id FROM @varreduras WHERE status = 'executando' ORDER BY atualizada_em LIMIT 6`);
   for (const v of vs) {
-    for (let k = 0; k < 40 && Date.now() < ate; k++) {
+    for (let k = 0; k < 200 && Date.now() < ate; k++) {
       let r; try { r = await _passo(db, null, v.id); } catch (e) { console.error('rotina.varredura', e && e.message); break; }
       if (!r.feito) break;
       out.passos++; out.achadas += r.achadas || 0;
       if (r.campanha.status !== 'executando') break;
     }
   }
+  out.telefones = await enriquecer(db, ate);
   out.executando = num((await db.q(`SELECT COUNT(*) AS c FROM @varreduras WHERE status = 'executando'`))[0].c);
   return out;
 }

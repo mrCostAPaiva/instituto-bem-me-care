@@ -1303,7 +1303,7 @@ function register(c) {
     // 0) cadastro automatico dos achados das campanhas de varredura que o dono iniciou (cadastrar nao e contatar: o contato segue as mesmas travas)
     out.cadastradas = 0;
     if (cg.ag_cadastro_auto !== '0') {
-      const ach = await db.q(`SELECT a.place_id, a.nome, a.site, a.telefone, a.endereco, v.cidade, v.estado, v.nome AS camp FROM @varredura_achados a JOIN @varreduras v ON v.id = a.varredura_id WHERE v.iniciada_em IS NOT NULL AND NOT EXISTS (SELECT 1 FROM @empresas e WHERE e.place_id = a.place_id) ORDER BY a.created_at LIMIT 200`);
+      const ach = await db.q(`SELECT a.place_id, a.nome, a.site, a.telefone, a.endereco, v.cidade, v.estado, v.nome AS camp FROM @varredura_achados a JOIN @varreduras v ON v.id = a.varredura_id WHERE v.iniciada_em IS NOT NULL AND a.telefone IS NOT NULL AND NOT EXISTS (SELECT 1 FROM @empresas e WHERE e.place_id = a.place_id) ORDER BY a.created_at LIMIT 1000`);
       for (const a of ach) { if (Date.now() > ate - 20000) break; try { await cadastrarEmpresa(db, null, { nome: a.nome, cidade: a.cidade || '', origem: 'google_places', place_id: a.place_id, endereco: a.endereco || '', uf: a.estado || '', site: a.site || '', telefone: a.telefone || '', nota: 'Campanha: ' + a.camp }); out.cadastradas++; } catch (err) { if (!(err && err.status === 409)) out.erros++; } }
     }
     // 1) le o site oficial das empresas ainda nao analisadas, em rodadas ate o prazo (nova tentativa so apos 7 dias se falhou)
