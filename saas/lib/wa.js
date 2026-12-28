@@ -8,11 +8,11 @@ const VARIANTES = ['recente', 'anterior', 'personalizada', 'sem'];
 const templateNome = v => PREFIXO() + '_' + (VARIANTES.includes(v) ? v : 'sem');
 const limpaParam = s => String(s || '').replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 300);
 
-// telefone brasileiro em digitos com DDI 55; null se nao parece valido
+// telefone brasileiro em digitos com DDI 55, so celular (DDD + 9 + 8 digitos); null se for fixo ou nao parecer valido
 function normTel(v) {
   let d = String(v || '').replace(/\D/g, '');
   if (d.length === 10 || d.length === 11) d = '55' + d;
-  return d.length >= 12 && d.length <= 13 && d.startsWith('55') ? d : null;
+  return d.length === 13 && d.startsWith('55') && d[4] === '9' ? d : null;
 }
 async function graph(corpo) {
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 15000);

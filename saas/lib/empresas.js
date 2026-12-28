@@ -245,7 +245,7 @@ function register(c) {
       if (cn.length < 3) throw bad('Informe o nome do responsável pelo contato.');
       if (!emailOk(email)) throw bad('Informe um e-mail válido.');
     } else if (email && !emailOk(email)) throw bad('E-mail inválido.');
-    if (body.telefone && !tel) throw bad('Informe um telefone com DDD.');
+    if (body.telefone && !tel) throw bad('Informe um celular com DDD (fixo não recebe WhatsApp).');
     let site = null; if (body.site) { site = ag.normSite(body.site); if (!site) throw bad('O endereço do site não é válido.'); }
     let cnpj = null; if (body.cnpj) { const d = docs.parse(body.cnpj); if (!d || d.tipo !== 'CNPJ') throw bad('O CNPJ informado não é válido.'); cnpj = d.numero; }
     return { nome, contato_nome: cn || null, contato_cargo: str(body.contato_cargo, 80) || null, email: email || null, telefone: tel, site, cidade: str(body.cidade, 80) || null, categoria: str(body.categoria, 80) || null, cnpj, campanha: str(body.campanha, 80) || null };

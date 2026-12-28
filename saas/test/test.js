@@ -373,6 +373,12 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
 
   /* ---------- Agente de Empresas Amigas ---------- */
   const AG = require('../lib/agente'), WA = require('../lib/wa'), EMP = require('../lib/empresas'), { getDb } = require('../lib/db');
+  await t('wa: normTel so aceita celular (DDD + 9 + 8 digitos), fixo vira null', async () => {
+    assert.strictEqual(WA.normTel('11 98888-7766'), '5511988887766');
+    assert.strictEqual(WA.normTel('(11) 3000-1111'), null, 'fixo (8 digitos, sem o 9) nao recebe WhatsApp');
+    assert.strictEqual(WA.normTel('0800 123'), null);
+    assert.strictEqual(WA.normTel(''), null);
+  });
   let emp1, emp2, conviteCod;
   const htmlSite = '<html><head><title>Padaria Boa Massa</title><meta name="description" content="Padaria artesanal na Mooca com projeto social de doação de pães."></head><body><h1>Padaria Boa Massa</h1><p>Nosso projeto social de voluntariado apoia a comunidade.</p><a href="https://www.instagram.com/boamassa">insta</a></body></html>';
   const fakeSite = html => async () => ({ status: 200, ok: true, headers: { get: k => (k.toLowerCase() === 'content-type' ? 'text/html; charset=utf-8' : null) }, arrayBuffer: async () => Buffer.from(html) });
@@ -821,11 +827,11 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
   });
   await t('places: cadastro do Google nao falha por telefone invalido nem por site/telefone de filial; mesmo place_id continua barrado', async () => {
     const base = { cidade: 'São Paulo', origem: 'google_places' };
-    const a = await call('POST', '/api/admin/empresas', Object.assign({ nome: 'Rede Unidade 1', telefone: '11 3000-1111', site: 'https://redeunidade.com.br', place_id: 'PLX1' }, base), adm); assert.strictEqual(a.s, 200);
-    const b = await call('POST', '/api/admin/empresas', Object.assign({ nome: 'Rede Unidade 2', telefone: '11 3000-1111', site: 'https://redeunidade.com.br/mooca', place_id: 'PLX2' }, base), adm); assert.strictEqual(b.s, 200, 'filial com mesmo site/telefone entra');
+    const a = await call('POST', '/api/admin/empresas', Object.assign({ nome: 'Rede Unidade 1', telefone: '11 93000-1111', site: 'https://redeunidade.com.br', place_id: 'PLX1' }, base), adm); assert.strictEqual(a.s, 200);
+    const b = await call('POST', '/api/admin/empresas', Object.assign({ nome: 'Rede Unidade 2', telefone: '11 93000-1111', site: 'https://redeunidade.com.br/mooca', place_id: 'PLX2' }, base), adm); assert.strictEqual(b.s, 200, 'filial com mesmo site/telefone entra');
     const c = await call('POST', '/api/admin/empresas', Object.assign({ nome: 'Disque Pizza', telefone: '0800 123', site: 'sem ponto', place_id: 'PLX3' }, base), adm); assert.strictEqual(c.s, 200); assert(/sem telefone e site/.test(c.j.aviso));
     const d = await call('POST', '/api/admin/empresas', Object.assign({ nome: 'Rede Unidade 1', place_id: 'PLX1' }, base), adm); assert.strictEqual(d.s, 409);
-    const m = await call('POST', '/api/admin/empresas', { nome: 'Manual Dup', telefone: '11 3000-1111' }, adm); assert.strictEqual(m.s, 409, 'cadastro manual segue com a checagem de duplicidade');
+    const m = await call('POST', '/api/admin/empresas', { nome: 'Manual Dup', telefone: '11 93000-1111' }, adm); assert.strictEqual(m.s, 409, 'cadastro manual segue com a checagem de duplicidade');
   });
   await t('places: paginacao ate 60, busca ampla com variacoes e deduplicacao por place_id', async () => {
     const PL = require('../lib/places'); const real = PL._deps.fetch; const corpos = [];
