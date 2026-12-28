@@ -434,7 +434,7 @@ function register(c) {
   route('PUT', '/api/admin/agente/config', adminOnly, async ({ db, user, body }) => {
     const out = {};
     if (body.fase !== undefined) { if (!['piloto', 'gradual', 'expansao'].includes(body.fase)) throw bad('Fase inválida.'); out.ag_fase = body.fase; }
-    if (body.limite_dia !== undefined) { const n = Number(body.limite_dia); if (!Number.isInteger(n) || n < 1 || n > 500) throw bad('O limite diário deve estar entre 1 e 500.'); out.ag_limite_dia = String(n); }
+    if (body.limite_dia !== undefined) { const n = Number(body.limite_dia); if (!Number.isInteger(n) || n < 1 || n > 1000) throw bad('O limite diário deve estar entre 1 e 1000.'); out.ag_limite_dia = String(n); }
     if (body.faq_auto !== undefined) out.ag_faq_auto = body.faq_auto ? '1' : '0';
     if (body.retencao_dias !== undefined) { const n = Number(body.retencao_dias); if (!Number.isInteger(n) || n < 30 || n > 3650) throw bad('A retenção deve estar entre 30 e 3650 dias.'); out.ag_retencao_dias = String(n); }
     if (body.auto !== undefined) out.ag_auto = body.auto ? '1' : '0';
