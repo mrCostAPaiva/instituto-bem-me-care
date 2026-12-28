@@ -52,7 +52,7 @@ async function todasPaginas(q, fields) {
   }
   return out;
 }
-const MAX_BAIRROS = 12, MAX_CONSULTAS = 24, LOTE = 6;
+const MAX_BAIRROS = 12, MAX_CONSULTAS = 60, LOTE = 12;
 /* nome de bairro/zona aceito: texto curto, sem marcacao. Evita lixo e texto estranho dentro da consulta ao Google */
 function limpaNome(s) {
   const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -90,7 +90,7 @@ async function buscar({ consulta, cidade, estado, zona, bairros, contato, amplo 
 }
 /* ---- campanhas de varredura: o plano (lista de consultas) sai do recorte salvo e a execucao respeita um teto de chamadas ----
    Uma "chamada" e uma requisicao ao Google (uma pagina de ate 20 resultados). Uma consulta custa de 1 a 3 chamadas. */
-const MAX_PLANO = 400;
+const MAX_PLANO = 2000;
 function plano({ segmentos, cidade, estado, zona, bairros, amplo, brasil }) {
   let ls = (!ufDe(estado) && !String(cidade || '').trim()) ? (brasil ? ['Brasil'] : []) : locais({ cidade, estado, zona, bairros });
   ls = ls.filter(Boolean);
@@ -113,7 +113,19 @@ async function consultaOrcada(q, fields, orc) {
 const camposVarredura = () => BASICO.concat(CONTATO, AVALIACAO, ['nextPageToken']).join(',');
 const NOTA_MINIMA = 4, AVALIACOES_MINIMAS = 10;
 /* so entra na base quem tem telefone, opera e tem boa avaliacao no Google com volume suficiente */
-const qualifica = m => !!m.telefone && (!m.status || m.status === 'OPERATIONAL') && m.avaliacao >= NOTA_MINIMA && m.avaliacoes >= AVALIACOES_MINIMAS;
+const qualificaBase = m => (!m.status || m.status === 'OPERATIONAL') && m.avaliacao >= NOTA_MINIMA && m.avaliacoes >= AVALIACOES_MINIMAS;
+const qualifica = m => !!m.telefone && qualificaBase(m);
+/* telefone que nao veio na busca: uma consulta de detalhe por estabelecimento (so para quem ja passou da nota) */
+async function detalhes(placeId) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 15000); let r;
+  try {
+    r = await _deps.fetch('https://places.googleapis.com/v1/places/' + encodeURIComponent(placeId), { method: 'GET', signal: ac.signal,
+      headers: { 'x-goog-api-key': env('GOOGLE_PLACES_KEY'), 'x-goog-fieldmask': 'nationalPhoneNumber,websiteUri' } });
+  } catch (e) { const er = new Error('Falha de rede com o Google.'); er.status = 0; throw er; } finally { clearTimeout(t); }
+  let j = {}; try { j = await r.json(); } catch (e) { /* sem corpo */ }
+  if (!r.ok) { const er = new Error((j.error && j.error.message) || 'Erro do Google Places.'); er.status = r.status; er.google = j.error && j.error.status; throw er; }
+  return { telefone: j.nationalPhoneNumber || null, site: j.websiteUri || null };
+}
 /* sugestao de bairros pela IA: so uma ajuda para quem opera. A pessoa confere e desmarca o que nao for da regiao antes de buscar */
 const SISTEMA_BAIRROS = 'Voce ajuda a montar buscas de empresas em cidades brasileiras. O usuario informa uma cidade e uma zona ou regiao dela (por exemplo Zona Leste, Zona Norte, Recife Antigo). Responda SOMENTE com um array JSON de strings, com no maximo 15 nomes de bairros que voce tem certeza que pertencem a essa regiao dessa cidade. Se a regiao nao existir como divisao conhecida da cidade, ou se voce nao tiver certeza, responda []. Nao invente nomes, nao repita, nao escreva explicacoes.';
 function lerBairros(txt) {
@@ -134,7 +146,7 @@ function register(c) {
     if (!cidade) throw bad('Informe a cidade, por exemplo "São Paulo".');
     if (!estado) throw bad('Escolha o estado da cidade.');
     if (!zona) throw bad('Informe a zona ou região, por exemplo "Zona Leste".');
-    if (await limited(db, 'places-bairros:' + (user && user.id || 'adm'), 20, 3600)) throw new HttpError(429, 'Limite de 20 sugestões de bairros por hora.');
+    if (await limited(db, 'places-bairros:' + (user && user.id || 'adm'), 100, 3600)) throw new HttpError(429, 'Limite de 100 sugestões de bairros por hora.');
     let bairros;
     try { bairros = await sugerirBairros(cidade, zona, estado); }
     catch (e) { throw e && e.code === 'CHAT_OFF' ? bad('A IA ainda não está conectada (falta ANTHROPIC_API_KEY na Vercel). Digite a região no campo e busque assim mesmo.') : new HttpError(502, 'Não foi possível pedir a sugestão agora. Tente de novo ou digite a região no campo.'); }
@@ -146,7 +158,7 @@ function register(c) {
     const consulta = str(body.consulta, 80), cidade = str(body.cidade, 60), estado = ufDe(body.estado), zona = str(body.zona, 60), bairros = listaBairros(body.bairros);
     if (consulta.length < 3) throw bad('Descreva o tipo de empresa, por exemplo "padaria" ou "clínica de fisioterapia".');
     if (!estado) throw bad('Escolha o estado: cidades de mesmo nome existem em estados diferentes.');
-    if (await limited(db, 'places:' + (user && user.id || 'adm'), 30, 3600)) throw new HttpError(429, 'Limite de 30 buscas por hora para controlar o custo da chave.');
+    if (await limited(db, 'places:' + (user && user.id || 'adm'), 200, 3600)) throw new HttpError(429, 'Limite de 200 buscas por hora.');
     let achados;
     try { achados = await buscar({ consulta, cidade, estado, zona, bairros, contato: body.contato === true, amplo: body.amplo === true }); }
     catch (e) {
@@ -161,4 +173,4 @@ function register(c) {
     return { total: lista.length, variacoes: achados.variacoes, locais: achados.locais, amplo: body.amplo === true, resultados: lista.map(a => Object.assign({}, a, { ja_cadastrada: cad[a.place_id] || null })) };
   });
 }
-module.exports = { register, buscar, plano, consultaOrcada, camposVarredura, qualifica, mapa, emLotes, LOTE, MAX_PAGINAS, ufDe, UFS, NOME_UF, configurado, variacoes, locais, listaBairros, lerBairros, _deps };
+module.exports = { register, buscar, plano, consultaOrcada, camposVarredura, qualifica, qualificaBase, detalhes, mapa, emLotes, LOTE, MAX_PAGINAS, ufDe, UFS, NOME_UF, configurado, variacoes, locais, listaBairros, lerBairros, _deps };
