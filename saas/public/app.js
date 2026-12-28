@@ -1573,7 +1573,7 @@ async function vAdmAgente(id) {
   $('#cfga').onclick = async () => {
     const c = await api('GET', '/api/admin/agente/config'), cf = c.config, cr = c.criterios, rt = await api('GET', '/api/admin/agente/retencao');
     sheet('Ajustes do agente', `<form id="fc" novalidate><label class="f" for="a_f">Fase</label><select id="a_f">${[['piloto', 'Piloto (poucas empresas, tudo revisado)'], ['gradual', 'Gradual'], ['expansao', 'Expansão']].map(o => `<option value="${o[0]}" ${cf.ag_fase === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>
-    <label class="f" for="a_l">Limite diário de primeiros contatos no WhatsApp</label><input id="a_l" type="number" min="1" max="500" value="${esc(cf.ag_limite_dia || '20')}">
+    <label class="f" for="a_l">Limite diário de primeiros contatos no WhatsApp</label><input id="a_l" type="number" min="1" max="3000" value="${esc(cf.ag_limite_dia || '20')}">
     <label class="chk" style="margin-top:10px"><input type="checkbox" id="a_q" ${cf.ag_faq_auto === '0' ? '' : 'checked'}><span>A IA responde dúvidas frequentes sozinha (desmarcado: tudo vai para a equipe)</span></label>
     <label class="f" for="a_wm">Envio de WhatsApp</label><select id="a_wm"><option value="assistido" ${(cf.ag_wa_modo || 'assistido') !== 'api' ? 'selected' : ''}>Assistido: a equipe envia com um toque (não precisa de API)</option><option value="api" ${cf.ag_wa_modo === 'api' ? 'selected' : ''}>Automático pela API da Meta (exige token e modelos aprovados)</option></select>
     <label class="f" for="a_ii">@ oficial do Instagram do Instituto (citado na mensagem)</label><input id="a_ii" maxlength="31" placeholder="@institutobemmecare" value="${esc(cf.ag_insta_instituto || '')}">
