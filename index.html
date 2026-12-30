@@ -502,8 +502,6 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
 .hvid figcaption{position:absolute;left:-28px;top:44px;display:flex;align-items:center;gap:10px;max-width:220px;background:var(--gold);color:var(--ink);border-radius:16px;padding:10px 14px;box-shadow:0 18px 36px -16px rgba(0,0,0,.6);pointer-events:none;text-align:left}
 .hvid figcaption b{font:800 34px/1 var(--serif)}
 .hvid figcaption span{font:700 11.5px/1.3 var(--sans)}
-.prova{margin:14px 0 0;max-width:320px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:999px;padding:9px 18px;font-size:13px;text-align:center}
-.prova[hidden]{display:none}.prova b{color:var(--gold)}.prova small{display:block;color:#b9cade;font-size:11px}
 @media(min-width:900px){
   .hero-in{grid-template-columns:minmax(0,1fr) 340px;gap:64px;align-items:center;padding-top:112px;padding-bottom:44px}
   .hero h1{font-size:clamp(42px,4.3vw,62px)}
@@ -521,29 +519,6 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
 .paths small{display:block;font:700 10.5px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .paths b{font:700 17px var(--serif)}
 @media(min-width:760px){.facts .wrap,.paths .wrap{grid-template-columns:repeat(3,1fr);gap:24px}}
-/* ===== Residencial Sênior ===== */
-.resi{background:#FFFBF6;padding:72px 0;color:#233a36}
-.resi-head{display:grid;gap:32px;align-items:center}
-.resi-logo{display:block;width:112px;height:auto;margin-bottom:14px}
-.resi h2{font:800 clamp(28px,4vw,42px)/1.1 var(--serif);color:#233a36;margin:0 0 14px}
-.resi h2 em{display:block;font-style:normal;color:#B74D6F}
-.resi-lead{font-size:18px;margin:0 0 8px;max-width:44ch}
-.resi-note{font-size:13.5px;color:#5b6b67;margin:0 0 20px}
-.resi-cta{display:flex;flex-wrap:wrap;gap:10px}
-.btn-rose{background:#B74D6F;color:#fff}.btn-line{background:transparent;color:#356258;border:1.5px solid #356258}
-.resi figure{margin:0;position:relative}
-.resi figure img{display:block;width:100%;height:auto;border-radius:28px}
-.resi figcaption{position:absolute;right:14px;bottom:10px;font-size:11px;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.7)}
-.resi-num{list-style:none;margin:40px 0;padding:24px 0;display:grid;grid-template-columns:1fr 1fr;gap:22px;border-top:1px solid #eaded2;border-bottom:1px solid #eaded2}
-.resi-num b{display:block;font:800 34px/1.1 var(--serif);color:#356258}.resi-num span{font-size:14px;color:#5b6b67}
-.resi-grid{display:grid;gap:14px}
-.resi-grid article{background:#fff;border:1px solid #eee3d8;border-radius:20px;padding:20px}
-.resi-grid h3{font:700 17px var(--serif);color:#233a36;margin:0 0 8px}
-.resi-grid p{margin:0;font-size:14.5px;line-height:1.55;color:#5b6b67}
-.resi-small{margin:18px 0 0;font-size:12.5px;color:#7a8884}
-@media(min-width:760px){.resi-num{grid-template-columns:repeat(4,1fr)}.resi-grid{grid-template-columns:repeat(2,1fr)}}
-@media(min-width:900px){.resi-head{grid-template-columns:.9fr 1.1fr;gap:56px}.resi-grid{grid-template-columns:repeat(3,1fr)}}
-
 .hero h1{max-width:none}
 @media(min-width:900px){
   .hero-in{grid-template-columns:minmax(0,1fr) 420px;gap:48px}
@@ -575,49 +550,95 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
 body .bmc-fab{transform:scale(.72);transform-origin:bottom right}
 @media(max-width:899px){body .bmc-fab{transform:scale(.55)}}
 
-/* ===== hero em três colunas e quadro de doações ===== */
+/* ===== hero em duas colunas + banner rotativo de doações ===== */
 .stat{display:flex;align-items:center;gap:14px;margin:0 0 18px}
 .stat b{font:800 44px/1 var(--serif);color:var(--gold)}
 .stat span{font:700 13.5px/1.35 var(--sans);color:#fff;border-left:2px solid rgba(255,255,255,.22);padding-left:14px}
 .ask{display:inline-flex;align-items:center;gap:10px;margin-top:14px;min-height:46px;padding:0 20px;border:1.5px solid rgba(255,255,255,.35);border-radius:999px;text-decoration:none}
 .ask:hover{background:rgba(255,255,255,.1)}
-.hvid figcaption{position:static;display:block;width:auto;max-width:none;margin-top:12px;background:none;box-shadow:none;padding:0;text-align:center;color:#b9cade;font:600 13px var(--sans)}
-.prova{margin:0 auto;width:100%;max-width:360px;background:#fff;border:0;color:var(--ink);border-radius:24px;padding:18px;text-align:left;font-size:14px;box-shadow:0 30px 60px -28px rgba(0,0,0,.7)}
-.pv-top{display:flex;align-items:center;gap:9px;margin:0 0 12px;font:800 11.5px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--blue)}
-.pv-dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(132,168,68,.2)}
-.pv-sum{display:grid;grid-template-columns:1.3fr 1fr;gap:8px}
-.pv-sum div{background:var(--mist);border-radius:14px;padding:10px 12px}
-.pv-sum b{display:block;font:800 18px/1.2 var(--serif);color:var(--blue);white-space:nowrap}
-.pv-sum span{font-size:11px;color:var(--muted)}
-#pv-lista{list-style:none;margin:8px 0 0;padding:0}
-#pv-lista li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
-#pv-lista .pv-av{flex:none;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--deep);color:var(--gold);font:700 13px var(--serif);font-style:normal}
-#pv-lista div{flex:1;min-width:0}
-#pv-lista b{display:block;font:700 13.5px var(--sans);color:var(--ink);white-space:nowrap}
-#pv-lista div span{font-size:11.5px;color:var(--muted)}
-#pv-lista strong{font:700 14px var(--serif);color:var(--ink);white-space:nowrap}
-.pv-foot{margin:10px 0;font-size:11px;line-height:1.4;color:var(--muted)}
-.pv-go{display:flex;justify-content:center;width:100%;min-height:44px}
+.hvid figcaption{position:static;display:block;width:auto;max-width:none;margin-top:10px;background:none;box-shadow:none;padding:0;text-align:center;color:#b9cade;font:600 13px var(--sans)}
 body .bmc-fab{transition:opacity .25s}
 body.hero-on .bmc-fab{opacity:0;pointer-events:none}
+.prova{position:relative;min-width:0;width:100%;max-width:none;margin:0;text-align:left;font-size:14px;box-shadow:none;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:22px;padding:14px 16px 12px;color:#fff;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);overflow:hidden}
+.prova[hidden]{display:none}
+.pv-row{display:grid;gap:12px}
+.pv-sum{margin:0}.pv-sum p span{color:#cfdceb}
+.pv-top{display:flex;align-items:center;gap:9px;margin:0 0 4px;font:800 11px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.pv-dot{width:8px;height:8px;border-radius:50%;background:#9CCB55;animation:pvpulse 2s infinite}
+@keyframes pvpulse{0%{box-shadow:0 0 0 0 rgba(156,203,85,.6)}100%{box-shadow:0 0 0 9px rgba(156,203,85,0)}}
+.pv-sum p{margin:0;font:600 13px var(--sans);color:#cfdceb}
+.pv-sum p b{font:800 19px var(--serif);color:#fff;white-space:nowrap}
+.pv-palco{min-width:0;min-height:60px;display:flex;align-items:center;background:#fff;color:var(--ink);border-radius:16px;padding:9px 14px;overflow:hidden}
+.pv-item{display:flex;align-items:center;gap:12px;width:100%}
+.pv-av{flex:none;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--deep);color:var(--gold);font:700 15px var(--serif);font-style:normal}
+.pv-quem{flex:1;min-width:0}
+.pv-quem b{display:block;font:700 15px var(--sans);white-space:nowrap}
+.pv-quem span{font-size:12px;color:var(--muted)}
+.pv-item strong{font:800 18px var(--serif);color:var(--blue);white-space:nowrap}
+.pv-acoes{display:flex;align-items:center;gap:8px}
+.pv-go{flex:1;justify-content:center;display:flex;align-items:center;min-height:44px;white-space:nowrap}
+.pv-pausa{flex:none;width:44px;height:44px;border-radius:50%;border:1.5px solid rgba(255,255,255,.35);background:none;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.pv-pausa:hover{background:rgba(255,255,255,.12)}
+.pv-foot{margin:8px 0 0;font-size:11px;color:#b9cade}
+.pv-tempo{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--gold);transform-origin:left;transform:scaleX(0)}
 @media(min-width:900px){
-  .hero-in{grid-template-columns:minmax(0,1fr) 270px;gap:36px}
+  .hero-in{grid-template-columns:minmax(0,1fr) 270px;gap:24px 48px}
   .hero-side{padding-left:0;align-items:center}
-  .hvid{width:clamp(220px,calc((100svh - 220px) * .5625),270px)}
-  .hero-in.com-prova .prova{grid-column:1/-1;max-width:none}
-}
-@media(min-width:1200px){
-  .hero-in.com-prova{grid-template-columns:minmax(0,1fr) 250px 300px;gap:32px}
-  .hero-in.com-prova .prova{grid-column:auto;max-width:300px}
-  .hero-in.com-prova .hvid{width:250px}
-  .hero-in.com-prova h1{font-size:clamp(40px,min(3.7vw,8vh),56px)}
-  .hero-in.com-prova h1 em{font-size:.9em}
+  .hvid{width:clamp(200px,calc((100svh - 260px) * .5625),270px)}
+  .prova{grid-column:1/-1}
+  .pv-row{grid-template-columns:auto minmax(0,1fr) auto;gap:22px;align-items:center}
+  .pv-go{flex:none;padding-inline:22px}
 }
 @media(min-width:900px) and (max-height:760px){
-  .stat{margin-bottom:10px}.stat b{font-size:34px}
-  .ask{margin-top:8px;min-height:38px}
-  #pv-lista li{padding:5px 0}.pv-foot{margin:6px 0}.prova{padding:14px}.pv-sum div{padding:7px 10px}
+  .hero-in{padding-top:92px;padding-bottom:10px;row-gap:8px}
+  .hero h1{font-size:clamp(34px,min(3.6vw,6.6vh),46px)}
+  .hero .sub{font-size:14.5px;max-width:74ch;line-height:1.45}
+  .hero-main{display:flex;flex-direction:column;align-items:flex-start}.hero-main>.give-box{width:100%}
+  .eyebrow{margin-bottom:6px}.hero .sub{margin:8px 0 10px}
+  .stat{display:none}
+  .ask{margin-top:8px;min-height:36px}
+  .hvid{width:200px}.hvid figcaption{margin-top:6px}
+  .prova{padding:8px 16px 9px}.pv-palco{min-height:48px;padding:4px 12px}.pv-av{width:34px;height:34px}.pv-foot{margin-top:2px;line-height:1.3}
+  .give-box{padding:10px 14px}.gb-v a{min-height:36px}.gb-go{min-height:40px}.gb-s{margin-top:4px}
 }
+
+/* ===== o que a doação mantém ===== */
+.mantem{background:linear-gradient(180deg,#F3F6FA,#FBF8F2);padding:80px 0;position:relative;overflow:hidden}
+.mt-head{max-width:640px;margin-bottom:34px}
+.mt-head .eyebrow{color:#8a6420}
+.mt-head h2{font:800 clamp(30px,4.6vw,52px)/1.08 var(--serif);letter-spacing:-.025em;color:var(--ink);margin:0 0 14px}
+.mt-head h2 em{font-style:normal;color:var(--blue)}
+.mt-head p{font-size:17px;line-height:1.6;color:var(--muted);margin:0}
+.bento{display:grid;gap:16px}
+.bt{--x:50%;--y:0%;position:relative;isolation:isolate;display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:28px;padding:26px;overflow:hidden;transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s}
+.bt::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(340px circle at var(--x) var(--y),var(--luz,rgba(130,185,251,.2)),transparent 70%);opacity:0;transition:opacity .35s}
+.bt:hover{transform:translateY(-4px);box-shadow:0 30px 50px -30px rgba(11,35,56,.45)}
+.bt:hover::before{opacity:1}
+.bt-ic{width:56px;height:56px;border-radius:18px;display:flex;align-items:center;justify-content:center;background:var(--tom,#E8F1FC);color:var(--cor,#2E4E75);margin-bottom:18px}
+.bt-ic svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.bt h3{font:800 clamp(20px,2vw,25px)/1.2 var(--serif);color:var(--ink);margin:0 0 10px}
+.bt p{font-size:15.5px;line-height:1.65;color:var(--muted);margin:0;max-width:52ch}
+.bt-saude{background:var(--deep);border-color:var(--deep);--luz:rgba(220,177,100,.28);--tom:rgba(220,177,100,.16);--cor:var(--gold)}
+.bt-saude h3{color:#fff;font-size:clamp(24px,3vw,36px)}.bt-saude p{color:#cfdceb;font-size:17px}
+.bt-pulso{display:block;width:calc(100% + 52px);margin:auto -26px 0;padding-top:28px;height:120px;fill:none;stroke:var(--gold);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.bt-pulso path{stroke-dasharray:260 1000;animation:pulso 4.5s linear infinite}
+.bt-pulso .base{stroke:rgba(255,255,255,.12);stroke-dasharray:none;animation:none}
+@keyframes pulso{from{stroke-dashoffset:260}to{stroke-dashoffset:-1000}}
+.bt-fono{--tom:#F0EDFB;--cor:#5B4BA8;--luz:rgba(196,197,249,.35)}
+.bt-ativo{--tom:#EEF5E3;--cor:#55722A;--luz:rgba(132,168,68,.22)}
+.bt-conv{--tom:#FBF0DC;--cor:#8a6420;--luz:rgba(220,177,100,.28)}
+.bt-conforto{--tom:#E8F1FC;--cor:#2E4E75}
+.mt-fim{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;margin-top:28px}
+.mt-fim p{margin:0;font:700 18px var(--serif);color:var(--ink)}
+@media(min-width:760px){.bento{grid-template-columns:repeat(2,1fr)}.bt-saude,.bt-conforto{grid-column:1/-1}}
+@media(min-width:1000px){
+  .bento{grid-template-columns:repeat(12,1fr)}
+  .bt-saude{grid-column:1/8;grid-row:span 2;padding:38px}.bt-saude .bt-pulso{width:calc(100% + 76px);margin-inline:-38px;height:150px}
+  .bt-fono,.bt-ativo{grid-column:8/13}
+  .bt-conv{grid-column:1/7}.bt-conforto{grid-column:7/13}
+}
+@media(prefers-reduced-motion:reduce){.bt-pulso path,.pv-dot{animation:none}.bt{transition:none}}
+
 </style>
 </head>
 <body>
@@ -638,7 +659,7 @@ body.hero-on .bmc-fab{opacity:0;pointer-events:none}
       <a class="l" href="#amigo">Seja um Amigo</a>
       <a class="l" href="#empresas">Empresas Amigas</a>
       <a class="l" href="#transparencia">Transparência</a>
-      <a class="l" href="#residencial">Residencial</a>
+      <a class="l" href="#cuidado">O cuidado</a>
       <a class="l" href="#contato">Contato</a>
       <button class="btn btn-ghost" id="install" type="button">Instalar app</button>
       <a class="btn btn-green" href="#doar">Quero doar</a>
@@ -674,13 +695,60 @@ body.hero-on .bmc-fab{opacity:0;pointer-events:none}
         <figcaption>Assista: o projeto em 46 segundos</figcaption>
       </figure>
     </div>
-    <aside class="prova" id="prova" aria-label="Doações confirmadas" hidden>
-      <p class="pv-top"><span class="pv-dot" aria-hidden="true"></span>Doações confirmadas</p>
-      <div class="pv-sum"><div><b id="pv-val"></b><span>arrecadados em 30 dias</span></div><div><b id="pv-qtd"></b><span>confirmadas</span></div></div>
-      <ul id="pv-lista"></ul>
+    <aside class="prova" id="prova" aria-label="Doações confirmadas" aria-roledescription="carrossel" hidden>
+      <div class="pv-row">
+        <div class="pv-sum">
+          <p class="pv-top"><span class="pv-dot" aria-hidden="true"></span>Doações confirmadas</p>
+          <p><b id="pv-val"></b> em 30 dias · <span id="pv-qtd"></span></p>
+        </div>
+        <div class="pv-palco" id="pv-palco" aria-live="off"></div>
+        <div class="pv-acoes">
+          <button class="pv-pausa" id="pv-pausa" type="button" aria-label="Pausar o banner"></button>
+          <a class="btn btn-green pv-go" href="#doar">Quero fazer parte</a>
+        </div>
+      </div>
       <p class="pv-foot">Dados reais. Os nomes são ocultados para proteger quem doa.</p>
-      <a class="btn btn-green pv-go" href="#doar">Quero fazer parte</a>
+      <span class="pv-tempo" id="pv-tempo" aria-hidden="true"></span>
     </aside>
+  </div>
+</section>
+
+<section class="mantem" id="cuidado" aria-labelledby="mt-t">
+  <div class="wrap">
+    <div class="mt-head">
+      <p class="eyebrow"><span></span>Projeto Ninguém Sem Amparo</p>
+      <h2 id="mt-t">O que a sua doação <em>vai manter.</em></h2>
+      <p>Estes são os recursos que serão oferecidos e mantidos com as doações.</p>
+    </div>
+    <div class="bento">
+      <article class="bt bt-saude" data-reveal>
+        <span class="bt-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.600-7 10-7 10z"/><path d="M12 9.500v5M9.500 12h5"/></svg></span>
+        <h3>Saúde no dia a dia</h3>
+        <p>Equipe de enfermagem e cuidadores, avaliação admissional, plano de cuidados individualizado e acompanhamento conforme o grau de dependência.</p>
+        <svg class="bt-pulso" viewBox="0 0 600 100" preserveAspectRatio="none" aria-hidden="true"><path class="base" d="M0 60H150l18-12 16 30 22-68 24 84 18-34H390l18-14 18 26 16-12H600"/><path d="M0 60H150l18-12 16 30 22-68 24 84 18-34H390l18-14 18 26 16-12H600"/></svg>
+      </article>
+      <article class="bt bt-fono" data-reveal>
+        <span class="bt-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h11a1 1 0 011 1v7a1 1 0 01-1 1H9l-4 3v-3H4a1 1 0 01-1-1V6a1 1 0 011-1z"/><path d="M19 9h1a1 1 0 011 1v6a1 1 0 01-1 1h-1v3l-4-3h-3"/></svg></span>
+        <h3>Fonoaudiologia e psicologia</h3>
+        <p>Comunicação, deglutição e alimentação segura; acolhimento, adaptação, autoestima e apoio em perdas e mudanças.</p>
+      </article>
+      <article class="bt bt-ativo" data-reveal>
+        <span class="bt-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="13" cy="4.500" r="1.800"/><path d="M7 21l3-6 3 2v4M10 15l1.500-6L8 10.500 7 13M11.500 9l3 3 3 .5"/></svg></span>
+        <h3>Envelhecimento ativo</h3>
+        <p>Fisioterapia geriátrica e educação física em grupo para mobilidade, equilíbrio, força e autonomia.</p>
+      </article>
+      <article class="bt bt-conv" data-reveal>
+        <span class="bt-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/></svg></span>
+        <h3>Convivência</h3>
+        <p>Musicoterapia, arteterapia, oficina culinária, Dia do Pet, estimulação cognitiva, lazer e celebrações.</p>
+      </article>
+      <article class="bt bt-conforto" data-reveal>
+        <span class="bt-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M9.500 20v-5h5v5"/></svg></span>
+        <h3>Conforto e acessibilidade</h3>
+        <p>Banho e higiene assistidos, enxoval e lavanderia, barras de apoio, rampas, pisos antiderrapantes e espaços de convivência.</p>
+      </article>
+    </div>
+    <div class="mt-fim"><p>É a partir das primeiras doações que esse cuidado começa.</p><a class="btn btn-green" href="#doar">Quero manter esse cuidado</a></div>
   </div>
 </section>
 
@@ -718,39 +786,6 @@ body.hero-on .bmc-fab{opacity:0;pointer-events:none}
   <a href="#amigo"><small>Para quem quer trabalhar</small><b>Seja Mobilizador</b></a>
   <a href="#empresas"><small>Para quem quer transformar vidas</small><b>Empresa Amiga</b></a>
 </div></nav>
-
-<section class="resi" id="residencial" aria-labelledby="resi-t">
-  <div class="wrap">
-    <div class="resi-head">
-      <div>
-        <img class="resi-logo" src="images/residencial-logo.png" alt="Bem Me Care" width="150" height="140" loading="lazy">
-        <h2 id="resi-t">Bem Me Care <em>Residencial Sênior</em></h2>
-        <p class="resi-lead">Cuidado integral, conforto e qualidade de vida para pessoas idosas, no Parque da Mooca, em São Paulo.</p>
-        <p class="resi-note">Serviço residencial com avaliação, plano e contratação próprios.</p>
-        <div class="resi-cta">
-          <a class="btn btn-rose" href="https://wa.me/551125912596" target="_blank" rel="noopener">Agendar uma visita</a>
-          <a class="btn btn-line" href="https://bemmecareresidencialsenior.com.br" target="_blank" rel="noopener">Conhecer o residencial</a>
-        </div>
-      </div>
-      <figure><img src="images/residencial-cuidado.jpg" alt="Senhora conversando com uma profissional de enfermagem em um jardim" width="1448" height="1086" loading="lazy"><figcaption>Imagem ilustrativa</figcaption></figure>
-    </div>
-    <ul class="resi-num">
-      <li><b>24h</b><span>Enfermagem todos os dias</span></li>
-      <li><b>15 dias</b><span>Visitas presenciais do médico geriatra</span></li>
-      <li><b>+36</b><span>Especialidades pela telemedicina</span></li>
-      <li><b>6</b><span>Refeições diárias, com acompanhamento nutricional</span></li>
-    </ul>
-    <div class="resi-grid">
-      <article><h3>Saúde no dia a dia</h3><p>Equipe de enfermagem e cuidadores, avaliação admissional, plano de cuidados individualizado e acompanhamento conforme o grau de dependência.</p></article>
-      <article><h3>Fonoaudiologia e psicologia</h3><p>Comunicação, deglutição e alimentação segura; acolhimento, adaptação, autoestima e apoio em perdas e mudanças.</p></article>
-      <article><h3>Envelhecimento ativo</h3><p>Fisioterapia geriátrica e educação física em grupo para mobilidade, equilíbrio, força e autonomia.</p></article>
-      <article><h3>Convivência</h3><p>Musicoterapia, arteterapia, oficina culinária, Dia do Pet, estimulação cognitiva, lazer e celebrações.</p></article>
-      <article><h3>Conforto e acessibilidade</h3><p>Banho e higiene assistidos, enxoval e lavanderia, barras de apoio, rampas, pisos antiderrapantes e espaços de convivência.</p></article>
-      <article><h3>Hospedagem</h3><p>Longa permanência, temporária ou reabilitação pós-hospitalar; quarto individual, duplo, triplo, coletivo ou Suíte Premium.</p></article>
-    </div>
-    <p class="resi-small">Serviços, frequência dos atendimentos e inclusões variam conforme avaliação, unidade, plano contratado e disponibilidade.</p>
-  </div>
-</section>
 
 <div class="marquee" aria-hidden="true"><div class="mq">
   <span>Venha ser um Amigo Bem Me Care!</span><span>Quem doa transforma vidas</span><span>Quem mobiliza também</span><span>O bem começa com você</span><span>Trabalhe com propósito. Transforme vidas.</span>
@@ -1214,29 +1249,51 @@ body.hero-on .bmc-fab{opacity:0;pointer-events:none}
   // assistente
   $$('.ass').forEach(function(b){b.addEventListener('click',function(){if(window.bmcChat){window.bmcChat.open()}else{location.href='#contato'}})});
 
-  // prova social: somente doações confirmadas de verdade, com o nome já mascarado pelo servidor; sem nenhuma, o quadro não aparece
+  // prova social: banner rotativo só com doações confirmadas de verdade (nome já mascarado pelo servidor); sem nenhuma, não aparece
   (function(){
     var box=$('#prova');if(!box||!window.fetch)return;
+    var palco=$('#pv-palco'),btn=$('#pv-pausa'),tempo=$('#pv-tempo'),lista=[],i=0,anim=null,parado=reduce,sobre=false,PASSO=4000;
     var reais=function(c){return (c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})};
     var quando=function(iso){return new Date(iso).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',timeZone:'America/Sao_Paulo'})};
     function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+    function mostra(){
+      var x=lista[i%lista.length],item=el('div','pv-item'),av=el('i','pv-av',x.doador==='Doador anônimo'?'♥':x.doador.charAt(0)),meio=el('div','pv-quem');
+      av.setAttribute('aria-hidden','true');
+      meio.appendChild(el('b',null,x.doador));meio.appendChild(el('span',null,x.forma+' · '+quando(x.em)));
+      item.appendChild(av);item.appendChild(meio);item.appendChild(el('strong',null,reais(x.valor_cent)));
+      palco.textContent='';palco.appendChild(item);
+      if(!reduce&&item.animate)item.animate([{opacity:0,transform:'translateY(22px)'},{opacity:1,transform:'none'}],{duration:500,easing:'cubic-bezier(.2,.8,.2,1)'});
+    }
+    function ciclo(){
+      if(anim){anim.cancel();anim=null}
+      if(parado||lista.length<2||!tempo.animate)return;
+      anim=tempo.animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:PASSO,easing:'linear'});
+      anim.onfinish=function(){i=(i+1)%lista.length;mostra();ciclo()};
+      if(sobre||document.hidden)anim.pause();
+    }
+    function segura(v){sobre=v;if(anim)anim[v?'pause':'play']()}
+    function botao(){
+      btn.setAttribute('aria-label',parado?'Retomar o banner':'Pausar o banner');
+      btn.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'+(parado?'<path d="M8 5v14l11-7z"/>':'<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>')+'</svg>';
+    }
+    btn.addEventListener('click',function(){parado=!parado;sobre=false;botao();ciclo()});
+    palco.addEventListener('pointerenter',function(){segura(true)});
+    palco.addEventListener('pointerleave',function(){segura(false)});
+    document.addEventListener('visibilitychange',function(){if(anim)anim[document.hidden||sobre?'pause':'play']()});
     function carrega(){
       fetch('https://amigosbemmecare.com.br/api/public/doacoes-recentes').then(function(r){return r.ok?r.json():null}).then(function(j){
         var l=j&&j.doacoes;if(!l||!l.length||!j.total)return;
         $('#pv-qtd').textContent=j.total.qtd+(j.total.qtd===1?' doação':' doações');
         $('#pv-val').textContent=reais(j.total.valor_cent);
-        var ul=$('#pv-lista');ul.textContent='';
-        l.slice(0,5).forEach(function(x){
-          var li=el('li'),av=el('i','pv-av',x.doador==='Doador anônimo'?'♥':x.doador.charAt(0)),meio=el('div');
-          av.setAttribute('aria-hidden','true');
-          meio.appendChild(el('b',null,x.doador));meio.appendChild(el('span',null,x.forma+' · '+quando(x.em)));
-          li.appendChild(av);li.appendChild(meio);li.appendChild(el('strong',null,reais(x.valor_cent)));ul.appendChild(li);
-        });
-        box.hidden=false;document.querySelector('.hero-in').classList.add('com-prova');
+        var primeira=box.hidden;lista=l;box.hidden=false;
+        if(primeira){botao();mostra();ciclo()}
       }).catch(function(){});
     }
     carrega();setInterval(function(){if(!document.hidden)carrega()},60000);
   })();
+
+  // cartões do cuidado: luz que acompanha o cursor
+  if(fine&&!reduce){$$('.bt').forEach(function(c){c.addEventListener('pointermove',function(e){var r=c.getBoundingClientRect();c.style.setProperty('--x',(e.clientX-r.left)+'px');c.style.setProperty('--y',(e.clientY-r.top)+'px')})})}
 
   // na primeira tela o assistente já está no botão da própria hero: o boneco flutuante só aparece depois
   if('IntersectionObserver' in window){
