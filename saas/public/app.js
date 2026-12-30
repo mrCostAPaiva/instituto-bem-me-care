@@ -192,6 +192,9 @@ const DONA_KEY = 'ibmc_doacao';
 const PIXEL_ID = '1564780565469227';
 function pixel(evento, dados) {
   if (!/(^|\.)amigosbemmecare\.com\.br$/.test(location.hostname)) return;
+  const c = cookiesEscolha();
+  if (!c) return avisoCookies();
+  if (c !== 'sim') return;
   if (!window.fbq) {
     const n = window.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); };
     window._fbq = window._fbq || n; n.push = n; n.loaded = true; n.version = '2.0'; n.queue = []; n.disablePushState = true;
@@ -200,8 +203,33 @@ function pixel(evento, dados) {
   }
   if (evento) window.fbq('track', evento, dados);
 }
+/* o Pixel so carrega depois de "Aceitar" */
+function cookiesEscolha() { try { return localStorage.getItem('ibmc_cookies'); } catch (e) { return null; } }
+function avisoCookies() {
+  if (document.getElementById('ibmc-cookies')) return;
+  const d = document.createElement('div');
+  d.id = 'ibmc-cookies'; d.setAttribute('role', 'region'); d.setAttribute('aria-label', 'Aviso de cookies');
+  d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483000;max-width:560px;margin:0 auto;background:#fff;color:#0E2233;border:1px solid #DCE6F0;border-radius:18px;padding:16px;box-shadow:0 12px 40px rgba(11,35,56,.28);font:14px/1.5 "Open Sans",system-ui,sans-serif';
+  d.innerHTML = '<p style="margin:0 0 12px">Usamos o Pixel da Meta para medir o resultado dos nossos anúncios. Ele envia à Meta dados sobre sua navegação. Você decide.</p><div style="display:flex;gap:10px"></div>';
+  [['nao', 'Recusar'], ['sim', 'Aceitar']].forEach(([valor, texto]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = texto;
+    b.style.cssText = 'flex:1;min-height:44px;border-radius:999px;border:2px solid #2E4E75;background:#fff;color:#2E4E75;font:700 14px "Open Sans",system-ui,sans-serif;cursor:pointer';
+    b.onclick = () => {
+      const antes = cookiesEscolha();
+      try { localStorage.setItem('ibmc_cookies', valor); } catch (e) { /* ignora */ }
+      d.remove();
+      if (valor === 'sim') { if (antes !== 'sim') pixel(); return; }
+      for (const n of ['_fbp', '_fbc']) { document.cookie = n + '=; max-age=0; path=/'; document.cookie = n + '=; max-age=0; path=/; domain=.amigosbemmecare.com.br'; }
+      if (antes === 'sim') location.reload();
+    };
+    d.lastChild.appendChild(b);
+  });
+  document.body.appendChild(d);
+}
 /* cada doacao confirmada conta uma vez neste navegador */
 function pixelDoou(codigo, cent) {
+  if (cookiesEscolha() !== 'sim') return pixel();
   try { if (localStorage.getItem('ibmc_px_' + codigo)) return; localStorage.setItem('ibmc_px_' + codigo, '1'); } catch (e) { /* ignora */ }
   pixel('Donate', cent ? { value: cent / 100, currency: 'BRL' } : undefined);
 }
@@ -230,9 +258,10 @@ async function vDoar(code) {
   <div class="paychoice" role="radiogroup" aria-label="Forma de pagamento"><label class="opt on" data-f="pix"><input type="radio" name="fp" value="pix" checked><span class="oi">${ICO_PIX}</span><b>Pix</b><small>Aprovação na hora, sem taxa para você</small></label>${temCartao ? `<label class="opt" data-f="cartao"><input type="radio" name="fp" value="cartao"><span class="oi">${ICO_CARD}</span><b>Cartão de crédito</b><small>Parcelamento definido pelo Mercado Pago</small></label>` : ''}</div>
   <label class="chk"><input type="checkbox" id="ok"><span>Autorizo o uso dos meus dados para registrar e confirmar esta doação e enviar comprovante, conforme a LGPD.</span></label><p class="err" id="er" role="alert"></p>
   <button class="btn btn-green btn-block btn-lg" id="go" style="margin-top:14px">Continuar para o Pix</button>
-  <p class="seguro">${ICO_LOCK}<span>Pagamento processado pelo <b>Mercado Pago</b>. Os dados do seu cartão nunca passam pelo Instituto.</span></p>
+  <p class="seguro">${ICO_LOCK}<span>Pagamento processado pelo <b>Mercado Pago</b>. Os dados do seu cartão nunca passam pelo Instituto.</span></p><p class="small muted center"><button type="button" id="ck" style="background:none;border:0;padding:8px;text-decoration:underline;color:inherit;font:inherit;cursor:pointer">Preferências de cookies</button></p>
   </form></div>
   <div class="card como"><h3>Depois do pagamento</h3><div class="como-g"><div><b>1</b><span>Confirmamos o pagamento automaticamente.</span></div><div><b>2</b><span>${camp ? 'Você recebe seu número da sorte da Gratidão Bem Me Care, ligado à Loteria Federal.' : 'Se houver campanha Gratidão, você recebe seu número da sorte.'}</span></div><div><b>3</b><span>Seu recibo de doação fica disponível na hora.</span></div></div></div>${campanhaInfo()}`, !code);
+  $('#ck').onclick = avisoCookies;
   const rotulo = () => { $('#go').textContent = forma === 'cartao' ? 'Pagar com cartão de crédito' : 'Continuar para o Pix'; };
   $$('.paychoice .opt').forEach(o => o.onclick = () => { forma = o.dataset.f; $$('.paychoice .opt').forEach(x => x.classList.toggle('on', x === o)); o.querySelector('input').checked = true; rotulo(); });
   $$('.amounts button').forEach(b => b.onclick = () => { $('#v').value = b.dataset.v; $$('.amounts button').forEach(x => x.classList.toggle('on', x === b)); });
