@@ -548,7 +548,14 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
 
 /* assistente menor, para nao cobrir o texto nem o video */
 body .bmc-fab{transform:scale(.72);transform-origin:bottom right}
-@media(max-width:899px){body .bmc-fab{transform:scale(.55)}}
+/* celular: mascote pequeno, encaixado na barra de baixo, sem ficar sobre o texto */
+@media(max-width:899px){
+  body .bmc-fab,body.bmc-with-nav .bmc-fab{transform:none;right:10px;bottom:calc(env(safe-area-inset-bottom) + 8px);z-index:66}
+  body .bmc-fab .bmc-tip{display:none}
+  body .bmc-fab button.bmc-open{width:54px}
+  body .dock{padding-right:74px}
+  body:has(#dock.hide) .bmc-fab{opacity:0;pointer-events:none}
+}
 
 /* ===== hero em duas colunas + banner rotativo de doações ===== */
 .stat{display:flex;align-items:center;gap:14px;margin:0 0 18px}
