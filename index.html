@@ -474,6 +474,106 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
 @keyframes hpar{to{transform:translateY(16%) scale(1.05)}}
 @keyframes bpar{from{transform:translateY(-8%)}to{transform:translateY(8%)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* ===== hero Ninguém Sem Amparo ===== */
+.hero{display:block;min-height:0;color:#fff;background:var(--deep);position:relative;overflow:hidden;isolation:isolate}
+.hero::after{content:none}
+.hero-bg{position:absolute;inset:0;z-index:0}
+.hero-bg img{width:100%;height:100%;object-fit:cover;object-position:60% 40%;opacity:.32;filter:saturate(.7)}
+.hero-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,rgba(11,35,56,.97) 0%,rgba(11,35,56,.86) 48%,rgba(11,35,56,.45) 100%),linear-gradient(180deg,transparent 70%,var(--deep))}
+.hero-in{position:relative;z-index:2;display:grid;gap:36px;padding-top:108px;padding-bottom:48px}
+.eyebrow{display:flex;align-items:center;gap:10px;margin:0 0 16px;font:700 12px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+.eyebrow span{width:28px;height:2px;background:var(--gold)}
+.hero h1{font:800 clamp(36px,8.4vw,44px)/1.06 var(--serif);letter-spacing:-.025em;margin:0;max-width:14ch;text-shadow:none}
+.hero h1 em{display:block;font-style:normal;color:var(--gold)}
+.hero .sub{font-size:17px;line-height:1.6;color:#cfdceb;max-width:50ch;margin:18px 0 22px;animation:none}
+.hero .sub strong{color:#fff}
+.give-box{max-width:520px;background:#fff;color:var(--ink);border-radius:22px;padding:18px;box-shadow:0 30px 60px -28px rgba(0,0,0,.65)}
+.gb-t{margin:0 0 10px;font:700 14px var(--sans)}
+.gb-v{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.gb-v a{display:flex;align-items:center;justify-content:center;min-height:48px;border:1.5px solid var(--line);border-radius:12px;font:700 16px var(--serif);color:var(--blue);text-decoration:none;white-space:nowrap;transition:border-color .2s,background .2s}
+.gb-v a:hover,.gb-v a:focus-visible{border-color:var(--green);background:#f3f8ea}
+.gb-go{display:flex;justify-content:center;width:100%;margin-top:10px;text-align:center}
+.gb-s{margin:10px 0 0;font-size:12px;color:var(--muted);text-align:center}
+.ask{margin-top:14px;background:none;border:0;padding:6px 0;color:#fff;font:600 14.5px var(--sans);text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.hero-side{min-width:0;display:flex;flex-direction:column;align-items:center}
+.hvid{position:relative;margin:0;width:min(300px,82%)}
+.hvid video{display:block;width:100%;height:auto;aspect-ratio:9/16;border-radius:28px;background:#000;border:6px solid rgba(255,255,255,.1);box-shadow:0 40px 80px -30px rgba(0,0,0,.8)}
+.hvid figcaption{position:absolute;left:-28px;top:44px;display:flex;align-items:center;gap:10px;max-width:220px;background:var(--gold);color:var(--ink);border-radius:16px;padding:10px 14px;box-shadow:0 18px 36px -16px rgba(0,0,0,.6);pointer-events:none;text-align:left}
+.hvid figcaption b{font:800 34px/1 var(--serif)}
+.hvid figcaption span{font:700 11.5px/1.3 var(--sans)}
+.prova{margin:14px 0 0;max-width:320px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:999px;padding:9px 18px;font-size:13px;text-align:center}
+.prova[hidden]{display:none}.prova b{color:var(--gold)}.prova small{display:block;color:#b9cade;font-size:11px}
+@media(min-width:900px){
+  .hero-in{grid-template-columns:minmax(0,1fr) 340px;gap:64px;align-items:center;padding-top:112px;padding-bottom:44px}
+  .hero h1{font-size:clamp(42px,4.3vw,62px)}
+  .hvid{width:clamp(230px,calc((100svh - 220px) * .5625),310px)}
+}
+.facts{background:#fff;border-bottom:1px solid var(--line)}
+.facts .wrap{display:grid;gap:18px;padding-top:26px;padding-bottom:26px}
+.facts b{display:block;font:700 16px var(--serif);color:var(--blue)}
+.facts span{font-size:14px;color:var(--muted)}.facts a{color:var(--blue);font-weight:700}
+.natal-sec{background:var(--deep);padding:40px 0}.natal-sec:has(.natal[hidden]){display:none}
+.natal-sec .natal{margin:0 auto;max-width:860px}
+.paths{background:var(--mist);padding:22px 0}
+.paths .wrap{display:grid;gap:10px}
+.paths a{display:block;background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 18px;text-decoration:none;color:var(--ink)}
+.paths small{display:block;font:700 10.5px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.paths b{font:700 17px var(--serif)}
+@media(min-width:760px){.facts .wrap,.paths .wrap{grid-template-columns:repeat(3,1fr);gap:24px}}
+/* ===== Residencial Sênior ===== */
+.resi{background:#FFFBF6;padding:72px 0;color:#233a36}
+.resi-head{display:grid;gap:32px;align-items:center}
+.resi-logo{display:block;width:112px;height:auto;margin-bottom:14px}
+.resi h2{font:800 clamp(28px,4vw,42px)/1.1 var(--serif);color:#233a36;margin:0 0 14px}
+.resi h2 em{display:block;font-style:normal;color:#B74D6F}
+.resi-lead{font-size:18px;margin:0 0 8px;max-width:44ch}
+.resi-note{font-size:13.5px;color:#5b6b67;margin:0 0 20px}
+.resi-cta{display:flex;flex-wrap:wrap;gap:10px}
+.btn-rose{background:#B74D6F;color:#fff}.btn-line{background:transparent;color:#356258;border:1.5px solid #356258}
+.resi figure{margin:0;position:relative}
+.resi figure img{display:block;width:100%;height:auto;border-radius:28px}
+.resi figcaption{position:absolute;right:14px;bottom:10px;font-size:11px;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.7)}
+.resi-num{list-style:none;margin:40px 0;padding:24px 0;display:grid;grid-template-columns:1fr 1fr;gap:22px;border-top:1px solid #eaded2;border-bottom:1px solid #eaded2}
+.resi-num b{display:block;font:800 34px/1.1 var(--serif);color:#356258}.resi-num span{font-size:14px;color:#5b6b67}
+.resi-grid{display:grid;gap:14px}
+.resi-grid article{background:#fff;border:1px solid #eee3d8;border-radius:20px;padding:20px}
+.resi-grid h3{font:700 17px var(--serif);color:#233a36;margin:0 0 8px}
+.resi-grid p{margin:0;font-size:14.5px;line-height:1.55;color:#5b6b67}
+.resi-small{margin:18px 0 0;font-size:12.5px;color:#7a8884}
+@media(min-width:760px){.resi-num{grid-template-columns:repeat(4,1fr)}.resi-grid{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:900px){.resi-head{grid-template-columns:.9fr 1.1fr;gap:56px}.resi-grid{grid-template-columns:repeat(3,1fr)}}
+
+.hero h1{max-width:none}
+@media(min-width:900px){
+  .hero-in{grid-template-columns:minmax(0,1fr) 420px;gap:48px}
+  .hero h1{font-size:clamp(40px,min(4.4vw,8.4vh),64px)}
+  .hvid figcaption{left:auto;right:calc(100% - 46px);top:auto;bottom:70px;width:170px;max-width:170px;flex-direction:column;align-items:flex-start;gap:4px}
+  .brand{white-space:nowrap}
+  .links a.l{padding-inline:7px;font-size:13.5px}
+}
+@media(min-width:900px) and (max-height:760px){
+  .hero-in{padding-top:98px;padding-bottom:24px}
+  .eyebrow{margin-bottom:10px}
+  .hero .sub{font-size:15.5px;margin:10px 0 12px;max-width:62ch}
+  .give-box{padding:12px 14px;max-width:560px}.gb-t{margin-bottom:6px}
+  .gb-v a{min-height:40px}.gb-go{margin-top:8px;min-height:44px}.gb-s{margin-top:6px}
+  .ask{margin-top:6px}
+  .hvid{width:236px}
+}
+
+@media(min-width:900px){
+  .hero-side{align-items:flex-start;padding-left:100px}
+  .hvid figcaption{right:calc(100% - 20px);width:140px;max-width:140px}
+}
+@media(min-width:900px) and (max-width:1560px){
+  .brand{white-space:normal;max-width:150px;font-size:13px;flex:none}
+  .links a.l{padding-inline:5px;font-size:12.5px}
+}
+
+/* assistente menor, para nao cobrir o texto nem o video */
+body .bmc-fab{transform:scale(.72);transform-origin:bottom right}
+@media(max-width:899px){body .bmc-fab{transform:scale(.55)}}
 </style>
 </head>
 <body>
@@ -494,6 +594,7 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
       <a class="l" href="#amigo">Seja um Amigo</a>
       <a class="l" href="#empresas">Empresas Amigas</a>
       <a class="l" href="#transparencia">Transparência</a>
+      <a class="l" href="#residencial">Residencial</a>
       <a class="l" href="#contato">Contato</a>
       <button class="btn btn-ghost" id="install" type="button">Instalar app</button>
       <a class="btn btn-green" href="#doar">Quero doar</a>
@@ -502,17 +603,45 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
 </header>
 
 <main>
-<section class="hero" id="inicio">
-  <div class="hero-bg" aria-hidden="true">
-    <div class="slide on" style="--pos:38% 38%"><img src="images/hero-entrega.webp" alt="" fetchpriority="high" decoding="async"></div>
-    <div class="slide" style="--pos:32% 40%"><img src="images/hero-mutirao.webp" alt="" loading="lazy" decoding="async"></div>
-    <div class="slide" style="--pos:96% 45%"><img src="images/hero-mutirao.webp" alt="" loading="lazy" decoding="async"></div>
-  </div>
-  <div class="hero-shade"></div>
-  <div class="bokeh" aria-hidden="true"><i></i><i></i><i></i></div>
-  <div class="grain" aria-hidden="true"></div>
+<section class="hero" id="inicio" aria-labelledby="hero-t">
+  <div class="hero-bg" aria-hidden="true"><img src="images/hero-entrega.webp" alt="" fetchpriority="high" decoding="async"></div>
   <div class="wrap hero-in">
     <div class="hero-main">
+      <p class="eyebrow"><span></span>Projeto Ninguém Sem Amparo</p>
+      <h1 id="hero-t">Ninguém deveria <em>envelhecer sem amparo.</em></h1>
+      <p class="sub">Há pessoas idosas em situação de abandono. O Ninguém Sem Amparo começa com <strong>20 vagas</strong> para cuidar delas, e é a partir das primeiras doações que esse cuidado começa.</p>
+      <div class="give-box">
+        <p class="gb-t">Escolha quanto doar por Pix</p>
+        <div class="gb-v">
+          <a href="https://amigosbemmecare.com.br/#/doar?valor=30">R$ 30</a>
+          <a href="https://amigosbemmecare.com.br/#/doar?valor=60">R$ 60</a>
+          <a href="https://amigosbemmecare.com.br/#/doar?valor=90">R$ 90</a>
+          <a href="https://amigosbemmecare.com.br/#/doar?valor=150">R$ 150</a>
+        </div>
+        <a class="btn btn-green gb-go" href="#doar">Quero doar outro valor ou todo mês</a>
+        <p class="gb-s">Pagamento somente em canal oficial do Instituto.</p>
+      </div>
+      <button class="ask ass" type="button">Dúvidas? Fale com nosso assistente</button>
+    </div>
+    <div class="hero-side">
+      <figure class="hvid">
+        <video controls playsinline preload="none" poster="video/ninguem-sem-amparo.jpg" width="576" height="1024" aria-label="Vídeo do projeto Ninguém Sem Amparo, 46 segundos"><source src="video/ninguem-sem-amparo.mp4" type="video/mp4"></video>
+        <figcaption><b>20</b><span>vagas para pessoas idosas em situação de abandono</span></figcaption>
+      </figure>
+      <div class="prova" id="prova" role="status" hidden></div>
+    </div>
+  </div>
+</section>
+
+<div class="facts">
+  <div class="wrap">
+    <div><b>Começa com você</b><span>O projeto começa a partir das primeiras doações.</span></div>
+    <div><b>Cada apoio conta</b><span>Cada nova doação amplia esse cuidado.</span></div>
+    <div><b>Pessoas e empresas</b><span>Todos podem participar. <a href="#empresas">Sou empresa</a></span></div>
+  </div>
+</div>
+
+<section class="natal-sec" aria-label="Campanha de fim de ano"><div class="wrap">
       <aside class="natal" id="natal" aria-label="Campanha de Natal e Ano Novo">
         <div class="natal-top">
           <span class="natal-tag"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 6.6L21 9.3l-5.2 4.4L17.4 21 12 17.3 6.6 21l1.6-7.3L3 9.3l6.6-.7z"/></svg>Natal e Ano Novo</span>
@@ -528,33 +657,47 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
         </div>
         <div class="natal-foot">
           <a class="btn btn-gold" href="#doar">Outro valor ou doação mensal</a>
-          <button class="btn btn-glass ass" type="button">Dúvidas? Fale com nosso assistente</button>
           <small>Pagamento somente em canal oficial do Instituto.</small>
         </div>
       </aside>
-      <p class="kicker">Instituto Bem Me Care · IBMC</p>
-      <h1><span class="ln"><span>O bem começa</span></span><span class="ln"><span><em>com você.</em></span></span></h1>
-      <p class="sub">Venha ser um Amigo Bem Me Care! Uma rede que une doadores, mobilizadores e empresas para levar cuidado a quem precisa, com transparência em cada passo.</p>
-      <div class="cta-row">
-        <a class="btn btn-green" href="#doar">Quero doar
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-        <a class="btn btn-glass" href="#amigo">Quero ser Amigo</a>
-        <button class="btn btn-glass ass" type="button">Dúvidas?</button>
+</div></section>
+
+<nav class="paths" aria-label="Escolha seu caminho"><div class="wrap">
+  <a href="#doar"><small>Para quem quer ajudar</small><b>Seja um Amigo</b></a>
+  <a href="#amigo"><small>Para quem quer trabalhar</small><b>Seja Mobilizador</b></a>
+  <a href="#empresas"><small>Para quem quer transformar vidas</small><b>Empresa Amiga</b></a>
+</div></nav>
+
+<section class="resi" id="residencial" aria-labelledby="resi-t">
+  <div class="wrap">
+    <div class="resi-head">
+      <div>
+        <img class="resi-logo" src="images/residencial-logo.png" alt="Bem Me Care" width="150" height="140" loading="lazy">
+        <h2 id="resi-t">Bem Me Care <em>Residencial Sênior</em></h2>
+        <p class="resi-lead">Cuidado integral, conforto e qualidade de vida para pessoas idosas, no Parque da Mooca, em São Paulo.</p>
+        <p class="resi-note">Serviço residencial com avaliação, plano e contratação próprios.</p>
+        <div class="resi-cta">
+          <a class="btn btn-rose" href="https://wa.me/551125912596" target="_blank" rel="noopener">Agendar uma visita</a>
+          <a class="btn btn-line" href="https://bemmecareresidencialsenior.com.br" target="_blank" rel="noopener">Conhecer o residencial</a>
+        </div>
       </div>
-      <div class="dots" id="hdots" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+      <figure><img src="images/residencial-cuidado.jpg" alt="Senhora conversando com uma profissional de enfermagem em um jardim" width="1448" height="1086" loading="lazy"><figcaption>Imagem ilustrativa</figcaption></figure>
     </div>
-    <div class="hero-side">
-    <figure class="hvid">
-      <video controls playsinline preload="none" poster="video/ninguem-sem-amparo.jpg" width="576" height="1024" aria-label="Vídeo do projeto Ninguém Sem Amparo, 46 segundos"><source src="video/ninguem-sem-amparo.mp4" type="video/mp4"></video>
-      <figcaption><b>Ninguém Sem Amparo</b>20 vagas para pessoas idosas em situação de abandono. Assista (46 s).</figcaption>
-    </figure>
-    <div class="prova" id="prova" role="status" hidden></div>
-    <nav class="aud glass" aria-label="Escolha seu caminho">
-      <a href="#doar"><div><small>Para quem quer ajudar</small><b>Seja um Amigo</b></div><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-      <a href="#amigo"><div><small>Para quem quer trabalhar</small><b>Seja Mobilizador</b></div><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-      <a href="#empresas"><div><small>Para quem quer transformar vidas</small><b>Empresa Amiga</b></div><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-    </nav>
+    <ul class="resi-num">
+      <li><b>24h</b><span>Enfermagem todos os dias</span></li>
+      <li><b>15 dias</b><span>Visitas presenciais do médico geriatra</span></li>
+      <li><b>+36</b><span>Especialidades pela telemedicina</span></li>
+      <li><b>6</b><span>Refeições diárias, com acompanhamento nutricional</span></li>
+    </ul>
+    <div class="resi-grid">
+      <article><h3>Saúde no dia a dia</h3><p>Equipe de enfermagem e cuidadores, avaliação admissional, plano de cuidados individualizado e acompanhamento conforme o grau de dependência.</p></article>
+      <article><h3>Fonoaudiologia e psicologia</h3><p>Comunicação, deglutição e alimentação segura; acolhimento, adaptação, autoestima e apoio em perdas e mudanças.</p></article>
+      <article><h3>Envelhecimento ativo</h3><p>Fisioterapia geriátrica e educação física em grupo para mobilidade, equilíbrio, força e autonomia.</p></article>
+      <article><h3>Convivência</h3><p>Musicoterapia, arteterapia, oficina culinária, Dia do Pet, estimulação cognitiva, lazer e celebrações.</p></article>
+      <article><h3>Conforto e acessibilidade</h3><p>Banho e higiene assistidos, enxoval e lavanderia, barras de apoio, rampas, pisos antiderrapantes e espaços de convivência.</p></article>
+      <article><h3>Hospedagem</h3><p>Longa permanência, temporária ou reabilitação pós-hospitalar; quarto individual, duplo, triplo, coletivo ou Suíte Premium.</p></article>
     </div>
+    <p class="resi-small">Serviços, frequência dos atendimentos e inclusões variam conforme avaliação, unidade, plano contratado e disponibilidade.</p>
   </div>
 </section>
 
@@ -893,13 +1036,6 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
   if('IntersectionObserver' in window){
     new IntersectionObserver(function(es){es.forEach(function(e){dock.classList.toggle('hide',e.isIntersecting)})},{threshold:.12}).observe($('#doar'));
   }
-
-  // hero: troca de fotos
-  var slides=$$('.slide'), dots=$$('#hdots i'), cur=0, timer;
-  function show(i){slides[cur].classList.remove('on');dots[cur].classList.remove('on');cur=i;slides[cur].classList.add('on');dots[cur].classList.add('on')}
-  function loop(){clearInterval(timer);if(reduce)return;timer=setInterval(function(){show((cur+1)%slides.length)},6500)}
-  loop();
-  document.addEventListener('visibilitychange',function(){document.hidden?clearInterval(timer):loop()});
 
   // hero: luz que segue o cursor
   var hero=$('.hero');
