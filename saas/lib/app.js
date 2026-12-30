@@ -924,6 +924,34 @@ route('GET', '/api/admin/export/doacoes', adminOnly, async ({ db }) => {
   return { __raw: csv, __type: 'text/csv; charset=utf-8', __headers: { 'Content-Disposition': 'attachment; filename="doacoes-ibmc.csv"' } };
 });
 
+/* Publico personalizado da Meta: Amigos ativos e doadores confirmados, so quem registrou consentimento.
+   Uma linha por pessoa (junta por e-mail ou telefone). Colunas no padrao de lista de clientes da Meta. */
+route('GET', '/api/admin/export/publico-meta', adminOnly, async ({ db, user }) => {
+  const amigos = await db.q(`SELECT nome, email, whatsapp, cidade, 0 AS valor_cent FROM @users WHERE role = 'amigo' AND status = 'ativo' AND consent_at IS NOT NULL`);
+  const doadores = await db.q(`SELECT nome, email, whatsapp, NULL AS cidade, valor_cent FROM @doacoes WHERE status = 'confirmada' AND consent_at IS NOT NULL AND anonimizado = 0`);
+  const pessoas = [], porChave = new Map();
+  for (const r of amigos.concat(doadores)) {
+    const email = String(r.email || '').trim().toLowerCase();
+    let phone = digits(r.whatsapp);
+    if (phone.length === 10 || phone.length === 11) phone = '55' + phone;
+    if (phone.length < 12) phone = '';
+    if (!email && !phone) continue;
+    let p = porChave.get(email) || porChave.get(phone);
+    if (!p) { p = { email: '', phone: '', nome: '', cidade: '', valor: 0 }; pessoas.push(p); }
+    p.email = p.email || email; p.phone = p.phone || phone; p.nome = p.nome || String(r.nome || '').trim(); p.cidade = p.cidade || String(r.cidade || '').trim();
+    p.valor += num(r.valor_cent);
+    if (email) porChave.set(email, p);
+    if (phone) porChave.set(phone, p);
+  }
+  const cell = v => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  const csv = ['email,phone,fn,ln,ct,country,value'].concat(pessoas.map(p => {
+    const n = p.nome.toLowerCase().split(/\s+/).filter(Boolean);
+    return [p.email, p.phone, n[0] || '', n.length > 1 ? n[n.length - 1] : '', p.cidade.toLowerCase(), 'br', p.valor ? (p.valor / 100).toFixed(2) : ''].map(cell).join(',');
+  })).join('\n');
+  await audit(db, user, 'publico.meta.exportar', null, { pessoas: pessoas.length });
+  return { __raw: csv, __type: 'text/csv; charset=utf-8', __headers: { 'Content-Disposition': 'attachment; filename="publico-meta-amigos.csv"' } };
+});
+
 require('./empresas').register({ route, HttpError, bad, str, emailOk, digits, limited, audit, campanhaVigente, adminOnly, amigoOnly });
 require('./jornada').register({ route, HttpError, bad, str, audit, adminOnly });
 require('./social').register({ route, HttpError, bad, str, audit, adminOnly });

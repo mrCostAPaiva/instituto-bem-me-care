@@ -115,6 +115,15 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const ok = await call('POST', '/api/webhook/pagamento', { codigo: don2, valor_cent: 6000, referencia: 'psp-1' }, null, { headers: h });
     assert.strictEqual(ok.s, 200); assert.strictEqual(ok.j.numeros_emitidos, 2);
   });
+  await t('publico da Meta: so admin, uma linha por pessoa, telefone com 55 e sem quem nao consentiu', async () => {
+    assert.strictEqual((await call('GET', '/api/admin/export/publico-meta')).s, 401);
+    assert.strictEqual((await call('GET', '/api/admin/export/publico-meta', null, amigo)).s, 403);
+    const r = await call('GET', '/api/admin/export/publico-meta', null, adm); assert.strictEqual(r.s, 200);
+    const linhas = String(r.j).split('\n'); assert.strictEqual(linhas[0], 'email,phone,fn,ln,ct,country,value');
+    assert.strictEqual(linhas.filter(l => l.startsWith('"ana@x.com"')).length, 1);
+    assert(linhas.find(l => l.startsWith('"ana@x.com"')).includes('"5511999990000","ana","souza","mogi das cruzes","br"'));
+    assert(!String(r.j).includes('admin@ibmc.org'));
+  });
   await t('contatos do Amigo: CRUD, funil, isolamento entre Amigos, base legal obrigatoria', async () => {
     assert.strictEqual((await call('POST', '/api/amigo/leads', { nome: 'Marta' }, amigo)).s, 400);
     const r = await call('POST', '/api/amigo/leads', { nome: 'Carlos Doador', whatsapp: '11988887777', base_legal: 'solicitou_contato', proximo_contato: ontem, proxima_acao: 'Enviar link' }, amigo); assert.strictEqual(r.s, 200); lead = r.j.id;
