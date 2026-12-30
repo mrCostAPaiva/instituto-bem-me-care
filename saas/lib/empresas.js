@@ -330,6 +330,32 @@ function register(c) {
   // e a leitura humana que decide se a marca vira abordagem de matriz (Frente 2) ou fica fora por ora.
   // Relatorio: categoria por nome (o cadastro nao grava categoria) e a hipotese de propensao a pequena
   // doacao em volume. Hipotese de captacao, nao dado medido (o funil ainda nao tem resposta real).
+  /* Publico da Meta com a base de empresas: lista de clientes (e-mail e telefone). Fica de fora quem pediu para sair,
+     recusou, foi suprimido ou anonimizado. Uma linha por e-mail/telefone. Telefone com 55. */
+  route('GET', '/api/admin/export/publico-meta-empresas', adminOnly, async ({ db, user }) => {
+    const rows = await db.q(`SELECT id, contato_nome, cidade, email, telefone, cons_whatsapp_numero FROM @empresas WHERE anonimizada = 0 AND status NOT IN ('suprimida','recusada')`);
+    const fora = { empresa: new Set(), email: new Set(), whatsapp: new Set() };
+    for (const s of await db.q(`SELECT canal, chave FROM @supressao`)) if (fora[s.canal]) fora[s.canal].add(String(s.chave).toLowerCase());
+    const com55 = v => { let t = String(v || '').replace(/\D/g, '').replace(/^0+/, ''); if (t.length === 10 || t.length === 11) t = '55' + t; return t.length === 12 || t.length === 13 ? t : ''; };
+    const saiuFone = new Set([...fora.whatsapp].map(com55).filter(Boolean));
+    const cell = v => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    const linhas = ['email,phone,fn,ln,ct,country'], vistos = new Set();
+    for (const e of rows) {
+      if (fora.empresa.has(String(e.id).toLowerCase())) continue;
+      let email = String(e.email || '').trim().toLowerCase(), phone = com55(e.telefone);
+      if (fora.email.has(email) || saiuFone.has(phone) || saiuFone.has(com55(e.cons_whatsapp_numero))) continue;
+      if (!email.includes('@')) email = '';
+      if (!email && !phone) continue;
+      if (vistos.has(email || phone) || (phone && vistos.has(phone))) continue;
+      if (email) vistos.add(email);
+      if (phone) vistos.add(phone);
+      const n = String(e.contato_nome || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+      linhas.push([email, phone, n[0] || '', n.length > 1 ? n[n.length - 1] : '', String(e.cidade || '').trim().toLowerCase(), 'br'].map(cell).join(','));
+    }
+    await audit(db, user, 'publico.meta.empresas.exportar', null, { linhas: linhas.length - 1 });
+    return { __raw: linhas.join('\n'), __type: 'text/csv; charset=utf-8', __headers: { 'Content-Disposition': 'attachment; filename="publico-meta-empresas.csv"' } };
+  });
+
   route('GET', '/api/admin/empresas/categorias', adminOnly, async ({ db }) => {
     const linhas = await db.q(`SELECT nome FROM @empresas WHERE anonimizada = 0 LIMIT 20000`);
     return { categorias: categorias.relatorio(linhas), considerado: linhas.length };
