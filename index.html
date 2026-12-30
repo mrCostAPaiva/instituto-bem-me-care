@@ -574,6 +574,50 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
 /* assistente menor, para nao cobrir o texto nem o video */
 body .bmc-fab{transform:scale(.72);transform-origin:bottom right}
 @media(max-width:899px){body .bmc-fab{transform:scale(.55)}}
+
+/* ===== hero em três colunas e quadro de doações ===== */
+.stat{display:flex;align-items:center;gap:14px;margin:0 0 18px}
+.stat b{font:800 44px/1 var(--serif);color:var(--gold)}
+.stat span{font:700 13.5px/1.35 var(--sans);color:#fff;border-left:2px solid rgba(255,255,255,.22);padding-left:14px}
+.ask{display:inline-flex;align-items:center;gap:10px;margin-top:14px;min-height:46px;padding:0 20px;border:1.5px solid rgba(255,255,255,.35);border-radius:999px;text-decoration:none}
+.ask:hover{background:rgba(255,255,255,.1)}
+.hvid figcaption{position:static;display:block;width:auto;max-width:none;margin-top:12px;background:none;box-shadow:none;padding:0;text-align:center;color:#b9cade;font:600 13px var(--sans)}
+.prova{margin:0 auto;width:100%;max-width:360px;background:#fff;border:0;color:var(--ink);border-radius:24px;padding:18px;text-align:left;font-size:14px;box-shadow:0 30px 60px -28px rgba(0,0,0,.7)}
+.pv-top{display:flex;align-items:center;gap:9px;margin:0 0 12px;font:800 11.5px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--blue)}
+.pv-dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(132,168,68,.2)}
+.pv-sum{display:grid;grid-template-columns:1.3fr 1fr;gap:8px}
+.pv-sum div{background:var(--mist);border-radius:14px;padding:10px 12px}
+.pv-sum b{display:block;font:800 18px/1.2 var(--serif);color:var(--blue);white-space:nowrap}
+.pv-sum span{font-size:11px;color:var(--muted)}
+#pv-lista{list-style:none;margin:8px 0 0;padding:0}
+#pv-lista li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+#pv-lista .pv-av{flex:none;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--deep);color:var(--gold);font:700 13px var(--serif);font-style:normal}
+#pv-lista div{flex:1;min-width:0}
+#pv-lista b{display:block;font:700 13.5px var(--sans);color:var(--ink);white-space:nowrap}
+#pv-lista div span{font-size:11.5px;color:var(--muted)}
+#pv-lista strong{font:700 14px var(--serif);color:var(--ink);white-space:nowrap}
+.pv-foot{margin:10px 0;font-size:11px;line-height:1.4;color:var(--muted)}
+.pv-go{display:flex;justify-content:center;width:100%;min-height:44px}
+body .bmc-fab{transition:opacity .25s}
+body.hero-on .bmc-fab{opacity:0;pointer-events:none}
+@media(min-width:900px){
+  .hero-in{grid-template-columns:minmax(0,1fr) 270px;gap:36px}
+  .hero-side{padding-left:0;align-items:center}
+  .hvid{width:clamp(220px,calc((100svh - 220px) * .5625),270px)}
+  .hero-in.com-prova .prova{grid-column:1/-1;max-width:none}
+}
+@media(min-width:1200px){
+  .hero-in.com-prova{grid-template-columns:minmax(0,1fr) 250px 300px;gap:32px}
+  .hero-in.com-prova .prova{grid-column:auto;max-width:300px}
+  .hero-in.com-prova .hvid{width:250px}
+  .hero-in.com-prova h1{font-size:clamp(40px,min(3.7vw,8vh),56px)}
+  .hero-in.com-prova h1 em{font-size:.9em}
+}
+@media(min-width:900px) and (max-height:760px){
+  .stat{margin-bottom:10px}.stat b{font-size:34px}
+  .ask{margin-top:8px;min-height:38px}
+  #pv-lista li{padding:5px 0}.pv-foot{margin:6px 0}.prova{padding:14px}.pv-sum div{padding:7px 10px}
+}
 </style>
 </head>
 <body>
@@ -610,6 +654,7 @@ body .bmc-fab{transform:scale(.72);transform-origin:bottom right}
       <p class="eyebrow"><span></span>Projeto Ninguém Sem Amparo</p>
       <h1 id="hero-t">Ninguém deveria <em>envelhecer sem amparo.</em></h1>
       <p class="sub">Há pessoas idosas em situação de abandono. O Ninguém Sem Amparo começa com <strong>20 vagas</strong> para cuidar delas, e é a partir das primeiras doações que esse cuidado começa.</p>
+      <p class="stat"><b>20</b><span>vagas para pessoas idosas<br>em situação de abandono</span></p>
       <div class="give-box">
         <p class="gb-t">Escolha quanto doar por Pix</p>
         <div class="gb-v">
@@ -621,15 +666,21 @@ body .bmc-fab{transform:scale(.72);transform-origin:bottom right}
         <a class="btn btn-green gb-go" href="#doar">Quero doar outro valor ou todo mês</a>
         <p class="gb-s">Pagamento somente em canal oficial do Instituto.</p>
       </div>
-      <button class="ask ass" type="button">Dúvidas? Fale com nosso assistente</button>
+      <button class="ask ass" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 01-11.600 7.100L4 20l1-4.800A8 8 0 1121 12z"/></svg>Dúvidas? Fale com nosso assistente</button>
     </div>
     <div class="hero-side">
       <figure class="hvid">
         <video controls playsinline preload="none" poster="video/ninguem-sem-amparo.jpg" width="576" height="1024" aria-label="Vídeo do projeto Ninguém Sem Amparo, 46 segundos"><source src="video/ninguem-sem-amparo.mp4" type="video/mp4"></video>
-        <figcaption><b>20</b><span>vagas para pessoas idosas em situação de abandono</span></figcaption>
+        <figcaption>Assista: o projeto em 46 segundos</figcaption>
       </figure>
-      <div class="prova" id="prova" role="status" hidden></div>
     </div>
+    <aside class="prova" id="prova" aria-label="Doações confirmadas" hidden>
+      <p class="pv-top"><span class="pv-dot" aria-hidden="true"></span>Doações confirmadas</p>
+      <div class="pv-sum"><div><b id="pv-val"></b><span>arrecadados em 30 dias</span></div><div><b id="pv-qtd"></b><span>confirmadas</span></div></div>
+      <ul id="pv-lista"></ul>
+      <p class="pv-foot">Dados reais. Os nomes são ocultados para proteger quem doa.</p>
+      <a class="btn btn-green pv-go" href="#doar">Quero fazer parte</a>
+    </aside>
   </div>
 </section>
 
@@ -1163,16 +1214,34 @@ body .bmc-fab{transform:scale(.72);transform-origin:bottom right}
   // assistente
   $$('.ass').forEach(function(b){b.addEventListener('click',function(){if(window.bmcChat){window.bmcChat.open()}else{location.href='#contato'}})});
 
-  // prova social: somente doações confirmadas de verdade (valor e quando); sem nenhuma, o banner não aparece
+  // prova social: somente doações confirmadas de verdade, com o nome já mascarado pelo servidor; sem nenhuma, o quadro não aparece
   (function(){
-    var el=$('#prova');if(!el||!window.fetch)return;
-    function ha(iso){var m=Math.max(1,Math.round((Date.now()-new Date(iso))/6e4));if(m<60)return 'há '+m+' min';var h=Math.round(m/60);if(h<24)return 'há '+h+' h';var d=Math.round(h/24);return 'há '+d+(d===1?' dia':' dias')}
-    fetch('https://amigosbemmecare.com.br/api/public/doacoes-recentes').then(function(r){return r.ok?r.json():null}).then(function(j){
-      var l=j&&j.doacoes;if(!l||!l.length)return;var i=0;
-      function mostra(){var x=l[i++%l.length];el.innerHTML='Doação de <b>'+(x.valor_cent/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+'</b> confirmada '+ha(x.em)+'<small>Doações reais, confirmadas nos últimos 30 dias</small>';el.hidden=false}
-      mostra();if(l.length>1)setInterval(mostra,6000);
-    }).catch(function(){});
+    var box=$('#prova');if(!box||!window.fetch)return;
+    var reais=function(c){return (c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})};
+    var quando=function(iso){return new Date(iso).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',timeZone:'America/Sao_Paulo'})};
+    function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+    function carrega(){
+      fetch('https://amigosbemmecare.com.br/api/public/doacoes-recentes').then(function(r){return r.ok?r.json():null}).then(function(j){
+        var l=j&&j.doacoes;if(!l||!l.length||!j.total)return;
+        $('#pv-qtd').textContent=j.total.qtd+(j.total.qtd===1?' doação':' doações');
+        $('#pv-val').textContent=reais(j.total.valor_cent);
+        var ul=$('#pv-lista');ul.textContent='';
+        l.slice(0,5).forEach(function(x){
+          var li=el('li'),av=el('i','pv-av',x.doador==='Doador anônimo'?'♥':x.doador.charAt(0)),meio=el('div');
+          av.setAttribute('aria-hidden','true');
+          meio.appendChild(el('b',null,x.doador));meio.appendChild(el('span',null,x.forma+' · '+quando(x.em)));
+          li.appendChild(av);li.appendChild(meio);li.appendChild(el('strong',null,reais(x.valor_cent)));ul.appendChild(li);
+        });
+        box.hidden=false;document.querySelector('.hero-in').classList.add('com-prova');
+      }).catch(function(){});
+    }
+    carrega();setInterval(function(){if(!document.hidden)carrega()},60000);
   })();
+
+  // na primeira tela o assistente já está no botão da própria hero: o boneco flutuante só aparece depois
+  if('IntersectionObserver' in window){
+    new IntersectionObserver(function(es){document.body.classList.toggle('hero-on',es[0].isIntersecting)},{threshold:.02}).observe($('#inicio'));
+  }
 
   // PWA
   var deferred=null, btn=$('#install');
