@@ -26,6 +26,16 @@ function variacoes(consulta, amplo) {
   if (!lista.some(x => x.toLowerCase() === base.toLowerCase())) lista.unshift(base);
   return lista.slice(0, 9);
 }
+/* erro da API: mensagem e status do Google, mais o motivo especifico (reason, servico, metrica de cota) vindo de error.details. Nunca a chave. */
+function erroGoogle(r, j) {
+  const er = new Error((j && j.error && j.error.message) || 'Erro do Google Places.');
+  er.status = r.status; er.google = j && j.error && j.error.status;
+  const det = (j && j.error && Array.isArray(j.error.details) ? j.error.details : []);
+  const info = det.find(d => d && (d.reason || d.metadata)) || {};
+  er.google_motivo = String(info.reason || '').slice(0, 80) || null;
+  er.google_servico = String((info.metadata && (info.metadata.service || info.metadata.quota_metric)) || '').slice(0, 120) || null;
+  return er;
+}
 async function pagina(q, fields, pageToken) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), 15000); let r;
   const corpo = { textQuery: q, languageCode: 'pt-BR', regionCode: 'BR', pageSize: 20 }; if (pageToken) corpo.pageToken = pageToken;
@@ -35,7 +45,7 @@ async function pagina(q, fields, pageToken) {
       body: JSON.stringify(corpo) });
   } catch (e) { const er = new Error('Falha de rede com o Google.'); er.status = 0; throw er; } finally { clearTimeout(t); }
   let j = {}; try { j = await r.json(); } catch (e) { /* sem corpo */ }
-  if (!r.ok) { const er = new Error((j.error && j.error.message) || 'Erro do Google Places.'); er.status = r.status; er.google = j.error && j.error.status; throw er; }
+  if (!r.ok) { const er = erroGoogle(r, j); throw er; }
   return j;
 }
 const mapa = p => ({ place_id: String(p.id || ''), nome: (p.displayName && p.displayName.text) || '', endereco: p.formattedAddress || '', tipo: (p.primaryTypeDisplayName && p.primaryTypeDisplayName.text) || '', site: p.websiteUri || null, telefone: p.nationalPhoneNumber || null, maps: p.googleMapsUri || null, status: p.businessStatus || null, avaliacao: typeof p.rating === 'number' ? p.rating : null, avaliacoes: Number(p.userRatingCount) || 0 });
@@ -123,7 +133,7 @@ async function detalhes(placeId) {
       headers: { 'x-goog-api-key': env('GOOGLE_PLACES_KEY'), 'x-goog-fieldmask': 'nationalPhoneNumber,websiteUri' } });
   } catch (e) { const er = new Error('Falha de rede com o Google.'); er.status = 0; throw er; } finally { clearTimeout(t); }
   let j = {}; try { j = await r.json(); } catch (e) { /* sem corpo */ }
-  if (!r.ok) { const er = new Error((j.error && j.error.message) || 'Erro do Google Places.'); er.status = r.status; er.google = j.error && j.error.status; throw er; }
+  if (!r.ok) { const er = erroGoogle(r, j); throw er; }
   return { telefone: j.nationalPhoneNumber || null, site: j.websiteUri || null };
 }
 /* sugestao de bairros pela IA: so uma ajuda para quem opera. A pessoa confere e desmarca o que nao for da regiao antes de buscar */
@@ -162,8 +172,8 @@ function register(c) {
     let achados;
     try { achados = await buscar({ consulta, cidade, estado, zona, bairros, contato: body.contato === true, amplo: body.amplo === true }); }
     catch (e) {
-      console.error('places.erro', e.status, e.google, String(e.message).slice(0, 200));
-      await audit(db, user, 'places.erro', null, { status: e.status || 0, google: e.google || null });
+      console.error('places.erro', e.status, e.google, e.google_motivo || '', e.google_servico || '', String(e.message).slice(0, 200));
+      await audit(db, user, 'places.erro', null, { status: e.status || 0, google: e.google || null, motivo: e.google_motivo || null, servico: e.google_servico || null });
       throw new HttpError(502, e.status === 403 || e.status === 400 ? 'O Google recusou a busca. Confira se a Places API (New) está ativada para essa chave e se a cobrança do projeto está ligada.' : 'Não foi possível buscar no Google agora. Tente de novo em instantes.');
     }
     const lista = achados.lista, ids = lista.map(a => a.place_id);
