@@ -569,12 +569,10 @@ body.hero-on .bmc-fab{opacity:0;pointer-events:none}
 .prova{position:relative;min-width:0;width:100%;max-width:none;margin:0;text-align:left;font-size:14px;box-shadow:none;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:22px;padding:14px 16px 12px;color:#fff;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);overflow:hidden}
 .prova[hidden]{display:none}
 .pv-row{display:grid;gap:12px}
-.pv-sum{margin:0}.pv-sum p span{color:#cfdceb}
-.pv-top{display:flex;align-items:center;gap:9px;margin:0 0 4px;font:800 11px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.pv-sum{margin:0}
+.pv-top{display:flex;align-items:center;gap:9px;margin:0;font:800 11px var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--gold);white-space:nowrap}
 .pv-dot{width:8px;height:8px;border-radius:50%;background:#9CCB55;animation:pvpulse 2s infinite}
 @keyframes pvpulse{0%{box-shadow:0 0 0 0 rgba(156,203,85,.6)}100%{box-shadow:0 0 0 9px rgba(156,203,85,0)}}
-.pv-sum p{margin:0;font:600 13px var(--sans);color:#cfdceb}
-.pv-sum p b{font:800 19px var(--serif);color:#fff;white-space:nowrap}
 .pv-palco{min-width:0;min-height:60px;display:flex;align-items:center;background:#fff;color:var(--ink);border-radius:16px;padding:9px 14px;overflow:hidden}
 .pv-item{display:flex;align-items:center;gap:12px;width:100%}
 .pv-av{flex:none;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--deep);color:var(--gold);font:700 15px var(--serif);font-style:normal}
@@ -706,7 +704,6 @@ body.hero-on .bmc-fab{opacity:0;pointer-events:none}
       <div class="pv-row">
         <div class="pv-sum">
           <p class="pv-top"><span class="pv-dot" aria-hidden="true"></span>Doações confirmadas</p>
-          <p><b id="pv-val"></b> em 30 dias · <span id="pv-qtd"></span></p>
         </div>
         <div class="pv-palco" id="pv-palco" aria-live="off"></div>
         <div class="pv-acoes">
@@ -1289,9 +1286,7 @@ body.hero-on .bmc-fab{opacity:0;pointer-events:none}
     document.addEventListener('visibilitychange',function(){if(anim)anim[document.hidden||sobre?'pause':'play']()});
     function carrega(){
       fetch('https://amigosbemmecare.com.br/api/public/doacoes-recentes').then(function(r){return r.ok?r.json():null}).then(function(j){
-        var l=j&&j.doacoes;if(!l||!l.length||!j.total)return;
-        $('#pv-qtd').textContent=j.total.qtd+(j.total.qtd===1?' doação':' doações');
-        $('#pv-val').textContent=reais(j.total.valor_cent);
+        var l=j&&j.doacoes;if(!l||!l.length)return;
         var primeira=box.hidden;lista=l;box.hidden=false;
         if(primeira){botao();mostra();ciclo()}
       }).catch(function(){});
