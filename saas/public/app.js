@@ -1534,13 +1534,16 @@ async function vAdmAgente(id) {
       let r;
       if (br) {
         if ($('#g_c').value.trim()) throw { erro: 'Para o Brasil inteiro deixe a cidade em branco, ou escolha um estado.' };
-        const vistos = new Map(); let feitas = 0, falhou = 0, variacoes = 0;
-        const um = async () => { while (UFS.length) { const uf = UFS.shift(); try { const x = await api('POST', '/api/admin/places/buscar', corpo(uf)); variacoes += x.variacoes; x.resultados.forEach(q => { if (!vistos.has(q.place_id)) vistos.set(q.place_id, q); }); } catch (e) { falhou++; if (e && e.status === 429) UFS.length = 0; } feitas++; $('#er').textContent = ''; $('#gres').innerHTML = `<p class="small muted" role="status" style="margin-top:12px">Buscando… ${feitas} de 27 estados${falhou ? ' (' + falhou + ' sem resposta)' : ''}.</p>`; } };
+        const vistos = new Map(); let feitas = 0, falhou = 0, variacoes = 0, semCota = '';
+        const um = async () => { while (UFS.length) { const uf = UFS.shift(); try { const x = await api('POST', '/api/admin/places/buscar', corpo(uf)); variacoes += x.variacoes; x.resultados.forEach(q => { if (!vistos.has(q.place_id)) vistos.set(q.place_id, q); }); } catch (e) { falhou++; if (e && e.status === 429) UFS.length = 0; if (e && e.codigo === 'cota_diaria') semCota = e.erro; } feitas++; $('#er').textContent = ''; $('#gres').innerHTML = `<p class="small muted" role="status" style="margin-top:12px">Buscando… ${feitas} de 27 estados${falhou ? ' (' + falhou + ' sem resposta)' : ''}.</p>`; } };
         await Promise.all([um(), um()]);
         const resultados = Array.from(vistos.values()).sort((a, b) => (b.avaliacoes || 0) - (a.avaliacoes || 0));
+        if (!resultados.length && semCota) throw { erro: semCota };
         if (!resultados.length && falhou) throw { erro: 'Nenhum estado respondeu. Pode ser o limite de 200 buscas por hora ou a chave do Google. Tente mais tarde.' };
         r = { resultados, total: resultados.length, variacoes, locais: 1 };
-        if (falhou) toast(falhou + ' estados não responderam; os demais estão na lista.');
+        if (semCota) $('#er').textContent = semCota + ' A lista abaixo está incompleta: só os estados buscados antes disso.';
+        if (semCota) $('#er').style.display = 'block';
+        else if (falhou) toast(falhou + ' estados não responderam; os demais estão na lista.');
       } else r = await api('POST', '/api/admin/places/buscar', corpo($('#g_e').value));
       /* cidade de cada empresa: a digitada ou, na busca ampla, a que vem no endereco do Google ("..., Cidade - UF, CEP") */
       const cidDe = x => { const m = /,\s*([^,]+?)\s*-\s*[A-Z]{2}\b/.exec(x.endereco || ''); return m ? m[1].trim() : ''; }, cid = $('#g_c').value.split(',').pop().trim();
