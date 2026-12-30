@@ -882,6 +882,19 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual((await call('POST', '/api/admin/places/bairros', { estado: 'SP', cidade: 'São Paulo', zona: 'Zona Leste' }, adm)).s, 502);
     } finally { global.fetch = realFetch; delete process.env.ANTHROPIC_API_KEY; }
   });
+  await t('places: cota diaria esgotada vira aviso proprio; limite por minuto continua como falha comum', async () => {
+    const PL = require('../lib/places'); const real = PL._deps.fetch; const log = console.error; console.error = () => {};
+    const recusa = msg => async () => ({ ok: false, status: 429, json: async () => ({ error: { status: 'RESOURCE_EXHAUSTED', message: msg } }) });
+    process.env.GOOGLE_PLACES_KEY = 'AIza-chave-de-teste-1234567890-abcdef';
+    try {
+      PL._deps.fetch = recusa("Quota exceeded for quota metric 'SearchTextRequest' and limit 'SearchTextRequest per day'");
+      const d = await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', estado: 'SP' }, adm); assert.strictEqual(d.s, 429); assert.strictEqual(d.j.codigo, 'cota_diaria'); assert(/cota diária/.test(d.j.erro), d.j.erro);
+      PL._deps.fetch = recusa("limit 'SearchTextRequest per minute'");
+      const m = await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', estado: 'SP' }, adm); assert.strictEqual(m.s, 502); assert(!m.j.codigo);
+      assert.strictEqual(PL.horaRenovacao(new Date('2026-12-30T12:00:00Z')), 5);
+      assert.strictEqual(PL.horaRenovacao(new Date('2026-07-15T12:00:00Z')), 4);
+    } finally { PL._deps.fetch = real; console.error = log; delete process.env.GOOGLE_PLACES_KEY; }
+  });
   await t('places: busca oficial com campos minimos, limites, duplicidade por place_id e entrada sem consentimento', async () => {
     const PL = require('../lib/places'); const real = PL._deps.fetch; const chamadas = [];
     assert.strictEqual((await call('POST', '/api/admin/places/buscar', { consulta: 'padaria', estado: 'SP', cidade: 'Mooca' }, adm)).s, 400);

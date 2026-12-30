@@ -36,6 +36,13 @@ function erroGoogle(r, j) {
   er.google_servico = String((info.metadata && (info.metadata.service || info.metadata.quota_metric)) || '').slice(0, 120) || null;
   return er;
 }
+/* cota diaria do Google esgotada (nao e o limite por minuto, que passa sozinho) */
+const cotaDiaria = e => !!e && e.status === 429 && /per day|perday/i.test(String(e.message) + ' ' + String(e.google_servico || ''));
+/* a cota diaria renova a meia-noite do Pacifico: devolve essa hora no relogio de Brasilia (muda com o horario de verao de la) */
+function horaRenovacao(agora) {
+  const hora = tz => Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(agora || new Date()));
+  return (hora('America/Sao_Paulo') - hora('America/Los_Angeles') + 24) % 24;
+}
 async function pagina(q, fields, pageToken) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), 15000); let r;
   const corpo = { textQuery: q, languageCode: 'pt-BR', regionCode: 'BR', pageSize: 20 }; if (pageToken) corpo.pageToken = pageToken;
@@ -174,6 +181,7 @@ function register(c) {
     catch (e) {
       console.error('places.erro', e.status, e.google, e.google_motivo || '', e.google_servico || '', String(e.message).slice(0, 200));
       await audit(db, user, 'places.erro', null, { status: e.status || 0, google: e.google || null, motivo: e.google_motivo || null, servico: e.google_servico || null });
+      if (cotaDiaria(e)) throw new HttpError(429, `A cota diária de buscas do Google esgotou. Ela renova às ${horaRenovacao()}h (horário de Brasília). Para buscar mais no mesmo dia, aumente a cota no Google Cloud.`, { codigo: 'cota_diaria' });
       throw new HttpError(502, e.status === 403 || e.status === 400 ? 'O Google recusou a busca. Confira se a Places API (New) está ativada para essa chave e se a cobrança do projeto está ligada.' : 'Não foi possível buscar no Google agora. Tente de novo em instantes.');
     }
     const lista = achados.lista, ids = lista.map(a => a.place_id);
@@ -183,4 +191,4 @@ function register(c) {
     return { total: lista.length, variacoes: achados.variacoes, locais: achados.locais, amplo: body.amplo === true, resultados: lista.map(a => Object.assign({}, a, { ja_cadastrada: cad[a.place_id] || null })) };
   });
 }
-module.exports = { register, buscar, plano, consultaOrcada, camposVarredura, qualifica, qualificaBase, detalhes, mapa, emLotes, LOTE, MAX_PAGINAS, ufDe, UFS, NOME_UF, configurado, variacoes, locais, listaBairros, lerBairros, _deps };
+module.exports = { register, horaRenovacao, buscar, plano, consultaOrcada, camposVarredura, qualifica, qualificaBase, detalhes, mapa, emLotes, LOTE, MAX_PAGINAS, ufDe, UFS, NOME_UF, configurado, variacoes, locais, listaBairros, lerBairros, _deps };
