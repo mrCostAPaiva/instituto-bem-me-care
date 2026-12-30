@@ -414,6 +414,12 @@ route('POST', '/api/admin/bens/:id/comissao/pagar', 'admin', async ({ db, user, 
   await audit(db, user, 'bem.comissao_paga', b.id, { cent: b.comissao_cent, ref });
   return { ok: true };
 });
+/* prova social: so doacoes realmente confirmadas, apenas valor e data. Nenhum dado pessoal. */
+route('GET', '/api/public/doacoes-recentes', null, async ({ db }) => {
+  const ini = new Date(Date.now() - 30 * 86400000).toISOString();
+  const rows = await db.q(`SELECT valor_cent, confirmada_em FROM @doacoes WHERE status = 'confirmada' AND confirmada_em >= $1 ORDER BY confirmada_em DESC LIMIT 8`, [ini]);
+  return { doacoes: rows.map(r => ({ valor_cent: Number(r.valor_cent), em: r.confirmada_em })) };
+});
 route('GET', '/api/public/ranking', null, async ({ db, query }) => {
   const semana = query.periodo !== 'total';
   const ini = semana ? inicioSemana() : '0';
@@ -958,7 +964,7 @@ require('./radar').register({ route, HttpError, bad, str, limited, adminOnly });
 
 /* ---------- despacho ---------- */
 const CORS_ORIGENS = ['https://institutobemmecare.com.br', 'https://www.institutobemmecare.com.br', 'https://institutobemmecare.org.br', 'https://www.institutobemmecare.org.br', 'https://instituto-bem-me-care.vercel.app', 'https://amigosbemmecare.com.br', 'https://amigos-bem-me-care.vercel.app'];
-const CORS_ROTAS = ['/api/public/chat', '/api/public/contato'];
+const CORS_ROTAS = ['/api/public/chat', '/api/public/contato', '/api/public/doacoes-recentes'];
 function corsHeaders(req, path) {
   const o = req.headers && req.headers.origin;
   if (!o || !CORS_ROTAS.includes(path)) return {};
