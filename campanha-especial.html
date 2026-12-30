@@ -10,7 +10,7 @@
 <meta property="og:title" content="Este leito não está à venda.">
 <meta property="og:description" content="100% social. Nenhum leito comercial. Ajude o Instituto Bem Me Care a acolher pessoas idosas.">
 <meta property="og:url" content="https://institutobemmecare.com.br/campanha-especial">
-<meta property="og:image" content="https://institutobemmecare.com.br/images/campanha/quarto-coracao.jpg">
+<meta property="og:image" content="https://institutobemmecare.com.br/images/campanha/quarto-duas-camas.jpg">
 <meta name="theme-color" content="#0B2338">
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -36,7 +36,7 @@ section{padding-block:var(--s)}
 /* capa: no celular, a foto em cima e o texto embaixo; nada por cima da cama */
 .capa{display:flex;flex-direction:column;background:var(--deep);color:#fff;padding:0}
 .capa-foto{position:relative;height:clamp(230px,40svh,360px);overflow:hidden}
-.capa-foto img{width:100%;height:100%;object-fit:cover;object-position:55% 72%;filter:brightness(1.06) saturate(1.05)}
+.capa-foto img{width:100%;height:100%;object-fit:cover;object-position:50% 62%}
 .capa-foto::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,32,54,.6),transparent 34%,transparent 72%,var(--deep))}
 .marca{position:absolute;z-index:2;left:var(--g);top:16px;display:flex;align-items:center;gap:10px;text-decoration:none;font:800 14px var(--t);text-shadow:0 1px 12px rgba(0,0,0,.45)}
 .marca img{width:42px;height:42px;border-radius:50%;background:#fff}
@@ -57,7 +57,7 @@ h1 em{display:block;font-style:normal;color:var(--gold)}
 .faixa{padding-block:10px;border-bottom:1px solid var(--line)}
 
 .historia .wrap{display:grid;gap:34px}
-.historia figure img{width:100%;aspect-ratio:4/5;object-fit:cover;object-position:50% 46%;border-radius:22px}
+.historia figure img{width:100%;aspect-ratio:4/5;object-fit:cover;object-position:52% 50%;border-radius:22px}
 .historia p{color:var(--muted);margin-top:16px}
 .historia p strong{color:var(--ink)}
 .citacao{margin-top:30px;padding-top:24px;border-top:1px solid var(--line);font:700 22px/1.4 var(--t);color:var(--blue);text-wrap:balance}
@@ -135,7 +135,7 @@ footer a{color:#fff}
 @media(min-width:960px){
   .capa{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);min-height:min(100svh,820px)}
   .capa-foto{order:2;height:auto;position:relative}
-  .capa-foto img{position:absolute;inset:0;object-position:58% 70%}
+  .capa-foto img{position:absolute;inset:0;object-position:50% 60%}
   .capa-foto::after{background:linear-gradient(90deg,var(--deep),transparent 26%)}
   .marca{position:absolute;left:max(40px,calc((100vw - 1160px)/2 + 40px));top:28px}
   .capa-txt{align-self:center;padding:110px 40px 48px max(40px,calc((100vw - 1160px)/2 + 40px))}
@@ -153,7 +153,7 @@ footer a{color:#fff}
 <main>
 <section class="capa" id="capa" aria-labelledby="t">
   <a class="marca" href="/"><img src="/logo.jpg" alt="" width="42" height="42">Instituto Bem Me Care</a>
-  <div class="capa-foto"><img src="/images/campanha/quarto-coracao.jpg" alt="Quarto individual com cama arrumada, abajur e almofada em formato de coração" width="1600" height="900" fetchpriority="high"></div>
+  <div class="capa-foto"><img src="/images/campanha/quarto-duas-camas.jpg" alt="Quarto claro com duas camas arrumadas, criados-mudos e poltrona" width="1600" height="1066" fetchpriority="high"></div>
   <div class="capa-txt">
     <p class="selo">100% social · nenhum leito comercial</p>
     <h1 id="t">Este leito <em>não está à venda.</em></h1>
@@ -175,7 +175,7 @@ footer a{color:#fff}
 
 <section class="historia">
   <div class="wrap">
-    <figure><img src="/images/campanha/quarto-cabeceira.jpg" alt="Quarto com cabeceira branca trabalhada, cômoda, poltrona e quadro de flores" width="900" height="1600" loading="lazy"></figure>
+    <figure><img src="/images/campanha/patio.jpg" alt="Pátio com jardim, árvores, cadeiras de vime e portas dos quartos" width="1600" height="1066" loading="lazy"></figure>
     <div>
       <p class="olho">Por que esta campanha</p>
       <h2>Mais que um teto: cuidado todos os dias.</h2>
@@ -193,9 +193,12 @@ footer a{color:#fff}
       <h2 id="g">Um lugar para envelhecer com respeito.</h2>
     </div>
     <div class="trilho">
-      <figure><img src="/images/campanha/sala.jpg" alt="Sala de convivência com poltronas claras, mesas e abajures" width="1600" height="900" loading="lazy"><figcaption>Sala de convivência<span>Para conversar, descansar e receber companhia.</span></figcaption></figure>
-      <figure><img src="/images/campanha/quarto-duplo.jpg" alt="Quarto com duas camas arrumadas, cômoda e abajur" width="1600" height="900" loading="lazy"><figcaption>Quarto compartilhado<span>Cama arrumada e boa companhia.</span></figcaption></figure>
-      <figure><img src="/images/campanha/quarto-coracao.jpg" alt="Quarto individual com cama de madeira branca" width="1600" height="900" loading="lazy"><figcaption>Quarto individual<span>Descanso com privacidade.</span></figcaption></figure>
+      <figure><img src="/images/campanha/sala-estar.jpg" alt="Sala de estar com poltronas reclináveis, pufes e televisão" width="1600" height="1066" loading="lazy"><figcaption>Sala de estar<span>Poltronas confortáveis para descansar e conviver.</span></figcaption></figure>
+      <figure><img src="/images/campanha/recepcao.jpg" alt="Recepção com sofá de vime, almofadas verdes e a marca Bem Me Care na parede" width="1600" height="1066" loading="lazy"><figcaption>Recepção<span>Para chegar, sentar e receber visitas.</span></figcaption></figure>
+      <figure><img src="/images/campanha/poltronas.jpg" alt="Fileira de poltronas floridas sob a marca Bem Me Care" width="1600" height="1067" loading="lazy"><figcaption>Área de descanso<span>Luz natural e lugar para uma boa conversa.</span></figcaption></figure>
+      <figure><img src="/images/campanha/quarto-poltrona.jpg" alt="Quarto com duas camas, poltrona, televisão e porta para o pátio" width="1600" height="1066" loading="lazy"><figcaption>Quarto compartilhado<span>Cama arrumada, poltrona e saída para o pátio.</span></figcaption></figure>
+      <figure><img src="/images/campanha/quarto-duas-camas.jpg" alt="Quarto com duas camas, poltrona e guarda-roupa" width="1600" height="1066" loading="lazy"><figcaption>Espaço para guardar o que é seu<span>Guarda-roupa e criado-mudo ao lado da cama.</span></figcaption></figure>
+      <figure><img src="/images/campanha/banheiro.jpg" alt="Banheiro adaptado com barras de apoio e cadeira higiênica" width="1600" height="1066" loading="lazy"><figcaption>Banheiro adaptado<span>Barras de apoio e cadeira higiênica.</span></figcaption></figure>
     </div>
   </div>
 </section>
