@@ -115,15 +115,6 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const ok = await call('POST', '/api/webhook/pagamento', { codigo: don2, valor_cent: 6000, referencia: 'psp-1' }, null, { headers: h });
     assert.strictEqual(ok.s, 200); assert.strictEqual(ok.j.numeros_emitidos, 2);
   });
-  await t('publico da Meta: so admin, uma linha por pessoa, telefone com 55 e sem quem nao consentiu', async () => {
-    assert.strictEqual((await call('GET', '/api/admin/export/publico-meta')).s, 401);
-    assert.strictEqual((await call('GET', '/api/admin/export/publico-meta', null, amigo)).s, 403);
-    const r = await call('GET', '/api/admin/export/publico-meta', null, adm); assert.strictEqual(r.s, 200);
-    const linhas = String(r.j).split('\n'); assert.strictEqual(linhas[0], 'email,phone,fn,ln,ct,country,value');
-    assert.strictEqual(linhas.filter(l => l.startsWith('"ana@x.com"')).length, 1);
-    assert(linhas.find(l => l.startsWith('"ana@x.com"')).includes('"5511999990000","ana","souza","mogi das cruzes","br"'));
-    assert(!String(r.j).includes('admin@ibmc.org'));
-  });
   await t('contatos do Amigo: CRUD, funil, isolamento entre Amigos, base legal obrigatoria', async () => {
     assert.strictEqual((await call('POST', '/api/amigo/leads', { nome: 'Marta' }, amigo)).s, 400);
     const r = await call('POST', '/api/amigo/leads', { nome: 'Carlos Doador', whatsapp: '11988887777', base_legal: 'solicitou_contato', proximo_contato: ontem, proxima_acao: 'Enviar link' }, amigo); assert.strictEqual(r.s, 200); lead = r.j.id;
@@ -2209,6 +2200,16 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert(todas.findIndex(e => e.id === idSp) < todas.findIndex(e => e.id === idManaus), 'a regiao prioritaria vem antes');
     const so = (await call('GET', '/api/admin/empresas?regiao=prioritaria', null, adm)).j.empresas;
     assert(so.find(e => e.id === idSp) && !so.find(e => e.id === idManaus), 'o filtro de tela recorta, sem excluir nada do cadastro');
+  });
+  await t('publico da Meta (empresas): so admin, telefone com 55 e sem quem pediu para sair', async () => {
+    const { getDb } = require('../lib/db'); const db = await getDb(); const agora = new Date().toISOString();
+    const nova = (id, email, tel, status) => db.q(`INSERT INTO @empresas (id, codigo, nome, email, telefone, origem, status, created_at, updated_at) VALUES ($1,$2,'Emp',$3,$4,'manual',$5,$6,$6)`, [id, 'MT' + id, email, tel, status, agora]);
+    await nova('mt1', 'meta1@emp.com', '(11) 98888-1111', 'nova'); await nova('mt2', 'meta2@emp.com', '11977772222', 'suprimida'); await nova('mt3', 'meta3@emp.com', '11966663333', 'nova');
+    await db.q(`INSERT INTO @supressao (id, canal, chave, created_at) VALUES ('smt3','whatsapp','5511966663333',$1)`, [agora]);
+    assert.strictEqual((await call('GET', '/api/admin/export/publico-meta-empresas')).s, 401);
+    const r = await call('GET', '/api/admin/export/publico-meta-empresas', null, adm); assert.strictEqual(r.s, 200);
+    const csv = String(r.j); assert(csv.startsWith('email,phone,fn,ln,ct,country\n'));
+    assert(csv.includes('"meta1@emp.com","5511988881111"')); assert(!csv.includes('meta2@emp.com')); assert(!csv.includes('meta3@emp.com'));
   });
   console.log(`\n${ok} testes passaram` + (process.exitCode ? ' (com falhas)' : ''));
 })();
