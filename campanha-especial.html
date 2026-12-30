@@ -17,166 +17,170 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500..800&family=Open+Sans:wght@400..700&display=swap" rel="stylesheet">
 <style>
-:root{--blue:#2E4E75;--green:#84A844;--gold:#DCB164;--ink:#0E2233;--deep:#0B2338;--creme:#FBF8F2;--muted:#52677A;--line:#E4DDD0;--t:'Montserrat',system-ui,sans-serif;--c:'Open Sans',system-ui,sans-serif}
+:root{--blue:#2E4E75;--green:#8DB348;--gold:#E0B767;--ink:#0E2233;--deep:#0A2036;--creme:#F8F4EC;--muted:#56697C;--line:#E3DACA;
+  --t:'Montserrat',system-ui,sans-serif;--c:'Open Sans',system-ui,sans-serif;--g:22px;--s:64px}
 *{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth}
-body{font:400 17px/1.65 var(--c);color:var(--ink);background:var(--creme)}
-img{display:block;max-width:100%}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{font:400 16px/1.65 var(--c);color:var(--ink);background:var(--creme);overflow-x:hidden}
+img{display:block;max-width:100%;height:auto}
 a{color:inherit}
-.wrap{width:min(1120px,100% - 40px);margin-inline:auto}
-h1,h2,h3{font-family:var(--t);line-height:1.1;letter-spacing:-.02em;text-wrap:balance}
-h2{font-size:clamp(28px,4.4vw,46px);font-weight:800}
-.olho{display:flex;align-items:center;gap:10px;font:700 12px var(--t);letter-spacing:.18em;text-transform:uppercase;margin-bottom:14px}
-.olho::before{content:"";width:28px;height:2px;background:var(--gold)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:0 30px;border-radius:999px;font:800 16px var(--t);text-decoration:none;background:var(--green);color:var(--ink);box-shadow:0 18px 34px -16px rgba(132,168,68,.9);transition:transform .2s}
-.btn:hover{transform:translateY(-2px)}
+.wrap{width:100%;max-width:1160px;margin-inline:auto;padding-inline:var(--g)}
+h1,h2,h3{font-family:var(--t);letter-spacing:-.025em;text-wrap:balance}
+h2{font-size:clamp(28px,4.2vw,46px);line-height:1.12;font-weight:800}
+.olho{font:700 11px/1.4 var(--t);letter-spacing:.2em;text-transform:uppercase;color:#96701F;margin-bottom:14px}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:0 28px;border-radius:16px;font:800 16px var(--t);text-decoration:none;background:var(--green);color:var(--ink);transition:transform .2s,filter .2s}
+.btn:hover{transform:translateY(-2px);filter:brightness(1.05)}
 a:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+section{padding-block:var(--s)}
 
-header{position:absolute;inset:0 0 auto;z-index:3;padding:18px 0;color:#fff}
-header .wrap{display:flex;align-items:center;justify-content:space-between;gap:14px}
-.marca{display:flex;align-items:center;gap:12px;text-decoration:none;font:800 15px var(--t)}
-.marca img{width:46px;height:46px;border-radius:50%;background:#fff}
-header .btn{min-height:44px;padding:0 20px;font-size:14px}
+/* capa: no celular, a foto em cima e o texto embaixo; nada por cima da cama */
+.capa{display:flex;flex-direction:column;background:var(--deep);color:#fff;padding:0}
+.capa-foto{position:relative;height:clamp(230px,40svh,360px);overflow:hidden}
+.capa-foto img{width:100%;height:100%;object-fit:cover;object-position:55% 72%;filter:brightness(1.06) saturate(1.05)}
+.capa-foto::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,32,54,.6),transparent 34%,transparent 72%,var(--deep))}
+.marca{position:absolute;z-index:2;left:var(--g);top:16px;display:flex;align-items:center;gap:10px;text-decoration:none;font:800 14px var(--t);text-shadow:0 1px 12px rgba(0,0,0,.45)}
+.marca img{width:42px;height:42px;border-radius:50%;background:#fff}
+.capa-txt{padding:8px var(--g) 30px}
+.selo{display:flex;align-items:center;gap:10px;font:700 10.5px/1.5 var(--t);letter-spacing:.07em;text-transform:uppercase;color:var(--gold);margin-bottom:12px}
+.selo::before{content:"";flex:none;width:22px;height:2px;background:var(--gold)}
+h1{font-size:clamp(30px,9.4vw,44px);line-height:1.06;font-weight:800}
+h1 em{display:block;font-style:normal;color:var(--gold)}
+.capa-txt>p.lead{color:#C9D7E6;margin:14px 0 22px;max-width:46ch}
+.sub{display:block;text-align:center;font-size:13px;color:#93A8BF;margin-top:12px}
 
-.capa{position:relative;min-height:min(92svh,860px);display:flex;align-items:flex-end;color:#fff;overflow:hidden;isolation:isolate;background:var(--deep)}
-.capa>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% 55%;z-index:-2;animation:entra 1.6s cubic-bezier(.2,.8,.2,1) both}
-@keyframes entra{from{transform:scale(1.08)}to{transform:none}}
-.capa::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(11,35,56,.94) 0%,rgba(11,35,56,.72) 45%,rgba(11,35,56,.1) 100%),linear-gradient(0deg,rgba(11,35,56,.75),transparent 55%)}
-.capa .wrap{padding:130px 0 56px}
-.selo{display:inline-flex;align-items:center;gap:9px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);backdrop-filter:blur(10px);border-radius:999px;padding:8px 16px;font:700 13px var(--t);margin-bottom:20px}
-.selo i{width:8px;height:8px;border-radius:50%;background:#9CCB55}
-.capa h1{font-size:clamp(42px,7.4vw,86px);font-weight:800;max-width:11ch}
-.capa h1 em{font-style:normal;color:var(--gold)}
-.capa p{font-size:clamp(17px,1.7vw,20px);color:#dbe6f2;max-width:46ch;margin:20px 0 30px}
-.acoes{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
-.sub{font-size:14px;color:#c3d3e4}
+.faixa{background:var(--creme)}
+.faixa ul{list-style:none}
+.faixa li{display:grid;grid-template-columns:118px 1fr;gap:16px;align-items:baseline;padding:18px 0;border-bottom:1px solid var(--line)}
+.faixa li:last-child{border:0}
+.faixa b{font:800 17px/1.3 var(--t);color:var(--blue)}
+.faixa span{font-size:14.5px;line-height:1.55;color:var(--muted)}
+.faixa{padding-block:10px;border-bottom:1px solid var(--line)}
 
-.faixa{background:var(--deep);color:#fff;padding:26px 0;border-top:1px solid rgba(255,255,255,.12)}
-.faixa .wrap{display:grid;gap:18px}
-.faixa b{display:block;font:800 20px var(--t);color:var(--gold)}
-.faixa span{font-size:14.5px;color:#c3d3e4}
-
-section{padding:88px 0}
-.par{display:grid;gap:36px;align-items:center}
-.par figure img{width:100%;border-radius:30px;box-shadow:0 40px 70px -40px rgba(11,35,56,.55)}
-.par figure.alto img{aspect-ratio:4/5;object-fit:cover;object-position:50% 70%}
-.par p{color:var(--muted);margin-top:18px;max-width:52ch}
-.par p strong{color:var(--ink)}
-.citacao{margin-top:22px;border-left:4px solid var(--gold);padding-left:18px;font:700 20px/1.4 var(--t)}
+.historia .wrap{display:grid;gap:34px}
+.historia figure img{width:100%;aspect-ratio:4/5;object-fit:cover;object-position:50% 46%;border-radius:22px}
+.historia p{color:var(--muted);margin-top:16px}
+.historia p strong{color:var(--ink)}
+.citacao{margin-top:30px;padding-top:24px;border-top:1px solid var(--line);font:700 22px/1.4 var(--t);color:var(--blue);text-wrap:balance}
 
 .galeria{background:#fff}
-.galeria header,.topo{position:static;color:inherit;padding:0;max-width:620px;margin-bottom:34px}
-.mosaico{display:grid;gap:16px}
-.mosaico figure{position:relative;border-radius:28px;overflow:hidden;min-height:280px}
-.mosaico img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .7s cubic-bezier(.2,.8,.2,1)}
-.mosaico figure:hover img{transform:scale(1.04)}
-.mosaico figcaption{position:absolute;inset:auto 14px 14px;background:rgba(255,255,255,.92);border-radius:18px;padding:12px 18px;font:700 15px/1.35 var(--t)}
-.mosaico figcaption span{display:block;font:400 13.5px var(--c);color:var(--muted)}
+.topo{max-width:600px;margin-bottom:30px}
+.topo>p:last-child:not(.olho){color:var(--muted);margin-top:12px}
+.trilho{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:calc(var(--g)*-1);padding:0 var(--g) 6px;scroll-padding-inline:var(--g);scrollbar-width:none}
+.trilho::-webkit-scrollbar{display:none}
+.trilho figure{flex:0 0 84%;scroll-snap-align:start}
+.trilho img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:18px}
+.trilho figcaption{padding:12px 2px 0;font:700 15px var(--t)}
+.trilho figcaption span{display:block;font:400 14px/1.5 var(--c);color:var(--muted);margin-top:2px}
 
-.doar{background:radial-gradient(900px 500px at 90% -10%,rgba(132,168,68,.28),transparent 60%),var(--deep);color:#fff}
-.doar .topo p{color:#c3d3e4;margin-top:12px}
-.valores{display:grid;gap:14px}
-.valor{display:flex;flex-direction:column;gap:10px;background:#fff;color:var(--ink);border-radius:26px;padding:26px;text-decoration:none;border:2px solid transparent;transition:transform .25s,border-color .25s}
-.valor:hover{transform:translateY(-6px);border-color:var(--gold)}
-.valor b{font:800 40px/1 var(--t);color:var(--blue)}
-.valor span{flex:1;font-size:15px;color:var(--muted)}
-.valor em{font:800 14px var(--t);font-style:normal;color:#4f6d22}
-.livre{margin-top:26px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
-.livre p{font:700 18px var(--t)}
-.livre small{display:block;font:400 14px var(--c);color:#c3d3e4}
+.doar{background:var(--deep);color:#fff}
+.doar .olho{color:var(--gold)}
+.doar .topo>p:last-child{color:#C9D7E6}
+.valores{display:grid;gap:12px}
+.valor{display:grid;grid-template-columns:80px 1fr 16px;align-items:center;gap:10px;background:#fff;color:var(--ink);border-radius:18px;padding:18px 16px;text-decoration:none;border:2px solid transparent;transition:border-color .2s,transform .2s}
+.valor:hover{border-color:var(--gold);transform:translateY(-3px)}
+.valor b{font:800 21px/1.1 var(--t);color:var(--blue);white-space:nowrap}
+.valor span{font-size:13.5px;line-height:1.45;color:var(--muted)}
+.valor i{font:800 18px var(--t);font-style:normal;color:#5E7F27;text-align:right}
+.livre{margin-top:28px;text-align:center}
+.livre .btn{margin-bottom:14px}
+.livre p{font-size:13px;color:#93A8BF}
 
-.passos{display:grid;gap:14px;counter-reset:p}
-.passos li{list-style:none;background:#fff;border:1px solid var(--line);border-radius:24px;padding:24px;counter-increment:p}
-.passos li::before{content:counter(p);display:flex;width:42px;height:42px;border-radius:14px;align-items:center;justify-content:center;background:var(--deep);color:var(--gold);font:800 18px var(--t);margin-bottom:14px}
-.passos b{display:block;font:800 18px var(--t);margin-bottom:4px}
-.passos span{font-size:15px;color:var(--muted)}
+.passos{list-style:none;counter-reset:p}
+.passos li{position:relative;counter-increment:p;padding:0 0 28px 60px}
+.passos li::before{content:counter(p);position:absolute;left:0;top:0;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--deep);color:var(--gold);font:800 16px var(--t)}
+.passos li:not(:last-child)::after{content:"";position:absolute;left:19px;top:46px;bottom:6px;width:2px;background:var(--line)}
+.passos li:last-child{padding-bottom:0}
+.passos b{display:block;font:800 17px/1.35 var(--t)}
+.passos span{font-size:14.5px;color:var(--muted)}
 
 .cuidado{background:#fff}
-.itens{display:grid;gap:0;border-top:1px solid var(--line)}
-.itens div{display:grid;gap:6px;padding:22px 0;border-bottom:1px solid var(--line)}
-.itens h3{font-size:19px}
-.itens p{color:var(--muted);font-size:15.5px}
+.itens div{display:grid;gap:6px;padding:20px 0;border-top:1px solid var(--line)}
+.itens div:last-child{padding-bottom:0}
+.itens h3{font-size:17px;line-height:1.35}
+.itens p{color:var(--muted);font-size:14.5px}
 
-details{background:#fff;border:1px solid var(--line);border-radius:20px;padding:18px 22px;margin-bottom:12px}
-summary{cursor:pointer;font:700 17px var(--t)}
-details p{margin-top:10px;color:var(--muted)}
+details{background:#fff;border:1px solid var(--line);border-radius:16px;margin-bottom:10px}
+summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 20px;font:700 15px/1.4 var(--t)}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font:500 24px var(--t);color:#96701F}
+details[open] summary::after{content:"−"}
+details p{padding:0 20px 18px;color:var(--muted);font-size:14.5px}
 
-.fim{position:relative;text-align:center;color:#fff;isolation:isolate;overflow:hidden;padding:110px 0}
-.fim>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
-.fim::after{content:"";position:absolute;inset:0;z-index:-1;background:rgba(11,35,56,.86)}
-.fim p{color:#dbe6f2;margin:16px auto 30px;max-width:46ch}
-footer{background:var(--deep);color:#c3d3e4;font-size:14px;padding:34px 0 110px;border-top:1px solid rgba(255,255,255,.12)}
+.fim{background:var(--deep);color:#fff;text-align:center}
+.fim p{color:#C9D7E6;margin:14px auto 28px;max-width:40ch}
+.fim .btn{max-width:360px;margin-inline:auto}
+footer{background:var(--deep);color:#93A8BF;font-size:13px;line-height:2;text-align:center;padding:26px 0 104px;border-top:1px solid rgba(255,255,255,.12)}
 footer a{color:#fff}
 
-.fixo{position:fixed;inset:auto 0 0;z-index:9;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:rgba(255,255,255,.94);box-shadow:0 -8px 30px rgba(11,35,56,.14);transition:transform .3s}
-.fixo .btn{width:100%;min-height:52px}
-.fixo.some{transform:translateY(110%)}
+.fixo{position:fixed;inset:auto 0 0;z-index:9;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);box-shadow:0 -8px 24px rgba(10,32,54,.14);transform:translateY(120%);visibility:hidden;transition:transform .3s,visibility .3s}
+.fixo.on{transform:none;visibility:visible}
+.fixo .btn{min-height:52px}
 
 @media(min-width:760px){
-  .faixa .wrap{grid-template-columns:repeat(3,1fr);gap:28px}
-  .valores{grid-template-columns:repeat(2,1fr)}
-  .passos{grid-template-columns:repeat(3,1fr)}
-  .mosaico{grid-template-columns:1.6fr 1fr;grid-auto-rows:300px}
-  .mosaico figure:first-child{grid-row:span 2}
-  .itens div{grid-template-columns:320px 1fr;gap:30px}
+  :root{--g:40px;--s:104px}
+  .faixa ul{display:grid;grid-template-columns:repeat(3,1fr)}
+  .faixa li{display:block;padding:20px 28px;border:0;border-left:1px solid var(--line)}
+  .faixa li:first-child{border:0;padding-left:0}
+  .faixa b{display:block;margin-bottom:4px}
+  .trilho{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin:0;padding:0;overflow:visible}
+  .valores{grid-template-columns:repeat(2,1fr);gap:16px}
+  .livre .btn{max-width:320px;margin-inline:auto}
+  .passos{display:grid;grid-template-columns:repeat(3,1fr);gap:32px}
+  .passos li{padding:60px 0 0}
+  .passos li::after{display:none}
+  .itens div{grid-template-columns:300px 1fr;gap:32px;padding:26px 0}
   .fixo{display:none}
-  footer{padding-bottom:40px}
+  footer{padding-bottom:30px}
 }
 @media(min-width:960px){
-  .par{grid-template-columns:1fr 1fr;gap:64px}
-  .valores{grid-template-columns:repeat(4,1fr)}
-}
-@media(min-width:760px) and (max-height:760px){
-  .capa .wrap{padding:96px 0 34px}.selo{margin-bottom:12px}
-  .capa h1{font-size:clamp(38px,8.6vh,60px)}
-  .capa p{margin:14px 0 20px;font-size:17px}
-}
-@media(max-width:759px){
-  header .btn{display:none}
-  .capa::after{background:linear-gradient(0deg,rgba(11,35,56,.96) 0%,rgba(11,35,56,.78) 48%,rgba(11,35,56,.15) 85%)}
-  section{padding:64px 0}
+  .capa{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);min-height:min(100svh,820px)}
+  .capa-foto{order:2;height:auto;position:relative}
+  .capa-foto img{position:absolute;inset:0;object-position:58% 70%}
+  .capa-foto::after{background:linear-gradient(90deg,var(--deep),transparent 26%)}
+  .marca{position:absolute;left:max(40px,calc((100vw - 1160px)/2 + 40px));top:28px}
+  .capa-txt{align-self:center;padding:110px 40px 48px max(40px,calc((100vw - 1160px)/2 + 40px))}
+  h1{font-size:clamp(40px,min(3.7vw,9vh),64px)}
+  .capa-txt>p.lead{font-size:18px;margin:20px 0 30px}
+  .capa-txt .btn{display:inline-flex}
+  .sub{text-align:left}
+  .historia .wrap{grid-template-columns:.85fr 1fr;gap:80px;align-items:center}
+  .trilho{grid-template-columns:1fr 1fr 1fr}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap">
-    <a class="marca" href="/"><img src="/logo.jpg" alt="" width="46" height="46">Instituto Bem Me Care</a>
-    <a class="btn" href="#doar">Quero doar</a>
-  </div>
-</header>
-
 <main>
 <section class="capa" id="capa" aria-labelledby="t">
-  <img src="/images/campanha/quarto-coracao.jpg" alt="Quarto individual com cortina clara, abajur e almofada em formato de coração" width="1600" height="900" fetchpriority="high">
-  <div class="wrap">
-    <p class="selo"><i></i>100% social. Nenhum leito comercial.</p>
+  <a class="marca" href="/"><img src="/logo.jpg" alt="" width="42" height="42">Instituto Bem Me Care</a>
+  <div class="capa-foto"><img src="/images/campanha/quarto-coracao.jpg" alt="Quarto individual com cama arrumada, abajur e almofada em formato de coração" width="1600" height="900" fetchpriority="high"></div>
+  <div class="capa-txt">
+    <p class="selo">100% social · nenhum leito comercial</p>
     <h1 id="t">Este leito <em>não está à venda.</em></h1>
-    <p>Ele existe para pessoas idosas em situação de abandono. O projeto Ninguém Sem Amparo começa com 20 vagas, a partir das primeiras doações.</p>
-    <div class="acoes">
-      <a class="btn" href="#doar">Quero doar agora →</a>
-      <span class="sub">Pix ou cartão, em poucos toques</span>
-    </div>
+    <p class="lead">Ele é para quem envelheceu em situação de abandono. O projeto Ninguém Sem Amparo começa com 20 vagas, a partir das primeiras doações.</p>
+    <a class="btn" id="cta" href="#doar">Quero doar agora →</a>
+    <span class="sub">Pix ou cartão, em poucos toques</span>
   </div>
 </section>
 
-<div class="faixa">
+<section class="faixa">
   <div class="wrap">
-    <div><b>20 vagas</b><span>para pessoas idosas em situação de abandono.</span></div>
-    <div><b>Sem mensalidade</b><span>Nenhuma vaga é vendida. As vagas são sociais.</span></div>
-    <div><b>Doação espontânea</b><span>Você doa quanto quiser, quando quiser.</span></div>
+    <ul>
+      <li><b>20 vagas</b><span>Para pessoas idosas em situação de abandono.</span></li>
+      <li><b>Nada à venda</b><span>Não há mensalidade: as vagas são sociais.</span></li>
+      <li><b>Você decide</b><span>Doe o valor que quiser, quando quiser.</span></li>
+    </ul>
   </div>
-</div>
+</section>
 
-<section>
-  <div class="wrap par">
-    <figure class="alto"><img src="/images/campanha/quarto-cabeceira.jpg" alt="Quarto com cabeceira branca trabalhada, cômoda e poltrona" width="900" height="1600" loading="lazy"></figure>
+<section class="historia">
+  <div class="wrap">
+    <figure><img src="/images/campanha/quarto-cabeceira.jpg" alt="Quarto com cabeceira branca trabalhada, cômoda, poltrona e quadro de flores" width="900" height="1600" loading="lazy"></figure>
     <div>
       <p class="olho">Por que esta campanha</p>
-      <h2>Mais que um teto: cuidado de verdade, todos os dias.</h2>
-      <p>Chegar à velhice sem família, ou sem condições de manter uma casa, é uma realidade difícil para muitas pessoas idosas. Queremos oferecer <strong>moradia, alimentação, higiene e assistência</strong> a quem não tem rede de apoio.</p>
-      <p>Muita gente vê fotos como estas e pergunta o valor da mensalidade. A resposta é simples: <strong>não existe leito comercial</strong>.</p>
+      <h2>Mais que um teto: cuidado todos os dias.</h2>
+      <p>Chegar à velhice sem família, ou sem condições de manter uma casa, é a realidade de muita gente. Queremos oferecer <strong>moradia, alimentação, higiene e assistência</strong> a quem não tem rede de apoio.</p>
+      <p>Quem vê estas fotos costuma perguntar o valor da mensalidade. A resposta é simples: <strong>não existe leito comercial</strong>.</p>
       <p class="citacao">Quem cuidou de uma vida inteira merece paz.</p>
     </div>
   </div>
@@ -186,9 +190,9 @@ footer a{color:#fff}
   <div class="wrap">
     <div class="topo">
       <p class="olho">Fotos reais do Instituto</p>
-      <h2 id="g">Um lugar para viver a velhice com respeito.</h2>
+      <h2 id="g">Um lugar para envelhecer com respeito.</h2>
     </div>
-    <div class="mosaico">
+    <div class="trilho">
       <figure><img src="/images/campanha/sala.jpg" alt="Sala de convivência com poltronas claras, mesas e abajures" width="1600" height="900" loading="lazy"><figcaption>Sala de convivência<span>Para conversar, descansar e receber companhia.</span></figcaption></figure>
       <figure><img src="/images/campanha/quarto-duplo.jpg" alt="Quarto com duas camas arrumadas, cômoda e abajur" width="1600" height="900" loading="lazy"><figcaption>Quarto compartilhado<span>Cama arrumada e boa companhia.</span></figcaption></figure>
       <figure><img src="/images/campanha/quarto-coracao.jpg" alt="Quarto individual com cama de madeira branca" width="1600" height="900" loading="lazy"><figcaption>Quarto individual<span>Descanso com privacidade.</span></figcaption></figure>
@@ -204,14 +208,14 @@ footer a{color:#fff}
       <p>Escolha um valor. A doação é voluntária, feita uma vez, direto ao Instituto.</p>
     </div>
     <div class="valores">
-      <a class="valor" href="https://amigosbemmecare.com.br/#/doar?valor=30"><b>R$ 30</b><span>Ajuda com itens de higiene e conforto diário.</span><em>Doar R$ 30 →</em></a>
-      <a class="valor" href="https://amigosbemmecare.com.br/#/doar?valor=60"><b>R$ 60</b><span>Ajuda com alimentação e cuidados essenciais.</span><em>Doar R$ 60 →</em></a>
-      <a class="valor" href="https://amigosbemmecare.com.br/#/doar?valor=90"><b>R$ 90</b><span>Ajuda na manutenção da estrutura e da assistência do leito.</span><em>Doar R$ 90 →</em></a>
-      <a class="valor" href="https://amigosbemmecare.com.br/#/doar?valor=150"><b>R$ 150</b><span>Ajuda na moradia social de uma pessoa idosa.</span><em>Doar R$ 150 →</em></a>
+      <a class="valor" href="https://amigosbemmecare.com.br/#/doar?valor=30"><b>R$ 30</b><span>Ajuda com itens de higiene e conforto diário.</span><i aria-hidden="true">→</i></a>
+      <a class="valor" href="https://amigosbemmecare.com.br/#/doar?valor=60"><b>R$ 60</b><span>Ajuda com alimentação e cuidados essenciais.</span><i aria-hidden="true">→</i></a>
+      <a class="valor" href="https://amigosbemmecare.com.br/#/doar?valor=90"><b>R$ 90</b><span>Ajuda na manutenção da estrutura e da assistência do leito.</span><i aria-hidden="true">→</i></a>
+      <a class="valor" href="https://amigosbemmecare.com.br/#/doar?valor=150"><b>R$ 150</b><span>Ajuda na moradia social de uma pessoa idosa.</span><i aria-hidden="true">→</i></a>
     </div>
     <div class="livre">
-      <p>Qualquer valor faz diferença.<small>Pagamento somente em canal oficial do Instituto.</small></p>
       <a class="btn" href="https://amigosbemmecare.com.br/#/doar">Doar outro valor</a>
+      <p>Pagamento somente em canal oficial do Instituto.</p>
     </div>
   </div>
 </section>
@@ -250,10 +254,9 @@ footer a{color:#fff}
 </section>
 
 <section class="fim" id="fim">
-  <img src="/images/campanha/sala.jpg" alt="" loading="lazy">
   <div class="wrap">
-    <h2>Transformamos solidão em lar, juntos.</h2>
-    <p>Se você acredita que toda pessoa idosa merece envelhecer com dignidade, comece agora.</p>
+    <h2>Transformar solidão em lar.</h2>
+    <p>Se toda pessoa idosa merece envelhecer com dignidade, comece agora.</p>
     <a class="btn" href="#doar">Quero doar agora →</a>
   </div>
 </section>
@@ -261,15 +264,24 @@ footer a{color:#fff}
 
 <footer>
   <div class="wrap">
-    <p><strong>Instituto Bem Me Care</strong> · CNPJ 01.741.695/0001-25</p>
+    <p><strong>Instituto Bem Me Care</strong><br>CNPJ 01.741.695/0001-25</p>
     <p><a href="/">institutobemmecare.com.br</a> · <a href="/transparencia.html">Transparência</a></p>
   </div>
 </footer>
 
 <div class="fixo" id="fixo"><a class="btn" href="#doar">Quero doar agora →</a></div>
 <script>
-// no celular, o botão fixo some quando os valores já estão na tela
-if('IntersectionObserver' in window){new IntersectionObserver(function(e){document.getElementById('fixo').classList.toggle('some',e[0].isIntersecting)},{threshold:.08}).observe(document.getElementById('doar'))}
+// o botão fixo só aparece quando não há outro botão de doar na tela
+(function(){
+  var bar=document.getElementById('fixo'),vis={};
+  if(!('IntersectionObserver' in window))return;
+  var io=new IntersectionObserver(function(es){
+    es.forEach(function(e){vis[e.target.id]=e.isIntersecting});
+    var passou=document.getElementById('cta').getBoundingClientRect().bottom<0;
+    bar.classList.toggle('on',passou&&!vis.doar&&!vis.fim);
+  },{threshold:0});
+  ['cta','doar','fim'].forEach(function(id){io.observe(document.getElementById(id))});
+})();
 </script>
 </body>
 </html>
