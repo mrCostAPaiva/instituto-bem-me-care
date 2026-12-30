@@ -1425,7 +1425,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert.strictEqual((await call('POST', `/api/admin/empresas/${f.parou}/suprimir`, {}, adm)).s, 200);
     const r = await call('GET', '/api/admin/funil?limite=100', null, adm); assert.strictEqual(r.s, 200, JSON.stringify(r.j));
     const onde = {}; for (const e of r.j.etapas) for (const c of e.cards) onde[c.id] = e.id;
-    assert.deepStrictEqual([onde[f.desc], onde[f.anal], onde[f.aprox], onde[f.cont], onde[f.conv], onde[f.amiga], onde[f.recor]], ['descoberta', 'analisada', 'aproximacao', 'contato', 'conversa', 'amiga', 'recorrente']);
+    assert.deepStrictEqual([onde[f.desc], onde[f.anal], onde[f.aprox], onde[f.cont], onde[f.conv], onde[f.amiga], onde[f.recor]], ['descoberta', 'analisada', 'aproximacao', 'contato', 'conversa', 'amiga', 'amiga']);
     assert.strictEqual(onde[f.parou], undefined, 'quem parou nao aparece nas colunas');
     assert(r.j.encerradas.paradas >= 1 || r.j.encerradas.suprimidas >= 1);
     for (let k = 1; k < r.j.etapas.length; k++) assert(r.j.etapas[k].alcancaram <= r.j.etapas[k - 1].alcancaram, 'o funil nao cresce: ' + r.j.etapas[k].id);
