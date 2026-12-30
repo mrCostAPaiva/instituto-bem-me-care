@@ -10,6 +10,10 @@
     {
       "source": "/transparencia",
       "destination": "/transparencia.html"
+    },
+    {
+      "source": "/campanha-especial",
+      "destination": "/campanha-especial.html"
     }
   ]
 }
