@@ -657,7 +657,8 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       await db.q(`UPDATE @empresa_msgs SET enviada_em = '2000-01-01T00:00:00.000Z' WHERE canal = 'whatsapp' AND direcao = 'saida' AND autor = 'agente'`);
       assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${r1.j.id}/aprovar`, {}, adm)).s, 200);
       const x = await call('POST', `/api/admin/empresa-msgs/${r2.j.id}/aprovar`, {}, adm); assert.strictEqual(x.s, 429); assert(/Limite diário/.test(x.j.erro));
-      assert.strictEqual((await call('GET', `/api/admin/empresas/${e2}`, null, adm)).j.msgs.find(m => m.id === r2.j.id).status, 'aprovada');
+      // sem cota, nada e aprovado: a mensagem segue como rascunho (nao existe aprovada-sem-envio)
+      assert.strictEqual((await call('GET', `/api/admin/empresas/${e2}`, null, adm)).j.msgs.find(m => m.id === r2.j.id).status, 'rascunho');
       // resposta automatica desligada: nao responde e chama a equipe
       await call('PUT', '/api/admin/agente/config', { faq_auto: false }, adm); const antes = n;
       await EMP.processarEntrada(db, { entry: [{ changes: [{ value: { messages: [{ from: '5511933330002', id: 'wamid.QX1', type: 'text', text: { body: 'Olá, tudo bem?' } }] } }] }] }, { faq: async () => ({ texto: 'oi', ia: true }) });
@@ -1217,18 +1218,24 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const id = c.j.empresa ? c.j.empresa.id : c.j.id;
     const rd = await call('POST', `/api/admin/empresas/${id}/rascunho`, { canal: 'whatsapp' }, adm); assert.strictEqual(rd.s, 200, JSON.stringify(rd.j));
     assert.strictEqual(rd.j.juiz.aprovado, true, JSON.stringify(rd.j.juiz));
-    await db.q(`UPDATE @empresa_msgs SET texto = texto || ' Faça uma doação por Pix.' WHERE id = $1`, [rd.j.id]);
+    // o pedido entra nos parametros e o texto e remontado deles (o template enviado sai dos parametros)
+    { const pp = JSON.parse((await db.q(`SELECT params FROM @empresa_msgs WHERE id = $1`, [rd.j.id]))[0].params); pp[0] = pp[0] + '. Faça uma doação por Pix';
+      const vv = (await db.q(`SELECT variante FROM @empresa_msgs WHERE id = $1`, [rd.j.id]))[0].variante;
+      await db.q(`UPDATE @empresa_msgs SET params = $2, texto = $3 WHERE id = $1`, [rd.j.id, JSON.stringify(pp), A.preencher(vv, pp)]); }
     const ap = await call('POST', `/api/admin/empresa-msgs/${rd.j.id}/aprovar`, {}, adm);
     assert.strictEqual(ap.s, 422, JSON.stringify(ap.j)); assert(/Juiz/.test(ap.j.erro || ap.j.error || JSON.stringify(ap.j)));
     const ficha = (await call('GET', `/api/admin/empresas/${id}`, null, adm)).j, mm = ficha.msgs.find(x => x.id === rd.j.id);
     assert.strictEqual(mm.status, 'rascunho'); assert.strictEqual(mm.juiz.aprovado, false); assert(mm.juiz.motivos.some(x => x.codigo === 'pede_dinheiro'));
     // mesmo aprovada por outro caminho, a fila de envio nao libera
+    const paramsOriginais = (await db.q(`SELECT params FROM @empresa_msgs WHERE id = $1`, [rd.j.id]))[0].params;
     await db.q(`UPDATE @empresa_msgs SET status = 'aprovada', params = $2 WHERE id = $1`, [rd.j.id, JSON.stringify(['@cafedojuiz', '@outroperfil'])]); // a fila remonta o texto dos parametros: o @ nao e o oficial
     const f = (await call('GET', '/api/admin/envio/fila', null, adm)).j, it = f.itens.find(x => x.id === rd.j.id);
     assert(it && it.ok === false && !it.link && /Juiz/.test(it.motivo), JSON.stringify(it));
     const lote = (await call('GET', '/api/admin/lote', null, adm)).j; assert(!lote.itens.some(x => x.id === rd.j.id));
     assert(it.juiz.motivos.some(x => x.codigo === 'sem_arroba'));
     // Juiz consultivo: uma pessoa pode aprovar "mesmo assim" (fica gravado); tamanho e vazio seguem duros
+    // o texto aprovado volta a ser o que sairia (parametros originais), so o Juiz segue barrando e a pessoa decide
+    await db.q(`UPDATE @empresa_msgs SET params = $2 WHERE id = $1`, [rd.j.id, paramsOriginais]);
     const ma = await call('POST', `/api/admin/empresa-msgs/${rd.j.id}/aprovar`, { mesmo_assim: true }, adm); assert.strictEqual(ma.s, 200, JSON.stringify(ma.j));
     const gr = (await db.q(`SELECT juiz_ignorado FROM @empresa_msgs WHERE id = $1`, [rd.j.id]))[0]; assert(gr.juiz_ignorado && /pede_dinheiro/.test(gr.juiz_ignorado), 'grava quem e por quais regras: ' + JSON.stringify(gr));
     assert((await db.q(`SELECT id FROM @auditoria WHERE acao = 'empresa.juiz_ignorado'`)).length >= 1, 'auditoria do mesmo assim');
@@ -1575,7 +1582,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     g = (await call('GET', '/api/admin/retomadas', null, adm)).j; assert.strictEqual(g.itens.filter(x => [T[3], T[4]].includes(x.telefone)).length, 0);
   });
   await t('esquema do banco: mudou tabela, coluna ou indice? entao SCHEMA_V sobe (senao a producao fica sem a coluna e as telas dao erro 500)', async () => {
-    const SC = require('../lib/schema'); const ESPERADO = { v: '24', fp: 'ab10310b07e6' };
+    const SC = require('../lib/schema'); const ESPERADO = { v: '25', fp: '6dc12aedc4bb' };
     assert(SC.SCHEMA_V === ESPERADO.v && SC.fingerprint() === ESPERADO.fp, 'O esquema mudou (impressao ' + SC.fingerprint() + ', versao ' + SC.SCHEMA_V + '). Suba SCHEMA_V em lib/schema.js e atualize ESPERADO neste teste: a migracao so roda quando a versao sobe.');
     // um banco que ficou na versao anterior recebe as tabelas e colunas novas na proxima partida
     const db = await getDb(); await db.q(`DELETE FROM @config WHERE chave = 'schema_v'`); await db.q(`INSERT INTO @config (chave, valor) VALUES ('schema_v', '15')`);
@@ -2132,6 +2139,26 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     assert(todas.findIndex(e => e.id === idIndep) < todas.findIndex(e => e.id === ids[0]), 'independente vem antes da rede grande, mas as duas aparecem');
     const rel = (await call('GET', '/api/admin/empresas/redes-grandes', null, adm)).j;
     assert(rel.redes.some(r => r.empresas >= 4 && r.cidades), 'relatorio de marcas acha a rede, so para leitura humana');
+  });
+  await t('rascunho congelado: a abertura vale pela evidencia guardada no rascunho, mesmo com a ficha refeita; rascunho sem evidencia congelada segue a regra antiga', async () => {
+    const A = require('../lib/agente'), db = await getDb();
+    await call('PUT', '/api/admin/agente/config', { insta_instituto: '@institutobemmecare', wa_modo: 'assistido', limite_dia: 50, fase: 'piloto' }, adm);
+    const c = await call('POST', '/api/admin/empresas', { nome: 'Padaria Congelada', telefone: '11 94444-1234', cidade: 'São Paulo', origem: 'manual' }, adm);
+    const id = c.j.empresa ? c.j.empresa.id : c.j.id;
+    await call('POST', `/api/admin/empresas/${id}/consentimento`, { canal: 'whatsapp', telefone: '11 94444-1234', evidencia: 'Autorizou no evento de teste' }, adm);
+    const frase = 'Vimos que vocês produzem pães artesanais todos os dias.';
+    const params = ['@padariacongelada', frase, '@institutobemmecare'];
+    const texto = A.preencher('personalizada', params), agora = new Date().toISOString();
+    const ins = (mid, anc) => db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, assunto, status, autor, created_at, variante, params, ancora) VALUES ($1,$2,'whatsapp','saida',$3,NULL,'rascunho','agente',$4,'personalizada',$5,$6)`, [mid, id, texto, agora, JSON.stringify(params), anc]);
+    await ins('cong-' + id, JSON.stringify({ frase, fatos: ['pães artesanais'], em: agora }));
+    // a ficha e refeita depois, com outra leitura: o rascunho com evidencia congelada continua valendo
+    await db.q(`UPDATE @empresas SET resumo = $2 WHERE id = $1`, [id, JSON.stringify({ personalizacao: { frase: 'Outra leitura do site, sem relação com a padaria.', gerada_em: agora } })]);
+    const ap = await call('POST', `/api/admin/empresa-msgs/cong-${id}/aprovar`, { enviar: false }, adm);
+    assert.strictEqual(ap.s, 200, JSON.stringify(ap.j));
+    // sem evidencia congelada (rascunho antigo), a mesma ficha refeita barra: a regra antiga segue valendo
+    await ins('velho-' + id, null);
+    const ap2 = await call('POST', `/api/admin/empresa-msgs/velho-${id}/aprovar`, { enviar: false }, adm);
+    assert.strictEqual(ap2.s, 422, JSON.stringify(ap2.j)); assert(/sem evidência/.test(JSON.stringify(ap2.j)), JSON.stringify(ap2.j));
   });
   await t('prioridade regional: RMSP (39) e litoral de SP so ordenam; o Brasil inteiro continua liberado', async () => {
     const R = require('../lib/regiao');

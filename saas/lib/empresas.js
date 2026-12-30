@@ -52,9 +52,24 @@ function persoVigente(e) {
 }
 
 /* O Juiz (lib/juiz.js) confere a mensagem pronta contra as evidencias registradas. Reprovada: nao aprova, nao entra na fila de envio, nao entra no lote. */
+/* envios de WhatsApp que contam na cota de 24 h: os enviados e os que estao em envio agora (reservados) */
+async function usadasHoje(db) {
+  return num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE canal = 'whatsapp' AND direcao = 'saida' AND autor = 'agente' AND status IN ('enviada','entregue','lida','enviando') AND enviada_em > $1`, [new Date(Date.now() - 864e5).toISOString()]))[0].c);
+}
+/* evidencia congelada do rascunho (frase, fatos e data de criacao). Antigos, sem ancora, seguem a regra da ficha. */
+function ancoraDe(m) {
+  if (!m || !m.ancora) return null;
+  let a = null; try { a = JSON.parse(m.ancora); } catch (x) { return null; }
+  if (!a || typeof a !== 'object') return null;
+  const em = Date.parse(a.em);
+  return { frase: String(a.frase || ''), fatos: Array.isArray(a.fatos) ? a.fatos : [], em: a.em, vigente: !!em && Date.now() - em <= PERSO_DIAS * 864e5 };
+}
 async function julgarMsg(db, e, m) {
   let params = []; try { params = m.params ? JSON.parse(m.params) : []; } catch (x) { params = []; }
   const cg = await cfgAg(db), ctx = await ctxWa(db, e);
+  /* o rascunho carrega a propria evidencia (frase e data congeladas na criacao): mudar a ficha depois nao invalida a mensagem, so o prazo de 30 dias contado da criacao */
+  const anc = ancoraDe(m);
+  if (anc && m.canal === 'whatsapp') ctx.personalizacao = anc.vigente ? anc.frase : '';
   const jaEnviou = num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE empresa_id = $1 AND direcao = 'saida' AND status IN ('enviada','entregue','lida')`, [e.id]))[0].c) > 0;
   return juiz.julgar({ canal: m.canal, texto: m.texto, assunto: m.assunto, variante: m.variante, params }, ctx, { primeiroContato: m.canal === 'email' ? false : !jaEnviou, max: Number(cg.ag_juiz_max_wa) > 0 && m.canal === 'whatsapp' ? Number(cg.ag_juiz_max_wa) : undefined });
 }
@@ -679,7 +694,13 @@ function register(c) {
       if (!ctx.instaInstituto) throw new HttpError(409, 'Cadastre o @ oficial do Instagram do Instituto em Ajustes (menu 11): a mensagem de abordagem o cita.', { codigo: 'sem_insta' });
       const w = ag.parametrosWhatsApp(e, ctx); variante = w.variante; params = JSON.stringify(w.params); texto = ag.preencher(variante, w.params);
     } else { const m = ag.textoEmail(e, base(), resumoProj); texto = m.texto; assunto = m.assunto; }
-    await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, assunto, status, autor, created_at, variante, params) VALUES ($1,$2,$3,'saida',$4,$5,'rascunho','agente',$6,$7,$8)`, [id, e.id, canal, texto, assunto, nowIso(), variante, params]);
+    /* congela a evidencia da abertura no proprio rascunho: frase, fatos e data da leitura (a ficha pode ser refeita depois sem tirar a mensagem da fila) */
+    let ancora = null;
+    if (canal === 'whatsapp' && variante === 'personalizada') {
+      const pz = (parseResumo(await get(db, e.id)) || {}).personalizacao || {};
+      ancora = JSON.stringify({ frase: String(params && JSON.parse(params)[1] || ''), fatos: (pz.fatos || []).map(x => x && x.texto ? x.texto : x).slice(0, 3), em: pz.gerada_em || nowIso() });
+    }
+    await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, assunto, status, autor, created_at, variante, params, ancora) VALUES ($1,$2,$3,'saida',$4,$5,'rascunho','agente',$6,$7,$8,$9)`, [id, e.id, canal, texto, assunto, nowIso(), variante, params, ancora]);
     if (e.status === 'nova') await toca(db, e.id, `status = 'em_analise'`, []);
     await evento(db, user, 'rascunho', e.id, { canal });
     const jz = await julgarMsg(db, await get(db, e.id), { canal, texto, assunto, variante, params }); /* ficha recarregada: a frase gerada agora ha pouco so esta no banco, nao em `e` */
@@ -729,13 +750,17 @@ function register(c) {
     const p = await podeContatar(db, e, 'whatsapp'); if (!p.ok) throw new HttpError(409, p.motivo);
     if (!wa.configurado()) throw new HttpError(503, 'WhatsApp Business ainda não está configurado (faltam credenciais da Meta). A mensagem ficou aprovada.');
     if (await limited(db, 'wa1:' + e.id, 2, 86400)) throw new HttpError(429, 'Limite de mensagens iniciais para esta empresa atingido hoje.');
-    const cg = await cfgAg(db), hoje = num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE canal = 'whatsapp' AND direcao = 'saida' AND autor = 'agente' AND status IN ('enviada','entregue','lida') AND enviada_em > $1`, [new Date(Date.now() - 864e5).toISOString()]))[0].c);
-    if (hoje >= num(cg.ag_limite_dia)) throw new HttpError(429, `Limite diário de ${cg.ag_limite_dia} primeiras mensagens atingido (fase ${cg.ag_fase}). A mensagem ficou aprovada. Ajuste o limite em "Ajustes do agente" quando a qualidade das conversas permitir.`);
+    const cg = await cfgAg(db), hoje = await usadasHoje(db);
+    if (hoje >= num(cg.ag_limite_dia)) throw new HttpError(429, `Limite diário de ${cg.ag_limite_dia} primeiras mensagens atingido (fase ${cg.ag_fase}). A mensagem continua na fila, sem envio.`);
     let r;
     if (!m.variante || !m.params) throw new HttpError(409, 'Este rascunho é de um modelo antigo. Gere um novo rascunho.');
+    /* o texto aprovado e o texto enviado sao o mesmo: nada e reescrito aqui. Se a situacao da empresa mudou, o rascunho nao sai: gera-se outro */
     let variante = m.variante, params; try { params = JSON.parse(m.params); } catch (er) { params = []; }
-    if (variante === 'recente' && ag.variante(await ctxWa(db, e)) !== 'recente') { variante = 'anterior'; await db.q(`UPDATE @empresa_msgs SET variante = 'anterior', texto = $1 WHERE id = $2`, [ag.preencher('anterior', params), m.id]); }
+    if (variante === 'recente' && ag.variante(await ctxWa(db, e)) !== 'recente') throw new HttpError(409, 'A situação da empresa mudou desde o rascunho: a abertura não é mais "recente". Gere um novo rascunho.');
     if (!params.every(x => String(x || '').trim())) throw new HttpError(409, 'Faltam dados da mensagem (perfil, publicação ou @ do Instituto). Gere um novo rascunho.');
+    /* reserva antes da chamada a Meta: a mensagem sai de rascunho/aprovada para "enviando" e conta na cota; dois envios ao mesmo tempo nao passam */
+    const reserva = await db.q(`UPDATE @empresa_msgs SET status = 'enviando', enviada_em = $1 WHERE id = $2 AND status IN ('rascunho','aprovada') RETURNING id`, [nowIso(), m.id]);
+    if (!reserva.length) throw new HttpError(409, 'Esta mensagem já foi enviada ou está sendo enviada.');
     try { r = await wa.enviarTemplate(numeroWa(e), params, variante); }
     catch (err) { await db.q(`UPDATE @empresa_msgs SET status = 'falhou', erro = $1 WHERE id = $2`, [String(err.message).slice(0, 300), m.id]); await evento(db, user, 'wa_falha', e.id, { msg: m.id, erro: err.message }); throw new HttpError(502, 'A WhatsApp Business Platform recusou o envio: ' + err.message); }
     await db.q(`UPDATE @empresa_msgs SET status = 'enviada', wa_id = $1, enviada_em = $2 WHERE id = $3`, [r.id || null, nowIso(), m.id]);
@@ -744,7 +769,7 @@ function register(c) {
   }
   /* ---------- envio assistido: o sistema prepara, a equipe envia pelo proprio WhatsApp do Instituto ---------- */
   const horaSP = () => Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
-  const enviadasHoje = async db => num((await db.q(`SELECT COUNT(*) AS c FROM @empresa_msgs WHERE canal = 'whatsapp' AND direcao = 'saida' AND autor = 'agente' AND status IN ('enviada','entregue','lida') AND enviada_em > $1`, [new Date(Date.now() - 864e5).toISOString()]))[0].c);
+  const enviadasHoje = usadasHoje;
   route('GET', '/api/admin/envio/fila', adminOnly, async ({ db }) => {
     const cg = await cfgAg(db), limite = num(cg.ag_limite_dia), usadas = await enviadasHoje(db), restante = Math.max(0, limite - usadas);
     const rows = await db.q(`SELECT m.* FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.canal = 'whatsapp' AND m.direcao = 'saida' AND m.status = 'aprovada' AND m.autor = 'agente' AND e.anonimizada = 0 ORDER BY m.created_at LIMIT 100`);
@@ -756,12 +781,13 @@ function register(c) {
       if (!m.variante || !m.params) { itens.push({ ...base, ok: false, motivo: 'Rascunho de modelo antigo. Descarte e gere outro.' }); continue; }
       let params; try { params = JSON.parse(m.params); } catch (er) { params = []; }
       if (!params.every(x => String(x || '').trim())) { itens.push({ ...base, ok: false, motivo: 'Faltam dados da mensagem (perfil, publicação ou @ do Instituto). Descarte e gere outro.' }); continue; }
-      let variante = m.variante;
-      if (variante === 'recente' && ag.variante(await ctxWa(db, e)) !== 'recente') variante = 'anterior';
-      const texto = ag.preencher(variante, params);
-      const jzF = await julgarMsg(db, e, { ...m, texto, variante });
+      /* a fila mostra exatamente o texto aprovado; nada e reescrito. Situacao mudou: nao sai, gera-se outro rascunho */
+      if (m.variante === 'recente' && ag.variante(await ctxWa(db, e)) !== 'recente') { itens.push({ ...base, ok: false, motivo: 'A situação da empresa mudou: a abertura não é mais "recente". Descarte e gere outro rascunho.' }); continue; }
+      /* o template enviado sai dos parametros: o Juiz confere o texto que de fato sairia, e ele precisa ser o aprovado */
+      const texto = ag.preencher(m.variante, params);
+      const jzF = await julgarMsg(db, e, { ...m, texto });
       if (!juizLibera(m, jzF)) { itens.push({ ...base, ok: false, motivo: juiz.resumo(jzF), juiz: jzF }); continue; }
-      if (variante !== m.variante || texto !== m.texto) await db.q(`UPDATE @empresa_msgs SET variante = $1, texto = $2 WHERE id = $3`, [variante, texto, m.id]);
+      if (texto !== m.texto) { itens.push({ ...base, ok: false, motivo: 'O texto que sairia não é o aprovado. Descarte e gere outro rascunho.' }); continue; }
       const liberado = livres < restante; livres++;
       itens.push({ ...base, ok: true, liberado, texto, link: `https://wa.me/${numero}?text=${encodeURIComponent(texto)}` });
     }
@@ -796,6 +822,12 @@ function register(c) {
           await evento(db, user, 'juiz_ignorado', e.id, { msg: m.id, motivos: cods });
         } else { await evento(db, user, 'juiz_barrou', e.id, { msg: m.id, motivos: jz.motivos.map(x => x.codigo) }); throw barraJuiz(jz); }
       }
+    }
+    /* sem cota de hoje, nada muda: a mensagem fica como rascunho, e nao aprovada-sem-envio */
+    if (m.canal === 'whatsapp' && body.enviar !== false && modoWa(await cfgAg(db)) === 'api') {
+      const pcA = await podeContatar(db, e, 'whatsapp'); if (!pcA.ok) throw new HttpError(409, pcA.motivo);
+      const cgA = await cfgAg(db);
+      if ((await usadasHoje(db)) >= num(cgA.ag_limite_dia)) throw new HttpError(429, `Limite diário de ${cgA.ag_limite_dia} primeiras mensagens atingido. Nada foi aprovado: a mensagem segue como rascunho.`);
     }
     if (m.status === 'rascunho') await registrarFb(db, user, m, 'aprovou');
     await db.q(`UPDATE @empresa_msgs SET status = 'aprovada', aprovado_por = $1 WHERE id = $2`, [user.id, m.id]);
