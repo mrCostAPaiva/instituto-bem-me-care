@@ -358,7 +358,7 @@ function textoEmail(e, base, resumo) {
   const obs = e.email_abertura ? e.email_abertura : e.resumo_obs ? `Vimos no site da ${e.nome} que ${e.resumo_obs.replace(/\.$/, '')}.` : OBS_NEUTRA;
   return {
     assunto: `Instituto Bem Me Care: convite para a ${e.nome} ser Empresa Amiga`,
-    texto: `Olá, ${primeiro(e.contato_nome) || 'tudo bem'}!\n\nAqui é a equipe do Instituto Bem Me Care. Você autorizou receber informações por e-mail sobre as nossas ações sociais e a rede de Empresas Amigas.\n\n${obs}\n\nO Instituto Bem Me Care é uma associação civil sem fins lucrativos, sediada na Rua Maria Luísa de Pinho, 100, Parque da Mooca, São Paulo/SP, que ${String(resumo || RESUMO_PADRAO).replace(/\.$/, '')}. A ${e.nome} pode apoiar com uma doação pontual ou mensal. A doação é feita por Pix ou cartão em ${base}/#/doar${e.codigo ? '?empresa=' + e.codigo : ''}, onde também é possível escolher o apoio mensal, trimestral ou anual. O doador recebe o recibo após a confirmação do pagamento.\n\nSe preferir não receber novas mensagens, é só responder SAIR.\n\nO bem começa com você.\nEquipe Instituto Bem Me Care`
+    texto: `Olá, ${primeiro(e.contato_nome) || 'tudo bem'}!\n\nAqui é a equipe do Instituto Bem Me Care. Você autorizou receber informações por e-mail sobre as nossas ações sociais e a rede de Empresas Amigas.\n\n${obs}\n\nO Instituto Bem Me Care é uma associação civil sem fins lucrativos, sediada na Rua Maria Luísa de Pinho, 100, Parque da Mooca, São Paulo/SP, que ${String(resumo || RESUMO_PADRAO).replace(/\.$/, '')}. A ${e.nome} pode apoiar com uma doação voluntária e espontânea. A doação é feita por Pix ou cartão em ${base}/#/doar${e.codigo ? '?empresa=' + e.codigo : ''}. O doador recebe o recibo após a confirmação do pagamento.\n\nSe preferir não receber novas mensagens, é só responder SAIR.\n\nO bem começa com você.\nEquipe Instituto Bem Me Care`
   };
 }
 
@@ -388,7 +388,7 @@ O QUE VOCÊ SABE (somente isto)
 - Uma Empresa Amiga Bem Me Care é uma empresa que apoia as ações sociais do Instituto. As condições e formatos de apoio são apresentados pela equipe.
 - Doação pontual: pelo site ${ctx.base}/#/doar, por Pix ou cartão de crédito, com CPF ou CNPJ do doador. O pagamento vai direto ao Instituto. Depois da confirmação, o recibo de doação fica disponível na hora.
 - Doação de bens (móveis, equipamentos e utensílios da empresa): os itens aceitos são vendidos no outlet do Instituto e a renda é revertida em ações sociais. Para oferecer, é pelo site ${ctx.base}/#/bens.
-- Apoio recorrente: no link de doação o apoiador escolhe todo mês, a cada 3 meses ou todo ano, e autoriza a cobrança no cartão de crédito na página segura do Mercado Pago. Cada cobrança gera um recibo. Para pausar ou cancelar, o apoiador usa a conta dele no Mercado Pago ou fala com a equipe. Valores, condições especiais e contratos para empresas: encaminhe à equipe.
+- Todas as doações são voluntárias e espontâneas. Não existe doação mensal, trimestral, anual nem recorrente: a pessoa ou empresa doa quando quiser. Valores, condições especiais e contratos para empresas: encaminhe à equipe.
 - ${g}
 
 ${dna.BLOCO}

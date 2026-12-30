@@ -203,8 +203,7 @@ async function vDoar(code) {
   const camp = cfg && cfg.campanha;
   publicShell(`${doaHero(amigo ? 'Convite de ' + esc(amigo.nome) : 'Doação direta', 'Seu gesto <em>muda o dia</em> de alguém.', amigo ? `${esc(amigo.nome)} é Amigo Mobilizador Bem Me Care${amigo.cidade ? ' em ' + esc(amigo.cidade) : ''}. O pagamento é feito direto ao Instituto, nunca ao Amigo.` : 'Cada doação vira cuidado, acolhimento e dignidade para quem precisa. O bem começa com você.')}
   <div class="card don-card"><form id="f" novalidate>
-  ${cfg && cfg.assinatura ? `<h3>Com que frequência?</h3><div class="chips" id="freq" role="group" aria-label="Frequência"><button type="button" class="chip on" data-m="0">Uma vez</button><button type="button" class="chip" data-m="1">Todo mês</button><button type="button" class="chip" data-m="3">A cada 3 meses</button><button type="button" class="chip" data-m="12">Todo ano</button></div><p class="small muted" id="freqnota" hidden style="margin-top:6px">O valor é cobrado no cartão de crédito, na periodicidade escolhida, até você cancelar. Você autoriza no ambiente seguro do Mercado Pago, e cada cobrança gera um recibo.</p>` : ''}
-  <h3 style="margin-top:${cfg && cfg.assinatura ? '18' : '0'}px">Quanto você quer doar?</h3>
+  <h3 style="margin-top:0">Quanto você quer doar?</h3>
   <div class="amounts" role="group" aria-label="Valor">${[25, 50, 100, 250].map(v => `<button type="button" data-v="${v}" class="${v === 50 ? 'on' : ''}">R$ ${v}</button>`).join('')}</div>
   <label class="f" for="v">Outro valor (R$)</label><input id="v" type="number" min="${min / 100}" step="1" inputmode="numeric" value="50">
   <h3 style="margin-top:22px">Seus dados</h3>
@@ -216,9 +215,7 @@ async function vDoar(code) {
   <p class="seguro">${ICO_LOCK}<span>Pagamento processado pelo <b>Mercado Pago</b>. Os dados do seu cartão nunca passam pelo Instituto.</span></p>
   </form></div>
   <div class="card como"><h3>Depois do pagamento</h3><div class="como-g"><div><b>1</b><span>Confirmamos o pagamento automaticamente.</span></div><div><b>2</b><span>${camp ? 'Você recebe seu número da sorte da Gratidão Bem Me Care, ligado à Loteria Federal.' : 'Se houver campanha Gratidão, você recebe seu número da sorte.'}</span></div><div><b>3</b><span>Seu recibo de doação fica disponível na hora.</span></div></div></div>${campanhaInfo()}`, !code);
-  let meses = 0;
-  const rotulo = () => { $('#go').textContent = meses ? 'Autorizar apoio ' + ({ 1: 'mensal', 3: 'trimestral', 12: 'anual' }[meses]) : forma === 'cartao' ? 'Pagar com cartão de crédito' : 'Continuar para o Pix'; };
-  $$('#freq .chip').forEach(b => b.onclick = () => { meses = Number(b.dataset.m); $$('#freq .chip').forEach(x => x.classList.toggle('on', x === b)); $('#freqnota').hidden = !meses; const pc = $('.paychoice'); if (pc) { pc.previousElementSibling.hidden = pc.hidden = !!meses; } rotulo(); });
+  const rotulo = () => { $('#go').textContent = forma === 'cartao' ? 'Pagar com cartão de crédito' : 'Continuar para o Pix'; };
   $$('.paychoice .opt').forEach(o => o.onclick = () => { forma = o.dataset.f; $$('.paychoice .opt').forEach(x => x.classList.toggle('on', x === o)); o.querySelector('input').checked = true; rotulo(); });
   $$('.amounts button').forEach(b => b.onclick = () => { $('#v').value = b.dataset.v; $$('.amounts button').forEach(x => x.classList.toggle('on', x === b)); });
   $('#d').oninput = ev => { const c = ev.target.value.replace(/\D/g, '').slice(0, 14); ev.target.value = c.length <= 11 ? c.replace(/(\d{3})(\d{1,3})?(\d{1,3})?(\d{1,2})?/, (m, a, b2, c2, d2) => a + (b2 ? '.' + b2 : '') + (c2 ? '.' + c2 : '') + (d2 ? '-' + d2 : '')) : c.replace(/(\d{2})(\d{3})?(\d{3})?(\d{4})?(\d{1,2})?/, (m, a, b2, c2, d2, e2) => a + (b2 ? '.' + b2 : '') + (c2 ? '.' + c2 : '') + (d2 ? '/' + d2 : '') + (e2 ? '-' + e2 : '')); };
@@ -226,10 +223,6 @@ async function vDoar(code) {
   { const qv = Number(((location.hash.split('?')[1] || '').match(/(?:^|&)valor=(\d{1,6})/) || [])[1]); if (qv >= min / 100) { $('#v').value = qv; $$('.amounts button').forEach(x => x.classList.toggle('on', Number(x.dataset.v) === qv)); } }
   $('#f').onsubmit = ev => { ev.preventDefault(); run($('#go'), async () => {
     const email = $('#e').value.trim();
-    if (meses) {
-      const a = await api('POST', '/api/public/assinatura', { nome: $('#n').value, documento: $('#d').value, email, whatsapp: $('#w').value, valor: Number($('#v').value), meses, consentimento: $('#ok').checked, amigo: code || undefined, empresa: ((location.hash.split('?')[1] || '').match(/(?:^|&)empresa=([A-Za-z0-9]{4,12})/) || [])[1] || undefined });
-      $('#f').innerHTML = `<div class="center" style="padding:18px 0"><div class="spin" aria-hidden="true"></div><h3 style="margin-top:14px">Abrindo a autorização segura…</h3><p class="small muted" style="margin-top:8px">Você será levado ao Mercado Pago para autorizar o apoio. Nenhum dado de cartão passa por aqui.</p><a class="btn btn-blue" style="margin-top:14px" href="${esc(a.url)}">Ir agora para a autorização</a></div>`; location.href = a.url; return;
-    }
     const r = await api('POST', '/api/public/doacao', { nome: $('#n').value, documento: $('#d').value, email, whatsapp: $('#w').value, valor: Number($('#v').value), forma, consentimento: $('#ok').checked, amigo: code || undefined, empresa: ((location.hash.split('?')[1] || '').match(/(?:^|&)empresa=([A-Za-z0-9]{4,12})/) || [])[1] || undefined });
     guardaDoacao(r.codigo, email.toLowerCase());
     if (r.cartao && r.cartao.url) { $('#f').innerHTML = `<div class="center" style="padding:18px 0"><div class="spin" aria-hidden="true"></div><h3 style="margin-top:14px">Abrindo o pagamento seguro…</h3><p class="small muted" style="margin-top:8px">Você será levado ao Mercado Pago para informar os dados do cartão. Depois, voltará para cá.</p><a class="btn btn-blue" style="margin-top:14px" href="${esc(r.cartao.url)}">Ir agora para o pagamento</a></div>`; location.href = r.cartao.url; return; }
@@ -434,9 +427,6 @@ async function vAdmAmigos() {
   $$('[data-a]').forEach(b => b.onclick = () => run(b, async () => { await api('POST', `/api/admin/amigos/${b.dataset.id}/${b.dataset.a === 'aprovar' ? (amFiltro === 'suspenso' ? 'reativar' : 'aprovar') : 'suspender'}`, {}); toast('Atualizado'); vAdmAmigos(); }));
 }
 let doFiltro = 'aguardando', doBusca = '';
-function vAssinaturaRetorno(cod) {
-  publicShell(`<div class="card" style="margin-top:8px;text-align:center"><p class="kicker">Apoio recorrente</p><h2>Obrigado pela sua <em>generosidade</em>.</h2><p class="muted" style="margin-top:8px">Se você concluiu a autorização no Mercado Pago, o apoio fica registrado como <b>${esc(cod)}</b>. O recibo de cada cobrança chega pelo WhatsApp e pelo e-mail informados, depois que o Mercado Pago confirmar o pagamento.</p><p class="small muted" style="margin-top:10px">Para pausar ou cancelar, use sua conta no Mercado Pago ou fale com o Instituto.</p><a class="btn btn-green" style="margin-top:14px" href="#/">Voltar ao início</a></div>`);
-}
 let rdFiltro = 'analisada';
 const CAT_RD = { duvida: 'Dúvida', interesse_doacao: 'Quer doar', empresa: 'Empresa', voluntario: 'Voluntário', critica_suporte: 'Crítica ou suporte', elogio: 'Elogio', spam: 'Spam', outro: 'Outro', pedido_ajuda: 'Pede ajuda', doacao_bens: 'Doação de bens', imprensa: 'Imprensa' };
 const ST_RD = { novo: 'Novo', analisada: 'Aguardando', aprovada: 'Aprovada, na fila', enviada: 'Enviada', descartada: 'Descartada', ignorada: 'Ignorada', falhou: 'Falhou', respondida_manual: 'Respondida no app' };
@@ -1708,7 +1698,7 @@ async function route() {
     if (p[0] === 'ranking') return vRanking();
     if (p[0] === 'consulta') return vConsulta();
     if (p[0] === 'recibo') { if (p[1] === 'adm') { if (!need('admin')) return; return vRecibo(p[2]); } return vRecibo(null); }
-    if (p[0] === 'doar') return p[1] === 'assinatura' && p[2] ? vAssinaturaRetorno(p[2]) : p[1] === 'retorno' && p[2] ? vRetorno(p[2]) : vDoar(null);
+    if (p[0] === 'doar') return p[1] === 'retorno' && p[2] ? vRetorno(p[2]) : vDoar(null);
     if (p[0] === 'empresa-amiga') return vEmpresaAmiga();
     if (p[0] === 'bens') return vBens();
     if (p[0] === 'setup') return vSetup();
@@ -1732,7 +1722,6 @@ async function route() {
   }
 }
 async function boot() {
-  { const as = (location.search.match(/[?&]assinatura=(ASS-[A-Z0-9]{4,10})/i) || [])[1]; if (as) { try { history.replaceState(null, '', '/#/doar/assinatura/' + as.toUpperCase()); } catch (e) { location.hash = '#/doar/assinatura/' + as.toUpperCase(); } } }
   { const pg = (location.search.match(/[?&]pago=(BMC-[A-Z0-9]{4,10})/i) || [])[1]; if (pg) { try { history.replaceState(null, '', '/#/doar/retorno/' + pg.toUpperCase()); } catch (e) { location.hash = '#/doar/retorno/' + pg.toUpperCase(); } } }
   try { cfg = await api('GET', '/api/public/config'); } catch (e) { cfg = null; if (e.codigo === 'db' || e.codigo === 'cfg') { await route(); return; } }
   try { me = (await api('GET', '/api/me')).user; } catch (e) { me = null; if (e.trocar_senha) me = { must_change: true, role: 'amigo' }; }

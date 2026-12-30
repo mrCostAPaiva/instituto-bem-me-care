@@ -35,7 +35,7 @@ async function montar(db) {
   ];
   // FASE 2: conectar canais
   const f2 = [
-    S('mp_token', 'Mercado Pago conectado (MERCADOPAGO_ACCESS_TOKEN)', mp.configurado(), 'Habilita cartão e apoio mensal.', 'Vercel → Environment Variables', ''),
+    S('mp_token', 'Mercado Pago conectado (MERCADOPAGO_ACCESS_TOKEN)', mp.configurado(), 'Habilita o pagamento por cartão.', 'Vercel → Environment Variables', ''),
     M('webhook_mp', 'Webhook do Mercado Pago com os eventos de pagamento e de assinatura', 'No painel do Mercado Pago, aponte para https://amigosbemmecare.com.br/api/webhook/mercadopago e marque pagamentos, subscription_preapproval e subscription_authorized_payment.', 'Mercado Pago → Suas integrações → Webhooks', ''),
     S('ia', 'Chave da IA conectada (ANTHROPIC_API_KEY)', tem('ANTHROPIC_API_KEY') && c.jt_ia === 'ok', c.jt_ia === 'ok' ? 'Teste feito com sucesso em ' + (c.jt_ia_em || '') + '.' : (tem('ANTHROPIC_API_KEY') ? 'A chave existe, mas ainda não foi testada (ou o último teste falhou). Toque em "Testar agora".' : 'Sem a chave, o atendimento usa só respostas prontas.'), 'Vercel → Environment Variables; depois "Testar agora" aqui', '', { testar: 'ia', ultimo: c.jt_ia_msg || '' }),
     S('places', 'Busca de empresas no Google (GOOGLE_PLACES_KEY)', env('GOOGLE_PLACES_KEY').length > 20, 'Habilita a coleta de empresas por tipo e cidade. Para usar: aba Empresas → "Buscar empresas no Google".', 'Vercel → Environment Variables (chave); uso em Empresas', '#/admin/agente'),
@@ -71,7 +71,6 @@ async function montar(db) {
     { id: 'comissoes', titulo: 'Pagar comissões aprovadas', qtd: comPag, status: comPag ? 'pendente' : 'ok', detalhe: 'Só depois de o jurídico validar os percentuais.', link: '#/admin/comissoes' },
     M('autorizacao_gratidao', 'Registrar a autorização da campanha Gratidão antes de emitir números', 'Sem autorização registrada, nenhum número da sorte é emitido.', 'Gratidão → campanha', '#/admin/gratidao'),
     M('teste_pix', 'Teste real de Pix de R$ 5 (feito por você) e conferência do recibo', 'Confirma o caminho completo: Pix, confirmação, recibo.', 'Doar → Pix', '#/doar'),
-    M('assinatura_teste', 'Teste mínimo de apoio mensal com o seu cartão', 'Confirma o ciclo: assinatura, cobrança e recibo.', 'Doar → Todo mês', '#/doar'),
     { id: 'auditoria', titulo: 'Olhar a auditoria da semana', qtd: 0, status: 'ok', detalhe: 'Tudo que o sistema e a equipe fizeram, com data e hora.', link: '#/admin/auditoria' }
   ];
 
