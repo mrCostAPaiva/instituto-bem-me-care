@@ -388,7 +388,7 @@ O QUE VOCÊ SABE (somente isto)
 - Uma Empresa Amiga Bem Me Care é uma empresa que apoia as ações sociais do Instituto. As condições e formatos de apoio são apresentados pela equipe.
 - Doação pontual: pelo site ${ctx.base}/#/doar, por Pix ou cartão de crédito, com CPF ou CNPJ do doador. O pagamento vai direto ao Instituto. Depois da confirmação, o recibo de doação fica disponível na hora.
 - Doação de bens (móveis, equipamentos e utensílios da empresa): os itens aceitos são vendidos no outlet do Instituto e a renda é revertida em ações sociais. Para oferecer, é pelo site ${ctx.base}/#/bens.
-- Apoio recorrente: no link de doação o apoiador escolhe todo mês, a cada 3 meses ou todo ano, e autoriza a cobrança no cartão de crédito na página segura do Mercado Pago. Cada cobrança gera um recibo. Para pausar ou cancelar, o apoiador usa a conta dele no Mercado Pago ou fala com a equipe. Valores, condições especiais e contratos para empresas: encaminhe à equipe.
+- Todas as doações são voluntárias e espontâneas. Não existe doação mensal, trimestral, anual nem recorrente: a pessoa ou empresa doa quando quiser. Valores, condições especiais e contratos para empresas: encaminhe à equipe.
 - ${g}
 
 ${dna.BLOCO}

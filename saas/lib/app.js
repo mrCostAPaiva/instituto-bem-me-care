@@ -205,7 +205,7 @@ route('GET', '/api/public/config', null, async ({ db }) => {
   const cfg = await getConfig(db), c = await campanhaVigente(db);
   const adm = num((await db.q(`SELECT COUNT(*) AS c FROM @users WHERE role = 'admin'`))[0].c);
   return {
-    instituto: 'Instituto Bem Me Care', setup_necessario: adm === 0, pix_configurado: !!cfg.pix_chave, mp: mp.configurado(), cartao: mp.configurado(), assinatura: mp.configurado(),
+    instituto: 'Instituto Bem Me Care', setup_necessario: adm === 0, pix_configurado: !!cfg.pix_chave, mp: mp.configurado(), cartao: mp.configurado(),
     minimo_cent: num(cfg.valor_minimo_cent), whatsapp_instituto: cfg.whatsapp_instituto,
     campanha: c ? { nome: c.nome, status: c.status, valor_por_numero_cent: c.valor_por_numero_cent, data_sorteio: c.data_sorteio, extracao: c.extracao,
       autorizacao: c.status === 'autorizada' ? { numero: c.numero_autorizacao, orgao: c.orgao, data: c.data_autorizacao } : null, regra: c.regra, emissao_liberada: podeEmitir(c).ok } : null
@@ -508,44 +508,11 @@ async function aplicarPagamentoMP(db, pay) {
   if ((pay.status === 'refunded' || pay.status === 'charged_back') && d.status === 'confirmada') await audit(db, null, 'mp.reembolso_detectado', d.id, { status: pay.status });
   return { status: pay.status };
 }
-/* ---------- apoio recorrente (assinatura Mercado Pago) ---------- */
+/* ---------- cobranças recorrentes já existentes (Mercado Pago) ---------- */
 const ST_ASS = { authorized: 'ativa', paused: 'pausada', cancelled: 'cancelada', pending: 'aguardando' };
-route('POST', '/api/public/assinatura', null, async ({ db, body, ip }) => {
-  if (await limited(db, 'ass:' + ip, 8, 3600)) throw new HttpError(429, 'Muitas tentativas. Tente mais tarde.');
-  if (!mp.configurado()) throw bad('O apoio mensal não está disponível agora. Use a doação única.');
-  const cfg = await getConfig(db);
-  const nome = str(body.nome, 120), email = str(body.email, 160).toLowerCase(), wpp = digits(body.whatsapp).slice(0, 13), valor = Math.round(Number(body.valor) * 100), meses = Number(body.meses);
-  if (![1, 3, 12].includes(meses)) throw bad('Escolha a periodicidade: mensal, trimestral ou anual.');
-  if (nome.length < 2) throw bad('Informe seu nome.');
-  const documento = docs.parse(body.documento);
-  if (!documento) throw bad('Informe um CPF ou CNPJ válido. Ele é obrigatório para o recibo.');
-  if (!emailOk(email)) throw bad('Informe um e-mail válido.');
-  if (wpp.length < 10 || wpp.length > 13) throw bad('Informe seu WhatsApp com DDD. Ele é usado para enviar o recibo e comunicados oficiais.');
-  if (!Number.isFinite(valor) || valor < num(cfg.valor_minimo_cent)) throw bad(`O valor mínimo é R$ ${(num(cfg.valor_minimo_cent) / 100).toFixed(2).replace('.', ',')}.`);
-  if (valor > 5000000) throw bad('Para valores acima de R$ 50.000, fale com o Instituto.');
-  if (body.consentimento !== true) throw bad('É necessário autorizar o uso dos dados.');
-  let amigo = null;
-  if (body.amigo) { const u = (await db.q(`SELECT id, status FROM @users WHERE codigo = $1 AND role = 'amigo'`, [str(body.amigo, 12).toUpperCase()]))[0]; if (u && u.status === 'ativo') amigo = u.id; }
-  let empresa = null;
-  if (body.empresa) { const e = (await db.q(`SELECT id FROM @empresas WHERE codigo = $1 AND anonimizada = 0`, [str(body.empresa, 12).toUpperCase()]))[0]; if (e) empresa = e.id; }
-  const camp = await campanhaVigente(db); let id = uid(), codigo = '';
-  for (let i = 0; i < 5; i++) {
-    codigo = 'ASS-' + rcode(6);
-    try { await db.q(`INSERT INTO @assinaturas (id, codigo, meses, valor_cent, status, nome, email, whatsapp, documento, amigo_id, empresa_id, campanha_id, consent_at, created_at, updated_at) VALUES ($1,$2,$3,$4,'aguardando',$5,$6,$7,$8,$9,$10,$11,$12,$12,$12)`,
-      [id, codigo, meses, valor, nome, email, wpp, documento.numero, amigo, empresa, camp ? camp.id : null, nowIso()]); break; }
-    catch (e) { if (!isUnique(e) || i === 4) throw e; }
-  }
-  try {
-    const g = await mp.criarAssinatura({ codigo, valor_cent: valor, meses, email });
-    await db.q(`UPDATE @assinaturas SET mp_id = $1, init_url = $2, updated_at = $3 WHERE id = $4`, [g.id, g.url, nowIso(), id]);
-    return { codigo, meses, valor_cent: valor, url: g.url };
-  } catch (e) {
-    console.error('mp.erro_assinatura', e.code, e.status || '', String(e.detalhe || e.message || '').slice(0, 300));
-    await audit(db, null, 'mp.erro_assinatura', id, { code: e.code, status: e.status || null, detalhe: String(e.detalhe || '').slice(0, 200) });
-    await db.q(`UPDATE @assinaturas SET status = 'falhou', updated_at = $1 WHERE id = $2`, [nowIso(), id]);
-    throw new HttpError(502, 'Não foi possível iniciar o apoio recorrente agora. Tente a doação única ou volte em instantes.');
-  }
-});
+/* Doações são voluntárias e espontâneas: não se cria mais apoio recorrente. O webhook e o cancelamento continuam para registrar
+   e encerrar o que já exista no Mercado Pago. */
+route('POST', '/api/public/assinatura', null, async () => { throw new HttpError(410, 'As doações são voluntárias e espontâneas: não há apoio mensal ou recorrente. Faça sua doação quando quiser.'); });
 async function aplicarAssinaturaMP(db, pre) {
   let a = (await db.q(`SELECT * FROM @assinaturas WHERE mp_id = $1`, [String(pre.id)]))[0];
   if (!a && pre.external_reference) a = (await db.q(`SELECT * FROM @assinaturas WHERE codigo = $1`, [str(pre.external_reference, 20).toUpperCase()]))[0];

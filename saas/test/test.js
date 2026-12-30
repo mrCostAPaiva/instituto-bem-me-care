@@ -686,7 +686,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
   });
 
   /* ---------- Apoio recorrente (assinatura Mercado Pago) ---------- */
-  await t('assinatura: validacoes, criacao sem dados de cartao, cobranca aprovada vira doacao com recibo, idempotente e valor conferido', async () => {
+  await t('assinatura: nao se cria mais; uma ja existente: cobranca aprovada vira doacao com recibo, idempotente e valor conferido', async () => {
     const realFetch = global.fetch; process.env.MERCADOPAGO_ACCESS_TOKEN = 'APP_USR-teste'; const chamadas = []; let pre = null, ap = null;
     global.fetch = async (url, o) => {
       const u = String(url), m = (o && o.method) || 'GET'; chamadas.push({ url: u, m, body: o && o.body ? JSON.parse(o.body) : null });
@@ -698,12 +698,11 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     };
     try {
       const base = { nome: 'Carla Menezes', documento: '529.982.247-25', email: 'carla@exemplo.com', whatsapp: '11988887777', valor: 30, meses: 1, consentimento: true };
-      assert.strictEqual((await call('POST', '/api/public/assinatura', { ...base, meses: 2 })).s, 400);
-      assert.strictEqual((await call('POST', '/api/public/assinatura', { ...base, documento: '123' })).s, 400);
-      assert.strictEqual((await call('POST', '/api/public/assinatura', { ...base, valor: 1 })).s, 400);
-      assert.strictEqual((await call('POST', '/api/public/assinatura', { ...base, consentimento: false })).s, 400);
-      const r = await call('POST', '/api/public/assinatura', base); assert.strictEqual(r.s, 200); assert(/^ASS-/.test(r.j.codigo)); assert(r.j.url.includes('PRE123'));
-      const c = chamadas.find(x => x.m === 'POST').body; assert.strictEqual(c.status, 'pending'); assert.strictEqual(c.auto_recurring.frequency, 1); assert.strictEqual(c.auto_recurring.frequency_type, 'months'); assert.strictEqual(c.auto_recurring.transaction_amount, 30); assert.strictEqual(c.external_reference, r.j.codigo); assert(!JSON.stringify(c).includes('card_token'));
+      for (const meses of [1, 3, 12]) assert.strictEqual((await call('POST', '/api/public/assinatura', { ...base, meses })).s, 410);
+      assert.strictEqual(chamadas.length, 0); assert.strictEqual((await call('GET', '/api/public/config')).j.assinatura, undefined);
+      /* uma cobranca recorrente que ja existisse continua sendo registrada e pode ser cancelada */
+      const { getDb } = require('../lib/db'); const db = await getDb(); const agora = new Date().toISOString(); const r = { j: { codigo: 'ASS-ANTIGA' } };
+      await db.q(`INSERT INTO @assinaturas (id, codigo, meses, valor_cent, status, nome, email, whatsapp, documento, mp_id, consent_at, created_at, updated_at) VALUES ('antiga',$1,1,3000,'aguardando','Carla Menezes',$3,'11988887777','52998224725','PRE123',$2,$2,$2)`, [r.j.codigo, agora, base.email]);
       const wh = (body) => call('POST', '/api/webhook/mercadopago', body, null, { headers: {} });
       pre = { id: 'PRE123', status: 'authorized', external_reference: r.j.codigo };
       assert.strictEqual((await wh({ type: 'subscription_preapproval', data: { id: 'PRE123' } })).j.assinatura, 'ativa');
@@ -722,10 +721,6 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual((await call('POST', `/api/admin/assinaturas/${l.id}/cancelar`, {}, amigo)).s, 403);
       assert.strictEqual((await call('POST', `/api/admin/assinaturas/${l.id}/cancelar`, {}, adm)).s, 200); assert(chamadas.some(x => x.m === 'PUT' && x.body.status === 'cancelled'));
       assert.strictEqual((await call('POST', `/api/admin/assinaturas/${l.id}/cancelar`, {}, adm)).s, 409);
-      // trimestral e anual
-      for (const [m, f] of [[3, 3], [12, 12]]) { const x = await call('POST', '/api/public/assinatura', { ...base, meses: m, email: `x${m}@exemplo.com` }); assert.strictEqual(x.s, 200); assert.strictEqual(chamadas.filter(y => y.m === 'POST').pop().body.auto_recurring.frequency, f); }
-      // sem Mercado Pago configurado
-      delete process.env.MERCADOPAGO_ACCESS_TOKEN; assert.strictEqual((await call('POST', '/api/public/assinatura', base)).s, 400);
     } finally { global.fetch = realFetch; delete process.env.MERCADOPAGO_ACCESS_TOKEN; }
   });
 
