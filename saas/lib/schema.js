@@ -125,8 +125,8 @@ async function migrate(db) {
     for (const ix of IDX) { try { await db.exec(ix); } catch (e) { /* indice e so otimizacao */ } }
     // rascunhos de WhatsApp no modelo antigo (com oferta de apoio) nao devem sair: sao cancelados e refeitos no modelo novo
     try { await db.exec(`UPDATE @empresa_msgs SET status = 'cancelada', autor = 'agente_antigo' WHERE canal = 'whatsapp' AND direcao = 'saida' AND autor = 'agente' AND status IN ('rascunho','aprovada') AND variante IS NULL`); } catch (e) { /* tabela nova */ }
-    await db.q(`DELETE FROM @config WHERE chave = $1`, ['schema_v']);
-    await db.q(`INSERT INTO @config (chave, valor) VALUES ($1, $2)`, ['schema_v', SCHEMA_V]);
+    /* upsert: duas instancias que migram ao mesmo tempo nao colidem na chave primaria (antes: DELETE + INSERT, e a segunda quebrava com duplicate key) */
+    await db.q(`INSERT INTO @config (chave, valor) VALUES ($1, $2) ON CONFLICT (chave) DO UPDATE SET valor = EXCLUDED.valor`, ['schema_v', SCHEMA_V]);
   })().catch(e => { ready = null; throw e; });
   return ready;
 }
