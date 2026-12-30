@@ -414,11 +414,18 @@ route('POST', '/api/admin/bens/:id/comissao/pagar', 'admin', async ({ db, user, 
   await audit(db, user, 'bem.comissao_paga', b.id, { cent: b.comissao_cent, ref });
   return { ok: true };
 });
-/* prova social: so doacoes realmente confirmadas, apenas valor e data. Nenhum dado pessoal. */
+/* prova social: so doacoes realmente confirmadas. O nome sai sempre mascarado (inicial de nome e sobrenome, com tamanho fixo); nunca e-mail, WhatsApp, documento ou codigo. */
+const mascaraNome = (nome, anonimizado) => {
+  const p = anonimizado ? [] : String(nome || '').trim().split(/\s+/).filter(x => /^\p{L}/u.test(x));
+  if (!p.length) return 'Doador anônimo';
+  const ini = x => Array.from(x)[0].toUpperCase() + '•••';
+  return p.length > 1 ? ini(p[0]) + ' ' + ini(p[p.length - 1]) : ini(p[0]);
+};
 route('GET', '/api/public/doacoes-recentes', null, async ({ db }) => {
   const ini = new Date(Date.now() - 30 * 86400000).toISOString();
-  const rows = await db.q(`SELECT valor_cent, confirmada_em FROM @doacoes WHERE status = 'confirmada' AND confirmada_em >= $1 ORDER BY confirmada_em DESC LIMIT 8`, [ini]);
-  return { doacoes: rows.map(r => ({ valor_cent: Number(r.valor_cent), em: r.confirmada_em })) };
+  const rows = await db.q(`SELECT nome, anonimizado, forma, valor_cent, confirmada_em FROM @doacoes WHERE status = 'confirmada' AND confirmada_em >= $1 ORDER BY confirmada_em DESC LIMIT 8`, [ini]);
+  const tot = (await db.q(`SELECT COUNT(*) AS c, COALESCE(SUM(valor_cent),0) AS v FROM @doacoes WHERE status = 'confirmada' AND confirmada_em >= $1`, [ini]))[0];
+  return { total: { qtd: Number(tot.c), valor_cent: Number(tot.v) }, doacoes: rows.map(r => ({ doador: mascaraNome(r.nome, Number(r.anonimizado)), forma: r.forma === 'cartao' ? 'Cartão' : 'Pix', valor_cent: Number(r.valor_cent), em: r.confirmada_em })) };
 });
 route('GET', '/api/public/ranking', null, async ({ db, query }) => {
   const semana = query.periodo !== 'total';
