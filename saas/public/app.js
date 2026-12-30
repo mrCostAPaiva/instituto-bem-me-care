@@ -188,6 +188,23 @@ const ICO_PIX = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="tr
 const ICO_CARD = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6 15h4"/></svg>';
 const ICO_LOCK = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>';
 const DONA_KEY = 'ibmc_doacao';
+/* Meta Pixel: so nas telas publicas de doacao e so no dominio oficial; sem coleta automatica de campos */
+const PIXEL_ID = '1564780565469227';
+function pixel(evento, dados) {
+  if (!/(^|\.)amigosbemmecare\.com\.br$/.test(location.hostname)) return;
+  if (!window.fbq) {
+    const n = window.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); };
+    window._fbq = window._fbq || n; n.push = n; n.loaded = true; n.version = '2.0'; n.queue = []; n.disablePushState = true;
+    const s = document.createElement('script'); s.async = true; s.src = 'https://connect.facebook.net/en_US/fbevents.js'; document.head.appendChild(s);
+    n('set', 'autoConfig', false, PIXEL_ID); n('init', PIXEL_ID); n('track', 'PageView');
+  }
+  if (evento) window.fbq('track', evento, dados);
+}
+/* cada doacao confirmada conta uma vez neste navegador */
+function pixelDoou(codigo, cent) {
+  try { if (localStorage.getItem('ibmc_px_' + codigo)) return; localStorage.setItem('ibmc_px_' + codigo, '1'); } catch (e) { /* ignora */ }
+  pixel('Donate', cent ? { value: cent / 100, currency: 'BRL' } : undefined);
+}
 function guardaDoacao(codigo, email) { try { const v = JSON.stringify({ codigo, email }); sessionStorage.setItem(DONA_KEY, v); localStorage.setItem(DONA_KEY, v); } catch (e) { /* ignora */ } }
 function lerDoacao(codigo) { for (const st of [sessionStorage, localStorage]) { try { const o = JSON.parse(st.getItem(DONA_KEY) || 'null'); if (o && o.codigo === codigo && o.email) return o; } catch (e) { /* ignora */ } } return null; }
 function doaHero(kicker, titulo, texto) { return `<section class="don-hero"><img class="don-mascote" src="/mascote-avatar.webp" alt="" width="84" height="84"><div><p class="kicker">${kicker}</p><h1>${titulo}</h1>${texto ? `<p>${texto}</p>` : ''}</div></section>`; }
@@ -196,6 +213,7 @@ function passos(atual) {
   return `<ol class="steps" aria-label="Etapas da doação">${P.map((t, i) => `<li class="${i < atual ? 'done' : i === atual ? 'now' : ''}"><i>${i < atual ? '✓' : i + 1}</i><span>${t}</span></li>`).join('')}</ol>`;
 }
 async function vDoar(code) {
+  pixel();
   publicShell('<div class="sk" style="margin-top:8px"></div>', !code);
   let amigo = null;
   if (code) { try { amigo = await api('GET', '/api/public/amigo/' + encodeURIComponent(code)); } catch (e) { return publicShell(`<div class="card" style="margin-top:8px"><h2>Link não encontrado</h2><p class="muted">Confira o link com quem convidou você, ou doe diretamente ao Instituto.</p><a class="btn btn-green" style="margin-top:12px" href="#/doar">Doar ao Instituto</a></div>`); } }
@@ -225,6 +243,7 @@ async function vDoar(code) {
     const email = $('#e').value.trim();
     const r = await api('POST', '/api/public/doacao', { nome: $('#n').value, documento: $('#d').value, email, whatsapp: $('#w').value, valor: Number($('#v').value), forma, consentimento: $('#ok').checked, amigo: code || undefined, empresa: ((location.hash.split('?')[1] || '').match(/(?:^|&)empresa=([A-Za-z0-9]{4,12})/) || [])[1] || undefined });
     guardaDoacao(r.codigo, email.toLowerCase());
+    pixel('InitiateCheckout', { value: r.valor_cent ? r.valor_cent / 100 : Number($('#v').value), currency: 'BRL' });
     if (r.cartao && r.cartao.url) { $('#f').innerHTML = `<div class="center" style="padding:18px 0"><div class="spin" aria-hidden="true"></div><h3 style="margin-top:14px">Abrindo o pagamento seguro…</h3><p class="small muted" style="margin-top:8px">Você será levado ao Mercado Pago para informar os dados do cartão. Depois, voltará para cá.</p><a class="btn btn-blue" style="margin-top:14px" href="${esc(r.cartao.url)}">Ir agora para o pagamento</a></div>`; location.href = r.cartao.url; return; }
     vPix(r, email.toLowerCase());
   }, $('#er')); };
@@ -257,6 +276,7 @@ async function vConfirmada(codigo, email) {
   publicShell('<div class="sk" style="margin-top:8px"></div>');
   let c;
   try { c = await api('POST', '/api/public/consulta', { codigo, email }); } catch (e) { c = null; }
+  pixelDoou(codigo, c && c.valor_cent);
   const camp = c && c.campanha, nums = (c && c.numeros) || [], devidos = c ? c.numeros_devidos : 0;
   const sorteio = camp ? `${camp.data_sorteio ? 'Sorteio em <b>' + esc(String(camp.data_sorteio).split('-').reverse().join('/')) + '</b>' : ''}${camp.extracao ? (camp.data_sorteio ? ', ' : '') + 'pela <b>' + esc(camp.extracao) + '</b>' : ''}.` : '';
   let blocoNum = '';
@@ -269,6 +289,7 @@ async function vConfirmada(codigo, email) {
 }
 /* retorno do checkout do cartao: /?pago=BMC-XXXX vira #/doar/retorno/BMC-XXXX */
 async function vRetorno(codigo) {
+  pixel();
   codigo = String(codigo || '').toUpperCase();
   const g = lerDoacao(codigo);
   if (!g) {
