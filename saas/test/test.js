@@ -140,6 +140,10 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const r = (await call('GET', '/api/public/ranking?periodo=total')).j.ranking; assert(r.length >= 2); assert.strictEqual(r[0].nome, 'Ana'); assert(!JSON.stringify(r).includes('Souza'));
     assert((await call('GET', '/api/public/ranking')).j.ranking.length >= 1);
   });
+  await t('prova social: so doacoes confirmadas, sem dado pessoal', async () => {
+    const r = await call('GET', '/api/public/doacoes-recentes'); assert.strictEqual(r.s, 200); assert(r.j.doacoes.length >= 1 && r.j.doacoes.length <= 8);
+    r.j.doacoes.forEach(d => assert.deepStrictEqual(Object.keys(d).sort(), ['em', 'valor_cent']));
+  });
   await t('comissoes: admin lista e paga; nao paga duas vezes', async () => {
     const l = (await call('GET', '/api/admin/comissoes?status=a_pagar', null, adm)).j.comissoes; assert(l.length >= 2);
     assert.strictEqual((await call('POST', '/api/admin/comissoes/pagar', { ids: l.map(c => c.id) }, adm)).s, 400);

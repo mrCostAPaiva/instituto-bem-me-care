@@ -201,6 +201,12 @@ section{padding:72px 0;position:relative}
 .natal-g a.top{outline:2px solid var(--gold);outline-offset:-2px}
 .natal-foot{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:14px}
 .natal-foot small{font-size:12.5px;color:#cfe0f2;flex:1 1 220px}
+.hero-side{min-width:0}
+.hvid{margin:26px auto 0;max-width:250px;text-align:center}
+.hvid video{display:block;width:100%;height:auto;aspect-ratio:9/16;border-radius:20px;border:3px solid var(--gold);background:#000;box-shadow:0 18px 40px rgba(0,0,0,.4)}
+.hvid figcaption{font-size:13px;line-height:1.35;color:#e3edf7;margin-top:8px;text-shadow:0 1px 8px rgba(0,0,0,.6)}.hvid figcaption b{display:block;font:700 15px var(--serif);color:var(--gold)}
+.prova{margin:14px auto 0;max-width:320px;background:rgba(255,255,255,.96);color:var(--ink);border-radius:16px;padding:10px 14px;font-size:13.5px;text-align:center}
+.prova[hidden]{display:none}.prova b{color:var(--blue)}.prova small{display:block;color:var(--muted);font-size:11.5px}
 @media(min-width:760px){.natal-g{grid-template-columns:repeat(4,1fr)}.natal{padding:24px 24px 22px}}
 /* doação estilo campanha */
 .give{background:var(--deep);color:#fff;overflow:hidden;isolation:isolate;padding-bottom:80px}
@@ -401,7 +407,10 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
   .hero h1{font-size:clamp(58.8px,6.6vw,105px);letter-spacing:-.025em}
   .hero .sub{font-size:21px}
   .hero-main{grid-column:1}
-  .aud{grid-column:2;grid-template-columns:1fr;margin:0;align-self:end}
+  .hero-side{grid-column:2;align-self:start}
+  .hvid,.prova{margin-left:0}
+  .hvid{margin-top:0}
+  .aud{grid-template-columns:1fr;margin:14px 0 0}
   .aud a{flex-direction:row;align-items:center}
   .hero-bg{inset:-10% 0 0}
   .marquee{padding:24px 0}.mq span{font-size:32px}
@@ -519,6 +528,7 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
         </div>
         <div class="natal-foot">
           <a class="btn btn-gold" href="#doar">Outro valor ou doação mensal</a>
+          <button class="btn btn-glass ass" type="button">Dúvidas? Fale com nosso assistente</button>
           <small>Pagamento somente em canal oficial do Instituto.</small>
         </div>
       </aside>
@@ -529,14 +539,22 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
         <a class="btn btn-green" href="#doar">Quero doar
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         <a class="btn btn-glass" href="#amigo">Quero ser Amigo</a>
+        <button class="btn btn-glass ass" type="button">Dúvidas?</button>
       </div>
       <div class="dots" id="hdots" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
     </div>
+    <div class="hero-side">
+    <figure class="hvid">
+      <video controls playsinline preload="none" poster="video/ninguem-sem-amparo.jpg" width="576" height="1024" aria-label="Vídeo do projeto Ninguém Sem Amparo, 46 segundos"><source src="video/ninguem-sem-amparo.mp4" type="video/mp4"></video>
+      <figcaption><b>Ninguém Sem Amparo</b>20 vagas para pessoas idosas em situação de abandono. Assista (46 s).</figcaption>
+    </figure>
+    <div class="prova" id="prova" role="status" hidden></div>
     <nav class="aud glass" aria-label="Escolha seu caminho">
       <a href="#doar"><div><small>Para quem quer ajudar</small><b>Seja um Amigo</b></div><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       <a href="#amigo"><div><small>Para quem quer trabalhar</small><b>Seja Mobilizador</b></div><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       <a href="#empresas"><div><small>Para quem quer transformar vidas</small><b>Empresa Amiga</b></div><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
     </nav>
+    </div>
   </div>
 </section>
 
@@ -1005,6 +1023,20 @@ footer p a{display:inline;margin:0;padding:0;text-decoration:underline;text-unde
       if(dt<2700)requestAnimationFrame(tick);else c.clearRect(0,0,cv.width,cv.height);
     })(t0);
   }
+
+  // assistente
+  $$('.ass').forEach(function(b){b.addEventListener('click',function(){if(window.bmcChat){window.bmcChat.open()}else{location.href='#contato'}})});
+
+  // prova social: somente doações confirmadas de verdade (valor e quando); sem nenhuma, o banner não aparece
+  (function(){
+    var el=$('#prova');if(!el||!window.fetch)return;
+    function ha(iso){var m=Math.max(1,Math.round((Date.now()-new Date(iso))/6e4));if(m<60)return 'há '+m+' min';var h=Math.round(m/60);if(h<24)return 'há '+h+' h';var d=Math.round(h/24);return 'há '+d+(d===1?' dia':' dias')}
+    fetch('https://amigosbemmecare.com.br/api/public/doacoes-recentes').then(function(r){return r.ok?r.json():null}).then(function(j){
+      var l=j&&j.doacoes;if(!l||!l.length)return;var i=0;
+      function mostra(){var x=l[i++%l.length];el.innerHTML='Doação de <b>'+(x.valor_cent/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+'</b> confirmada '+ha(x.em)+'<small>Doações reais, confirmadas nos últimos 30 dias</small>';el.hidden=false}
+      mostra();if(l.length>1)setInterval(mostra,6000);
+    }).catch(function(){});
+  })();
 
   // PWA
   var deferred=null, btn=$('#install');
