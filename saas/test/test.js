@@ -2213,7 +2213,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     const f = (await call('GET', '/api/admin/trafego', null, adm)).j;
     assert.strictEqual(f.fonte, 'foto'); assert.strictEqual(f.total.cliques, 155); assert.strictEqual(Math.round(f.total.ctr * 10), 32);
     const antigo = global.fetch, chamadas = [];
-    global.fetch = async (url, o) => { chamadas.push([url, o]); return { ok: true, json: async () => ({ data: url.includes('/campaigns') ? [{ name: 'IBMC - x', effective_status: 'ACTIVE', lifetime_budget: '39000' }] : [{ spend: '10', impressions: '1000', reach: '900', inline_link_clicks: '20', actions: [{ action_type: 'landing_page_view', value: '15' }] }] }) }; };
+    global.fetch = async (url, o) => { chamadas.push([url, o]); return { ok: true, json: async () => ({ data: url.includes('/campaigns') ? [{ id: '120253780317660071', name: 'IBMC - x', effective_status: 'ACTIVE', lifetime_budget: '39000' }] : [{ spend: '10', impressions: '1000', reach: '900', inline_link_clicks: '20', actions: [{ action_type: 'landing_page_view', value: '15' }] }] }) }; };
     process.env.META_ADS_TOKEN = 'tk-teste';
     try {
       const v = (await call('GET', '/api/admin/trafego?dias=7', null, adm)).j;

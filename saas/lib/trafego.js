@@ -4,6 +4,7 @@
 
 const CONTA = '502526521706595';
 const DIA = 864e5;
+const CAMPANHA = '120253780317660071'; // IBMC - Ninguém Sem Amparo - Tráfego 35-65
 
 // Foto lida no Gerenciador de Anuncios e no Gerenciador de Eventos em 31/12/2026.
 const FOTO = {
@@ -66,7 +67,7 @@ async function graph(token, caminho, params) {
 
 async function aoVivo(token, conta, de, ate, deAnt, ateAnt) {
   const act = 'act_' + conta + '/';
-  const filtro = JSON.stringify([{ field: 'campaign.name', operator: 'CONTAIN', value: 'IBMC' }]);
+  const filtro = JSON.stringify([{ field: 'campaign.id', operator: 'IN', value: [CAMPANHA] }]);
   const ins = (since, until, extra) => graph(token, act + 'insights', { time_range: JSON.stringify({ since, until }), filtering: filtro, limit: '500', fields: 'spend,impressions,reach,inline_link_clicks,actions', ...extra });
   const nivelAnuncio = { level: 'ad', fields: 'campaign_name,ad_name,spend,impressions,reach,inline_link_clicks,actions' };
   const [ads, idades, dias, total, anterior, camps] = await Promise.all([
@@ -75,7 +76,7 @@ async function aoVivo(token, conta, de, ate, deAnt, ateAnt) {
   ]);
   return {
     lida_em: null,
-    campanhas: camps.filter(c => String(c.name).includes('IBMC')).map(c => ({ nome: c.name, status: c.effective_status, orcamento_total: c.lifetime_budget ? n(c.lifetime_budget) / 100 : null, orcamento_dia: c.daily_budget ? n(c.daily_budget) / 100 : null, inicio: c.start_time ? diaBR(c.start_time) : null, fim: c.stop_time ? diaBR(c.stop_time) : null })),
+    campanhas: camps.filter(c => c.id === CAMPANHA).map(c => ({ nome: c.name, status: c.effective_status, orcamento_total: c.lifetime_budget ? n(c.lifetime_budget) / 100 : null, orcamento_dia: c.daily_budget ? n(c.daily_budget) / 100 : null, inicio: c.start_time ? diaBR(c.start_time) : null, fim: c.stop_time ? diaBR(c.stop_time) : null })),
     anuncios: ads.map(linhaApi),
     idades: idades.map(r => ({ idade: r.age, ...linhaApi(r) })),
     dias: dias.map(r => ({ dia: r.date_start, ...linhaApi(r) })),
