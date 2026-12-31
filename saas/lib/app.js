@@ -709,6 +709,7 @@ route('GET', '/api/admin/dashboard', adminOnly, async ({ db }) => {
   return { bens_novos: bn, mensagens_novas: mn, amigos, doacoes, comissoes, semana: { qtd: num(sem[0].c), valor_cent: num(sem[0].v) },
     campanha: camp ? { id: camp.id, nome: camp.nome, status: camp.status, total: camp.total_numeros, emitidos: emit, pendentes_emissao: pend, pode_emitir: podeEmitir(camp) } : null };
 });
+route('GET', '/api/admin/trafego', adminOnly, ({ db, query }) => require('./trafego').painel(db, query));
 route('GET', '/api/admin/amigos', adminOnly, async ({ db, query }) => {
   const p = []; let w = `u.role = 'amigo'`;
   if (['pendente', 'ativo', 'suspenso'].includes(query.status)) { p.push(query.status); w += ` AND u.status = $1`; }
