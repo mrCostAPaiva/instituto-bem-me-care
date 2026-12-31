@@ -41,12 +41,11 @@
     if (document.getElementById('ibmc-cookies')) return;
     var d = document.createElement('div');
     d.id = 'ibmc-cookies'; d.setAttribute('role', 'region'); d.setAttribute('aria-label', 'Aviso de cookies');
-    d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483000;max-width:560px;margin:0 auto;background:#fff;color:#0E2233;border:1px solid #DCE6F0;border-radius:18px;padding:16px;box-shadow:0 12px 40px rgba(11,35,56,.28);font:14px/1.5 "Open Sans",system-ui,sans-serif';
-    d.innerHTML = '<p style="margin:0 0 12px;color:#0E2233">Usamos o Pixel da Meta para medir o resultado dos nossos anúncios. Ele envia à Meta dados sobre sua navegação. Você decide.</p><div style="display:flex;gap:10px"></div>';
+    d.innerHTML = '<style>#ibmc-cookies{position:fixed;left:10px;right:10px;bottom:10px;z-index:2147483000;display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;max-width:920px;margin:0 auto;padding:16px 18px;background:#0B2338;color:#fff;border-radius:16px;box-shadow:0 10px 34px rgba(11,35,56,.35);font:14px/1.45 "Open Sans",system-ui,sans-serif;text-align:left}#ibmc-cookies p{flex:1 1 300px;margin:0;color:#D5E3F0}#ibmc-cookies b{display:block;margin-bottom:2px;color:#fff;font-size:15px}#ibmc-cookies div{display:flex;gap:8px;flex:1 0 100%}#ibmc-cookies button{flex:1;min-height:42px;padding:8px 22px;border-radius:999px;border:1.5px solid rgba(255,255,255,.55);background:transparent;color:#fff;font:700 14px "Open Sans",system-ui,sans-serif;cursor:pointer;white-space:nowrap}#ibmc-cookies button.ibmc-sim{background:#DCB164;border-color:#DCB164;color:#0B2338}@media(min-width:720px){#ibmc-cookies{flex-wrap:nowrap}#ibmc-cookies div{flex:0 0 auto}}</style><p><b>Cookies</b>Com sua permissão, usamos cookies da Meta para medir nossos anúncios e levar esta causa a mais pessoas.</p><div></div>';
     [['nao', 'Recusar'], ['sim', 'Aceitar']].forEach(function (o) {
       var b = document.createElement('button');
       b.type = 'button'; b.textContent = o[1];
-      b.style.cssText = 'flex:1;min-height:44px;border-radius:999px;border:2px solid #2E4E75;background:#fff;color:#2E4E75;font:700 14px "Open Sans",system-ui,sans-serif;cursor:pointer';
+      b.className = o[0] === 'sim' ? 'ibmc-sim' : '';
       b.onclick = function () {
         var antes = escolha();
         try { localStorage.setItem(CHAVE, o[0]); } catch (e) { /* ignora */ }
