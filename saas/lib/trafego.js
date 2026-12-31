@@ -49,8 +49,8 @@ const linhaApi = r => ({
 });
 
 async function graph(token, caminho, params) {
-  const versao = (process.env.META_ADS_API_VERSION || '').trim();
-  let url = 'https://graph.facebook.com/' + (versao ? versao + '/' : '') + caminho + '?' + new URLSearchParams(params);
+  const versao = (process.env.META_ADS_API_VERSION || 'v27.0').trim(); // a Meta recusa versoes antigas da API de anuncios
+  let url = 'https://graph.facebook.com/' + versao + '/' + caminho + '?' + new URLSearchParams(params);
   const dados = [];
   for (let i = 0; url && i < 10; i++) {
     const ac = new AbortController(), t = setTimeout(() => ac.abort(), 12000);

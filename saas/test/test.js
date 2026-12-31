@@ -2218,7 +2218,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
     try {
       const v = (await call('GET', '/api/admin/trafego?dias=7', null, adm)).j;
       assert.strictEqual(v.fonte, 'api'); assert.strictEqual(v.total.lpv, 15); assert.strictEqual(v.campanhas[0].orcamento_total, 390);
-      assert(chamadas.every(([u, o]) => !o.method && !u.includes('tk-teste')));
+      assert(chamadas.every(([u, o]) => !o.method && !u.includes('tk-teste') && u.startsWith('https://graph.facebook.com/v27.0/')));
       global.fetch = async () => ({ ok: false, json: async () => ({ error: { message: 'Token expirado' } }) });
       const e = (await call('GET', '/api/admin/trafego', null, adm)).j;
       assert.strictEqual(e.fonte, 'foto'); assert.strictEqual(e.erro, 'Token expirado');
