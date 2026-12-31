@@ -92,7 +92,7 @@ const ADM_AREAS = [
   { id: 'hoje', nome: 'Hoje', ic: 'sun', grupo: 'Operação', itens: [['resumo', 'Visão geral'], ['aprovar', 'Aprovar mensagens'], ['fila', 'Fila do dia']] },
   { id: 'empresas', nome: 'Empresas', ic: 'building', grupo: 'Operação', itens: [['agente', 'Empresas'], ['rascunhos', 'Acompanhamento'], ['qualidade', 'Qualidade dos dados'], ['propensao', 'Propensão a doação'], ['funil', 'Funil'], ['varreduras', 'Campanhas'], ['interagir', 'Interagir nas redes'], ['envio', 'Enviar WhatsApp'], ['evidencias', 'Evidências de envio'], ['radar', 'Radar de cadastro']] },
   { id: 'caixa', nome: 'Caixa', ic: 'inbox', grupo: 'Operação', itens: [['redes', 'Redes sociais'], ['mensagens', 'Mensagens']] },
-  { id: 'comunidade', nome: 'Comunidade', ic: 'users', grupo: 'Gestão', itens: [['amigos', 'Amigos'], ['doacoes', 'Doações'], ['bens', 'Bens'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões']] },
+  { id: 'comunidade', nome: 'Comunidade', ic: 'users', grupo: 'Gestão', itens: [['amigos', 'Amigos'], ['doacoes', 'Doações'], ['bens', 'Bens'], ['gratidao', 'Gratidão'], ['comissoes', 'Comissões'], ['trafego', 'Tráfego pago']] },
   { id: 'sistema', nome: 'Sistema', ic: 'gear', grupo: 'Gestão', itens: [['ajustes', 'Ajustes'], ['dpo', 'Privacidade (DPO)'], ['auditoria', 'Auditoria']] }
 ];
 let _snCache = null, _snAt = 0;
@@ -1733,6 +1733,46 @@ async function vAdmEmpresa(id) {
   A($('#su'), 'Empresa na lista de saída', async () => { if (!confirm('Colocar esta empresa na lista de saída? Ela não receberá mais mensagens do Instituto.')) throw { erro: 'Cancelado' }; await api('POST', `/api/admin/empresas/${id}/suprimir`, {}); });
   $('#an').onclick = () => { if (!confirm('Anonimizar apaga os dados e as mensagens desta empresa. A lista de saída continua valendo. Continuar?')) return; run($('#an'), async () => { await api('POST', `/api/admin/empresas/${id}/anonimizar`, {}); toast('Cadastro anonimizado'); location.hash = '#/admin/agente'; }); };
 }
+/* ---------- Trafego pago: somente leitura ---------- */
+let trDias = 30;
+const trN = (v, casas = 0) => v == null ? '—' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+const trR = v => v == null ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const trP = v => v == null ? '—' : trN(v, 1) + '%';
+const trData = d => d ? d.split('-').reverse().join('/') : '—';
+const trBarra = (v, max, rotulo) => `<div class="prog" title="${esc(rotulo)}" style="margin:4px 0"><i style="display:block;height:100%;width:${max > 0 ? Math.min(100, v * 100 / max) : 0}%;background:var(--blue);border-radius:99px"></i></div>`;
+const trTabela = (cab, linhas) => `<div style="overflow-x:auto"><table><tr>${cab.map(c => `<th>${c}</th>`).join('')}</tr>${linhas.map(l => `<tr>${l.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`;
+function trAlertas(d, lim) {
+  const a = [], t = d.total;
+  if (d.pixel_pageview_dia != null && t.lpv) a.push(['Medição a verificar', `Na leitura de ${trData(d.lida_em)}, a Meta contava ${trN(t.lpv)} visualizações da página de destino e o pixel mostrava ${trN(d.pixel_pageview_dia)} PageViews no dia. A causa não foi verificada: o pixel só dispara depois de "Aceitar" no aviso de cookies, e os eventos podem atrasar. Não otimize por conversão antes de conferir.`]);
+  if (d.dias_com_entrega < 7) a.push(['Amostra pequena', `Há ${d.dias_com_entrega} dia(s) com entrega no período. Ainda é cedo para pausar ou trocar com base nestes números.`]);
+  if (lim.custo && t.custo_lpv > lim.custo) a.push(['Custo acima do seu limite', `Cada visualização da página custa ${trR(t.custo_lpv)}; seu limite é ${trR(lim.custo)}.`]);
+  const orc = d.campanhas.reduce((s, c) => s + (c.status === 'ACTIVE' ? (c.orcamento_total || 0) : 0), 0);
+  if (lim.verba && orc > lim.verba) a.push(['Orçamento acima da verba', `As campanhas ativas somam ${trR(orc)} de orçamento total; a verba informada é ${trR(lim.verba)}.`]);
+  if (!d.doacoes.qtd) a.push(['Nenhuma doação confirmada', 'Não há doação confirmada no período, então não existe custo por doação para avaliar.']);
+  return a;
+}
+async function vAdmTrafego() {
+  adminShell('trafego', '<div class="sk"></div>');
+  const d = await api('GET', '/api/admin/trafego?dias=' + trDias), t = d.total, an = d.anterior;
+  let lim = {}; try { lim = JSON.parse(localStorage.getItem('ibmc_trafego') || '{}'); } catch (e) { /* armazenamento bloqueado */ }
+  const delta = k => an && an[k] ? ` <small style="color:var(--muted)">${t[k] >= an[k] ? '+' : ''}${trN((t[k] - an[k]) * 100 / an[k])}%</small>` : '';
+  const kpi = (nome, valor, k) => `<div class="kpi"><b>${valor}${k ? delta(k) : ''}</b><span>${nome}</span></div>`;
+  const maxId = Math.max(0, ...d.idades.map(x => x.impressoes)), maxDia = Math.max(0, ...d.dias.map(x => x.gasto));
+  const funil = [['Impressões', t.impressoes], ['Cliques no link', t.cliques], ['Visualizações da página', t.lpv], ['Doações confirmadas (todas as origens)', d.doacoes.qtd]];
+  adminShell('trafego', `<div class="adm-hello"><div><h2>Tráfego pago</h2><p>Campanhas do Instituto na conta ${esc(d.conta)}. Este painel só lê; nada aqui altera a Meta.</p></div>${d.fonte === 'api' ? `<select id="tr_d" aria-label="Período">${[1, 7, 30, 90].map(x => `<option value="${x}" ${x === trDias ? 'selected' : ''}>${x === 1 ? 'Hoje' : 'Últimos ' + x + ' dias'}</option>`).join('')}</select>` : ''}</div>
+  <div class="card">${d.fonte === 'api' ? `<b>Ao vivo pela API da Meta</b><p class="small muted">${trData(d.periodo.de)} a ${trData(d.periodo.ate)}${an ? ' · percentuais comparam com o período anterior de mesmo tamanho' : ''}</p>` : `<b>Foto de ${trData(d.lida_em)}, lida à mão</b><p class="small muted">Os números não se atualizam sozinhos. Para atualizar ao vivo, cadastre na Vercel a variável META_ADS_TOKEN (permissão ads_read).</p>${d.erro ? `<p class="small" style="color:var(--red)">A Meta recusou a consulta: ${esc(d.erro)}</p>` : ''}`}</div>
+  <div class="kpis">${kpi('Valor gasto', trR(t.gasto), 'gasto')}${kpi('Impressões', trN(t.impressoes), 'impressoes')}${kpi('Alcance', trN(t.alcance), 'alcance')}${kpi('Frequência', trN(t.frequencia, 2))}${kpi('CPM', trR(t.cpm))}${kpi('Cliques no link', trN(t.cliques), 'cliques')}${kpi('CTR do link', trP(t.ctr))}${kpi('Custo por clique', trR(t.cpc))}${kpi('Visualizações da página', trN(t.lpv), 'lpv')}${kpi('Custo por visualização', trR(t.custo_lpv))}${kpi('Doações confirmadas', trN(d.doacoes.qtd))}${kpi('Valor doado', trR(d.doacoes.valor))}</div>
+  <p class="small muted">As doações são todas as confirmadas no período. Elas não são atribuídas aos anúncios.</p>
+  ${trAlertas(d, lim).map(a => `<div class="card" style="border-left:4px solid var(--gold);margin-top:10px"><b>${esc(a[0])}</b><p class="small" style="margin-top:4px">${esc(a[1])}</p></div>`).join('')}
+  <div class="card" style="margin-top:12px"><b>Caminho até a doação</b>${funil.map(f => `<p class="small" style="margin-top:8px">${f[0]}: <b>${trN(f[1])}</b></p>${trBarra(f[1], t.impressoes, f[0] + ': ' + trN(f[1]))}`).join('')}<p class="small muted">Dos cliques, ${trP(t.chegada)} viraram visualização da página.</p></div>
+  <div class="card" style="margin-top:12px"><b>Orçamento e prazo</b>${d.campanhas.map(c => `<p class="small" style="margin-top:8px"><b>${esc(c.nome)}</b><br>${c.status === 'ACTIVE' ? 'Ativa' : 'Parada'} · ${c.orcamento_total ? 'total de ' + trR(c.orcamento_total) : c.orcamento_dia ? trR(c.orcamento_dia) + ' por dia' : 'orçamento nos conjuntos'} · ${trData(c.inicio)} a ${trData(c.fim)}</p>`).join('') || '<p class="muted small">Nenhuma campanha do Instituto.</p>'}</div>
+  <div class="card" style="margin-top:12px"><b>Por idade</b>${d.idades.length ? d.idades.map(x => `<p class="small" style="margin-top:8px">${esc(x.idade)} anos: <b>${trN(x.impressoes)}</b> impressões</p>${trBarra(x.impressoes, maxId, trN(x.impressoes) + ' impressões')}`).join('') + trTabela(['Idade', 'Gasto', 'Impressões', 'Cliques', 'CTR', 'Visualizações', 'Custo por visualização'], d.idades.map(x => [`<span style="white-space:nowrap">${esc(x.idade)}</span>`, trR(x.gasto), trN(x.impressoes), trN(x.cliques), trP(x.ctr), trN(x.lpv), trR(x.custo_lpv)])) : '<p class="muted small">Sem entrega no período.</p>'}</div>
+  ${d.dias.length ? `<div class="card" style="margin-top:12px"><b>Gasto por dia</b>${d.dias.map(x => `<p class="small" style="margin-top:8px">${trData(x.dia)}: ${trR(x.gasto)} · ${trN(x.lpv)} visualizações</p>${trBarra(x.gasto, maxDia, trR(x.gasto))}`).join('')}</div>` : ''}
+  <div class="card" style="margin-top:12px"><b>Anúncios</b>${d.anuncios.length ? trTabela(['Anúncio', 'Gasto', 'Impressões', 'Cliques', 'CTR', 'CPM', 'Visualizações', 'Custo por visualização'], d.anuncios.map(x => [`${esc(x.nome)}<br><small>${esc(x.campanha)}</small>`, trR(x.gasto), trN(x.impressoes), trN(x.cliques), trP(x.ctr), trR(x.cpm), trN(x.lpv), trR(x.custo_lpv)])) : '<p class="muted small">Sem entrega no período.</p>'}</div>
+  <form class="card" id="tr_f" style="margin-top:12px"><b>Seus limites</b><p class="small muted">Usados nos alertas acima. Ficam salvos só neste aparelho.</p><label class="f" for="tr_v">Verba máxima mensal (R$)</label><input id="tr_v" type="number" min="0" step="1" value="${lim.verba || ''}"><label class="f" for="tr_c">Custo aceitável por visualização da página (R$)</label><input id="tr_c" type="number" min="0" step="0.01" value="${lim.custo || ''}"><button class="btn btn-dark btn-sm" style="margin-top:10px">Salvar</button></form>`);
+  const s = $('#tr_d'); if (s) s.onchange = () => { trDias = Number(s.value); vAdmTrafego(); };
+  $('#tr_f').onsubmit = ev => { ev.preventDefault(); try { localStorage.setItem('ibmc_trafego', JSON.stringify({ verba: Number($('#tr_v').value) || 0, custo: Number($('#tr_c').value) || 0 })); } catch (e) { toast('Não foi possível salvar neste aparelho'); return; } toast('Limites salvos'); vAdmTrafego(); };
+}
 /* ---------- rotas ---------- */
 async function route() {
   closeSheet();
@@ -1759,7 +1799,7 @@ async function route() {
     }
     if (p[0] === 'admin') {
       if (!need('admin')) return;
-      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, aprovar: vAdmAprovar, rascunhos: vAdmRascunhos, qualidade: vAdmQualidade, propensao: vAdmPropensao, dpo: vAdmDpo, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil, evidencias: vAdmEvidencias, radar: vAdmRadar };
+      const t = p[1] || 'resumo'; const V = { resumo: vAdmResumo, amigos: vAdmAmigos, doacoes: vAdmDoacoes, gratidao: vAdmGratidao, comissoes: vAdmComissoes, bens: vAdmBens, mensagens: vAdmMensagens, ajustes: vAdmAjustes, auditoria: vAdmAuditoria, agente: vAdmAgente, aprovar: vAdmAprovar, rascunhos: vAdmRascunhos, qualidade: vAdmQualidade, propensao: vAdmPropensao, dpo: vAdmDpo, varreduras: vAdmVarreduras, redes: vAdmRedes, envio: vAdmEnvio, interagir: vAdmInteragir, fila: vAdmFila, funil: vAdmFunil, evidencias: vAdmEvidencias, radar: vAdmRadar, trafego: vAdmTrafego };
       return await (V[t] || vAdmResumo)(p[2]);
     }
     vHome();
