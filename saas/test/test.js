@@ -1112,9 +1112,16 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       assert.strictEqual((await call('POST', `/api/admin/envio/${b.m}/parar`, {}, adm)).s, 200);
       f = (await call('GET', '/api/admin/envio/fila', null, adm)).j; assert(!f.itens.some(x => x.id === b.m));
       assert.strictEqual((await call('POST', `/api/admin/empresas/${b.id}/rascunho`, { canal: 'whatsapp' }, adm)).s, 409);
+      const mk_apos_limite = () => mk('Loja Depois', '11 95555-4422');
       // limite: com limite 1 e 1 ja enviada hoje, o proximo fica para amanha
       const c2 = await mk('Mercado Limite', '11 95555-4411'); await call('PUT', '/api/admin/agente/config', { limite_dia: 1 }, adm);
       f = (await call('GET', '/api/admin/envio/fila', null, adm)).j; const il = f.itens.find(x => x.id === c2.m); assert(il && il.ok && il.liberado === false && f.restante === 0, JSON.stringify(f));
+      // a fila confere varias mensagens juntas: a configuracao e lida uma vez por consulta, e a cota segue a ordem da fila
+      const d2 = await mk_apos_limite();
+      const q0 = db.q; let cfgs = 0; db.q = (t, p) => { if (/@config/.test(t)) cfgs++; return q0(t, p); };
+      try { f = (await call('GET', '/api/admin/envio/fila', null, adm)).j; } finally { db.q = q0; }
+      const dois = [c2.m, d2.m].map(m => f.itens.findIndex(x => x.id === m)); assert(dois[0] >= 0 && dois[1] > dois[0], 'ordem de criacao mantida: ' + dois);
+      assert(cfgs <= 4, 'configuracao lida ' + cfgs + ' vezes');
       assert.strictEqual(graph, 0, 'nenhuma chamada a API da Meta');
     } finally { global.fetch = realFetch; await call('PUT', '/api/admin/agente/config', { limite_dia: 20 }, adm); }
   });
