@@ -1083,6 +1083,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       await call('PUT', '/api/admin/agente/config', { exige_permissao: true }, adm);
       assert.strictEqual((await call('POST', `/api/admin/empresa-msgs/${ms[0].id}/aprovar`, {}, adm)).s, 409);
       await call('PUT', '/api/admin/agente/config', { exige_permissao: false }, adm);
+      assert.strictEqual((await call('GET', '/api/admin/aprovacao', null, adm)).j.envia_ao_aprovar, true, 'modo API: a tela precisa avisar que aprovar envia');
       const ok = await call('POST', `/api/admin/empresa-msgs/${ms[0].id}/aprovar`, {}, adm); assert.strictEqual(ok.s, 200); assert.strictEqual(ok.j.enviada, true); assert.strictEqual(meus().length, 1); assert.strictEqual(meus()[0].to, '5511977776655');
       assert.strictEqual((await call('GET', `/api/admin/empresas/${id}`, null, adm)).j.etapa, 'contatada');
       // SAIR vale mesmo sem consentimento registrado: bloqueia novos envios ao numero
@@ -1122,6 +1123,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       try { f = (await call('GET', '/api/admin/envio/fila', null, adm)).j; } finally { db.q = q0; }
       const dois = [c2.m, d2.m].map(m => f.itens.findIndex(x => x.id === m)); assert(dois[0] >= 0 && dois[1] > dois[0], 'ordem de criacao mantida: ' + dois);
       assert(cfgs <= 4, 'configuracao lida ' + cfgs + ' vezes');
+      assert.strictEqual((await call('GET', '/api/admin/aprovacao', null, adm)).j.envia_ao_aprovar, false, 'modo assistido: aprovar nao envia');
       assert.strictEqual(graph, 0, 'nenhuma chamada a API da Meta');
     } finally { global.fetch = realFetch; await call('PUT', '/api/admin/agente/config', { limite_dia: 20 }, adm); }
   });
