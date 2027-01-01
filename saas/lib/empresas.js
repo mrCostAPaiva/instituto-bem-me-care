@@ -971,7 +971,8 @@ function register(c) {
     for (let k = 0; k < rows.length; k += 5) itens.push(...await Promise.all(rows.slice(k, k + 5).map(um)));
     /* quem pode ser aprovado vem primeiro; dentro disso, site e Instagram antes (a ordem da consulta e mantida) */
     itens.sort((x, y) => (y.aprovavel ? 1 : 0) - (x.aprovavel ? 1 : 0) || x.base.grupo - y.base.grupo);
-    return { total, prontas: itens.filter(x => x.aprovavel).length, itens };
+    /* a tela avisa quando o botao Aprovar ja envia (WhatsApp no modo API) */
+    return { total, prontas: itens.filter(x => x.aprovavel).length, envia_ao_aprovar: modoWa(await cfgAg(db)) === 'api', itens };
   });
   route('GET', '/api/admin/lote', adminOnly, async ({ db }) => ({ itens: await elegiveisLote(db) }));
   route('POST', '/api/admin/lote/aprovar', adminOnly, async ({ db, user, body }) => {
