@@ -795,27 +795,33 @@ function register(c) {
   /* ---------- envio assistido: o sistema prepara, a equipe envia pelo proprio WhatsApp do Instituto ---------- */
   const horaSP = () => Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
   const enviadasHoje = usadasHoje;
-  route('GET', '/api/admin/envio/fila', adminOnly, async ({ db }) => {
+  /* so para consultas que apenas leem: a mesma pergunta (ex.: configuracao) vai ao banco uma vez por requisicao */
+  const soLeitura = db => { const feitas = new Map(); return Object.assign({}, db, { q: (t, p = []) => { const k = t + JSON.stringify(p); if (!feitas.has(k)) feitas.set(k, db.q(t, p)); return feitas.get(k); } }); };
+  const FILA_JUNTAS = 10;
+  route('GET', '/api/admin/envio/fila', adminOnly, async ({ db: banco }) => {
+    const db = soLeitura(banco);
     const cg = await cfgAg(db), limite = num(cg.ag_limite_dia), usadas = await enviadasHoje(db), restante = Math.max(0, limite - usadas);
     const rows = await db.q(`SELECT m.* FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.canal = 'whatsapp' AND m.direcao = 'saida' AND m.status = 'aprovada' AND m.autor = 'agente' AND e.anonimizada = 0 ORDER BY m.created_at LIMIT 100`);
-    const itens = []; let livres = 0;
-    for (const m of rows) {
+    /* confere varias ao mesmo tempo: uma a uma, 100 mensagens passavam dos 60 s da funcao. A ordem da fila e mantida */
+    const conferir = async m => {
       const e = await get(db, m.empresa_id), numero = numeroWa(e), p = await podeContatar(db, e, 'whatsapp');
       const base = { id: m.id, empresa_id: e.id, empresa: e.nome, telefone: numero ? '+' + numero : '' };
-      if (!p.ok) { itens.push({ ...base, ok: false, motivo: p.motivo }); continue; }
-      if (!m.variante || !m.params) { itens.push({ ...base, ok: false, motivo: 'Rascunho de modelo antigo. Descarte e gere outro.' }); continue; }
+      if (!p.ok) return { ...base, ok: false, motivo: p.motivo };
+      if (!m.variante || !m.params) return { ...base, ok: false, motivo: 'Rascunho de modelo antigo. Descarte e gere outro.' };
       let params; try { params = JSON.parse(m.params); } catch (er) { params = []; }
-      if (!params.every(x => String(x || '').trim())) { itens.push({ ...base, ok: false, motivo: 'Faltam dados da mensagem (perfil, publicação ou @ do Instituto). Descarte e gere outro.' }); continue; }
+      if (!params.every(x => String(x || '').trim())) return { ...base, ok: false, motivo: 'Faltam dados da mensagem (perfil, publicação ou @ do Instituto). Descarte e gere outro.' };
       /* a fila mostra exatamente o texto aprovado; nada e reescrito. Situacao mudou: nao sai, gera-se outro rascunho */
-      if (m.variante === 'recente' && ag.variante(await ctxWa(db, e)) !== 'recente') { itens.push({ ...base, ok: false, motivo: 'A situação da empresa mudou: a abertura não é mais "recente". Descarte e gere outro rascunho.' }); continue; }
+      if (m.variante === 'recente' && ag.variante(await ctxWa(db, e)) !== 'recente') return { ...base, ok: false, motivo: 'A situação da empresa mudou: a abertura não é mais "recente". Descarte e gere outro rascunho.' };
       /* o template enviado sai dos parametros: o Juiz confere o texto que de fato sairia, e ele precisa ser o aprovado */
       const texto = ag.preencher(m.variante, params);
       const jzF = await julgarMsg(db, e, { ...m, texto });
-      if (!juizLibera(m, jzF)) { itens.push({ ...base, ok: false, motivo: juiz.resumo(jzF), juiz: jzF }); continue; }
-      if (texto !== m.texto) { itens.push({ ...base, ok: false, motivo: 'O texto que sairia não é o aprovado. Descarte e gere outro rascunho.' }); continue; }
-      const liberado = livres < restante; livres++;
-      itens.push({ ...base, ok: true, liberado, texto, link: `https://wa.me/${numero}?text=${encodeURIComponent(texto)}` });
-    }
+      if (!juizLibera(m, jzF)) return { ...base, ok: false, motivo: juiz.resumo(jzF), juiz: jzF };
+      if (texto !== m.texto) return { ...base, ok: false, motivo: 'O texto que sairia não é o aprovado. Descarte e gere outro rascunho.' };
+      return { ...base, ok: true, texto, link: `https://wa.me/${numero}?text=${encodeURIComponent(texto)}` };
+    };
+    const itens = [];
+    for (let k = 0; k < rows.length; k += FILA_JUNTAS) itens.push(...await Promise.all(rows.slice(k, k + FILA_JUNTAS).map(conferir)));
+    let livres = 0; for (const x of itens) if (x.ok) x.liberado = livres++ < restante;
     return { modo: modoWa(cg), itens, enviadas_hoje: usadas, limite, restante, horario_ok: horaSP() >= 8 && horaSP() < 20 };
   });
   route('POST', '/api/admin/envio/:id/enviei', adminOnly, async ({ db, user, params }) => {
