@@ -30,6 +30,8 @@ async function graph(corpo) {
 }
 // primeira mensagem (fora da janela de 24h): so com modelo aprovado pela Meta
 const enviarTemplate = (to, params, variante) => graph({ to, type: 'template', template: { name: templateNome(variante), language: { code: 'pt_BR' }, components: [{ type: 'body', parameters: params.map(p => ({ type: 'text', text: limpaParam(p) || '-' })) }] } });
+// modelo aprovado com imagem no topo e texto fixo (sem variaveis)
+const enviarTemplateImagem = (to, nome, imagem) => graph({ to, type: 'template', template: { name: nome, language: { code: 'pt_BR' }, components: [{ type: 'header', parameters: [{ type: 'image', image: { link: imagem } }] }] } });
 // resposta dentro da janela de 24h aberta pela empresa
 const enviarTexto = (to, texto) => graph({ to, type: 'text', text: { body: String(texto).slice(0, 1500), preview_url: false } });
 
@@ -50,4 +52,4 @@ function parseEntrada(body) {
   }
   return out;
 }
-module.exports = { configurado, templateNome, VARIANTES, normTel, enviarTemplate, enviarTexto, assinaturaOk, parseEntrada };
+module.exports = { configurado, templateNome, VARIANTES, normTel, enviarTemplate, enviarTemplateImagem, enviarTexto, assinaturaOk, parseEntrada };

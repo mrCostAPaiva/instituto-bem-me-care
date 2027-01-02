@@ -726,6 +726,15 @@ async function vAdmInteragir(foco) {
 }
 async function vAdmEnvio(foco) {
   adminShell('agente', '<div class="sk"></div>');
+  const divulgacao = async () => {
+    const d = await api('GET', '/api/admin/divulgacao'), alvo = $('#divulg'); if (!alvo) return;
+    const n = Math.min(d.lote, d.restante, d.pendentes);
+    alvo.innerHTML = `<div class="adm-h"><h3>Divulgação: apoio do Residencial</h3><span class="pill gold">${d.pendentes} ainda não receberam</span></div><div class="card"><img src="${esc(d.imagem)}" alt="Arte da divulgação" style="max-width:280px;width:100%;border-radius:8px"><div class="adm-msgt">${esc(d.texto)}</div><p class="small muted">Vai só para quem já recebeu a primeira mensagem pela API. Modelo ${esc(d.modelo)}: precisa estar aprovado pela Meta.</p>${d.modo === 'api' && n > 0 ? `<div class="adm-act"><button class="btn btn-dark" id="dv_env">Enviar lote de ${n}</button></div>` : '<p class="small muted">Nada a enviar agora.</p>'}</div>`;
+    const b = $('#dv_env'); if (b) b.onclick = () => {
+      if (!confirm(`Enviar AGORA esta mensagem para ${n} empresa(s), pela API do WhatsApp? A Meta cobra por mensagem de divulgação.${d.horario_ok ? '' : ' Atenção: fora do horário comercial.'}`)) return;
+      run(b, async () => { const r = await api('POST', '/api/admin/divulgacao/enviar', { confirmar: true }); toast(r.erro ? `${r.enviadas} enviada(s). Parou: ${r.erro}` : `${r.enviadas} enviada(s)`); await divulgacao(); });
+    };
+  };
   const carrega = async () => desenha(await api('GET', '/api/admin/envio/fila'));
   const desenha = f => {
     const L = f.itens, prontos = L.filter(x => x.ok && x.liberado), cur = (foco && prontos.find(x => x.empresa_id === foco)) || prontos[0], aten = L.filter(x => !x.ok), esperando = L.filter(x => x.ok && !x.liberado).length;
@@ -740,7 +749,8 @@ async function vAdmEnvio(foco) {
       <div class="adm-act"><button class="btn btn-ghost btn-sm" data-a="copiar" data-id="${cur.id}">Copiar texto</button><button class="btn btn-ghost btn-sm" data-a="descartar" data-id="${cur.id}">Descartar</button><button class="btn btn-ghost btn-sm" data-a="parar" data-id="${cur.id}">Pediu para parar</button></div></div>`
       : `<div class="adm-vazio card" style="margin-top:12px"><b>${esperando ? 'Limite diário atingido' : 'Nada na fila'}</b><p class="small muted" style="margin-top:6px">${esperando ? `${esperando} mensagem(ns) ficam para amanhã.` : 'Aprove mensagens em <a href="#/admin/agente">Empresas</a> ou use "Aprovar em lote" na tela <a href="#/admin/resumo">Hoje</a>.'}</p></div>`;
     const atenc = aten.length ? `<div class="adm-h"><h3>Precisam de atenção</h3><span class="pill red">${aten.length}</span></div><div class="card">${aten.map(x => `<div class="adm-kv" style="display:block"><b>${esc(x.empresa)}</b><div class="small muted">${esc(x.motivo)}</div><button class="btn btn-ghost btn-sm" data-a="descartar" data-id="${x.id}" style="margin-top:6px">Descartar</button></div>`).join('')}</div>` : '';
-    adminShell('agente', cabeca + atual + atenc + `<p class="small muted" style="margin-top:12px;max-width:680px">As respostas chegam no WhatsApp do Instituto. Se alguém pedir para parar, toque em "Pediu para parar". O número entra na lista de saída.</p>`);
+    adminShell('agente', cabeca + atual + atenc + `<p class="small muted" style="margin-top:12px;max-width:680px">As respostas chegam no WhatsApp do Instituto. Se alguém pedir para parar, toque em "Pediu para parar". O número entra na lista de saída.</p><div id="divulg"></div>`);
+    divulgacao().catch(() => { });
     const txt = id => (L.find(x => x.id === id) || {}).texto || '';
     $$('[data-a]').forEach(b => b.onclick = () => {
       const a = b.dataset.a, id = b.dataset.id;
