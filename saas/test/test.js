@@ -1098,7 +1098,7 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       const saiu = enviados.slice(antes); assert(dv.j.enviadas === saiu.length && saiu.some(b => b.to === '5511966661234')); assert(!saiu.some(b => b.to === '5511977776655'), 'quem pediu para sair nao recebe');
       assert.strictEqual(saiu[0].template.name, 'apoio_residencial_amparo_v1'); assert(saiu[0].template.components[0].parameters[0].image.link.endsWith('/midia/apoio-residencial.jpg'));
       const dep = (await call('GET', '/api/admin/divulgacao', null, adm)).j; assert.strictEqual(dep.pendentes, pv.pendentes - dv.j.enviadas, 'quem recebeu sai do publico');
-      assert.strictEqual((await call('POST', '/api/admin/divulgacao/enviar', { confirmar: true }, adm)).s, 429, 'um lote por minuto');
+      const de2 = await call('POST', '/api/admin/divulgacao/enviar', { confirmar: true, maximo: 500 }, adm); assert.strictEqual(de2.s, 200); assert.strictEqual(de2.j.enviadas, 0, 'o mesmo numero nao recebe duas vezes');
       const dois = await call('POST', '/api/admin/empresas', { nome: 'Outra Oficina', telefone: '11 97777-6655', origem: 'manual' }, adm);
       assert.strictEqual(dois.s, 409, 'o mesmo telefone nao gera segundo cadastro');
     } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; delete process.env.CRON_SECRET; delete process.env.WHATSAPP_TOKEN; delete process.env.WHATSAPP_PHONE_ID; }
