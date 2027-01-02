@@ -728,11 +728,25 @@ async function vAdmEnvio(foco) {
   adminShell('agente', '<div class="sk"></div>');
   const divulgacao = async () => {
     const d = await api('GET', '/api/admin/divulgacao'), alvo = $('#divulg'); if (!alvo) return;
-    const n = Math.min(d.lote, d.restante, d.pendentes);
-    alvo.innerHTML = `<div class="adm-h"><h3>Divulgação: apoio do Residencial</h3><span class="pill gold">${d.pendentes} ainda não receberam</span></div><div class="card"><img src="${esc(d.imagem)}" alt="Arte da divulgação" style="max-width:280px;width:100%;border-radius:8px"><div class="adm-msgt">${esc(d.texto)}</div><p class="small muted">Vai só para quem já recebeu a primeira mensagem pela API. Modelo ${esc(d.modelo)}: precisa estar aprovado pela Meta.</p>${d.modo === 'api' && n > 0 ? `<div class="adm-act"><button class="btn btn-dark" id="dv_env">Enviar lote de ${n}</button></div>` : '<p class="small muted">Nada a enviar agora.</p>'}</div>`;
+    const n = Math.min(d.restante, d.pendentes);
+    alvo.innerHTML = `<div class="adm-h"><h3>Divulgação: apoio do Residencial</h3><span class="pill gold">${d.pendentes} ainda não receberam</span></div><div class="card"><img src="${esc(d.imagem)}" alt="Arte da divulgação" style="max-width:280px;width:100%;border-radius:8px"><div class="adm-msgt">${esc(d.texto)}</div><p class="small muted">Vai só para quem já recebeu a primeira mensagem pela API. Modelo ${esc(d.modelo)}: precisa estar aprovado pela Meta. Limite diário restante: ${d.restante}. Deixe esta tela aberta até o fim.</p>${d.modo === 'api' && n > 0 ? `<div class="adm-act"><label class="small">Quantidade <input type="number" id="dv_qt" min="1" max="${n}" value="${n}" style="width:110px"></label> <button class="btn btn-dark" id="dv_env">Enviar</button> <button class="btn btn-ghost" id="dv_parar" hidden>Parar</button></div><p class="small" id="dv_prog"></p>` : '<p class="small muted">Nada a enviar agora.</p>'}</div>`;
     const b = $('#dv_env'); if (b) b.onclick = () => {
-      if (!confirm(`Enviar AGORA esta mensagem para ${n} empresa(s), pela API do WhatsApp? A Meta cobra por mensagem de divulgação.${d.horario_ok ? '' : ' Atenção: fora do horário comercial.'}`)) return;
-      run(b, async () => { const r = await api('POST', '/api/admin/divulgacao/enviar', { confirmar: true }); toast(r.erro ? `${r.enviadas} enviada(s). Parou: ${r.erro}` : `${r.enviadas} enviada(s)`); await divulgacao(); });
+      const alvoQt = Math.min(n, Math.max(1, Math.floor(Number($('#dv_qt').value)) || n));
+      if (!confirm(`Enviar AGORA esta mensagem para até ${alvoQt} empresa(s), pela API do WhatsApp? A Meta cobra por mensagem de divulgação.${d.horario_ok ? '' : ' Atenção: fora do horário comercial.'}`)) return;
+      let parar = false; const p = $('#dv_parar'); p.hidden = false; p.onclick = () => { parar = true; p.disabled = true; };
+      run(b, async () => {
+        let env = 0, fal = 0, motivo = '';
+        while (!parar && env < alvoQt) {
+          const r = await api('POST', '/api/admin/divulgacao/enviar', { confirmar: true, maximo: alvoQt - env });
+          env += r.enviadas; fal += r.falhas;
+          const prog = $('#dv_prog'); if (!prog) break; /* saiu da tela: para de pedir novos envios */
+          prog.textContent = `${env} enviada(s) de ${alvoQt}${fal ? `, ${fal} falha(s)` : ''}…`;
+          if (r.parou) { motivo = r.erro || ''; break; }
+          if (!r.enviadas) break;
+        }
+        toast(motivo ? `${env} enviada(s). Parou: ${motivo}` : `${env} enviada(s)${fal ? `, ${fal} falha(s)` : ''}`);
+        await divulgacao();
+      });
     };
   };
   const carrega = async () => desenha(await api('GET', '/api/admin/envio/fila'));

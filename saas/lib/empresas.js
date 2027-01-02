@@ -826,50 +826,58 @@ function register(c) {
   });
   /* ---------- divulgacao: mensagem unica com imagem para quem ja recebeu a primeira mensagem pela API ----------
      So sai por toque da equipe, em lotes; nada aqui e chamado pela rotina diaria. */
-  const DIV = { variante: 'divulgacao_residencial', modelo: 'apoio_residencial_amparo_v1', imagem: '/midia/apoio-residencial.jpg', lote: 20,
+  const DIV = { variante: 'divulgacao_residencial', modelo: 'apoio_residencial_amparo_v1', imagem: '/midia/apoio-residencial.jpg', juntas: 10,
     texto: 'Quem sabe cuidar decidiu cuidar de mais gente.\n\nOlá! O Bem Me Care Residencial Sênior agora apoia o Ninguém Sem Amparo, programa do Instituto Bem Me Care para acolher idosos em situação de abandono.\n\nVocê pode ajudar doando ou compartilhando: https://institutobemmecare.com.br\n\nPara não receber mais mensagens, responda SAIR.' };
-  /* uma linha por numero; fica de fora quem ja recebeu esta divulgacao (envio que a Meta recusou pode ser tentado de novo) */
+  /* uma linha por numero; fica de fora quem ja recebeu esta divulgacao (envio que a Meta recusou so volta depois de 24 h) */
   async function publicoDivulgacao(db) {
     const rows = await db.q(`SELECT e.id, MIN(m.enviada_em) AS primeira FROM @empresa_msgs m JOIN @empresas e ON e.id = m.empresa_id WHERE m.canal = 'whatsapp' AND m.direcao = 'saida' AND m.status IN ('enviada','entregue','lida') AND m.wa_id IS NOT NULL AND COALESCE(m.variante, '') <> $1 AND e.anonimizada = 0 AND e.status NOT IN ('suprimida','recusada')
-      AND NOT EXISTS (SELECT 1 FROM @empresa_msgs d WHERE d.empresa_id = e.id AND d.variante = $1 AND d.status <> 'falhou') GROUP BY e.id ORDER BY primeira`, [DIV.variante]);
+      AND NOT EXISTS (SELECT 1 FROM @empresa_msgs d WHERE d.empresa_id = e.id AND d.variante = $1 AND (d.status <> 'falhou' OR d.created_at > $2)) GROUP BY e.id ORDER BY primeira`, [DIV.variante, new Date(Date.now() - 864e5).toISOString()]);
     return rows.map(r => r.id);
   }
   route('GET', '/api/admin/divulgacao', adminOnly, async ({ db }) => {
     const cg = await cfgAg(db), usadas = await usadasHoje(db);
-    return { modelo: DIV.modelo, imagem: DIV.imagem, texto: DIV.texto, lote: DIV.lote, pendentes: (await publicoDivulgacao(db)).length, restante: Math.max(0, num(cg.ag_limite_dia) - usadas), modo: modoWa(cg), horario_ok: horaSP() >= 8 && horaSP() < 20 };
+    return { modelo: DIV.modelo, imagem: DIV.imagem, texto: DIV.texto, pendentes: (await publicoDivulgacao(db)).length, restante: Math.max(0, num(cg.ag_limite_dia) - usadas), modo: modoWa(cg), horario_ok: horaSP() >= 8 && horaSP() < 20 };
   });
   route('POST', '/api/admin/divulgacao/enviar', adminOnly, async ({ db, user, body }) => {
     if (!body || body.confirmar !== true) throw bad('Confirme o envio.');
     const cg = await cfgAg(db);
     if (modoWa(cg) !== 'api') throw new HttpError(409, 'O envio pela API do WhatsApp não está ligado.');
-    if (await limited(db, 'divulgacao', 1, 60)) throw new HttpError(429, 'Aguarde um minuto entre os lotes.');
     const restante = Math.max(0, num(cg.ag_limite_dia) - (await usadasHoje(db)));
     if (!restante) throw new HttpError(429, 'Limite diário de mensagens atingido.');
-    const ate = Date.now() + 40000, maximo = Math.min(DIV.lote, restante), numeros = new Set();
-    let enviadas = 0, puladas = 0, erro = null;
-    for (const eid of await publicoDivulgacao(db)) {
-      if (enviadas >= maximo || Date.now() > ate) break;
+    const ate = Date.now() + 35000, maximo = Math.min(restante, Math.max(1, Math.floor(num(body.maximo)) || restante));
+    let enviadas = 0, falhas = 0, puladas = 0, erro = null, parou = false;
+    const um = async eid => {
       const e = await get(db, eid), numero = numeroWa(e);
-      if (numeros.has(numero) || !(await podeContatar(db, e, 'whatsapp')).ok) { puladas++; continue; }
-      numeros.add(numero);
-      /* o mesmo numero pode estar em duas fichas: quem ja recebeu por uma nao recebe pela outra */
-      const ja = await db.q(`SELECT x.telefone, x.cons_whatsapp_numero FROM @empresa_msgs d JOIN @empresas x ON x.id = d.empresa_id WHERE d.variante = $1 AND d.status <> 'falhou'`, [DIV.variante]);
-      if (ja.some(x => numeroWa(x) === numero)) { puladas++; continue; }
-      const id = uid();
-      await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, status, autor, aprovado_por, created_at, enviada_em, variante) VALUES ($1,$2,'whatsapp','saida',$3,'enviando','agente',$4,$5,$5,$6)`, [id, e.id, DIV.texto, user.id, nowIso(), DIV.variante]);
+      if (!numero || !(await podeContatar(db, e, 'whatsapp')).ok) { puladas++; return null; }
+      /* o identificador sai do numero: o mesmo telefone nunca recebe duas vezes, mesmo com duas fichas ou duas telas abertas */
+      const id = 'divulg:' + numero;
+      try { await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, status, autor, aprovado_por, created_at, enviada_em, variante) VALUES ($1,$2,'whatsapp','saida',$3,'enviando','agente',$4,$5,$5,$6)`, [id, e.id, DIV.texto, user.id, nowIso(), DIV.variante]); }
+      catch (x) {
+        if (!isUnique(x)) throw x;
+        const volta = await db.q(`UPDATE @empresa_msgs SET status = 'enviando', erro = NULL, created_at = $1, enviada_em = $1 WHERE id = $2 AND status = 'falhou' RETURNING id`, [nowIso(), id]);
+        if (!volta.length) { puladas++; return null; }
+      }
       try {
         const r = await wa.enviarTemplateImagem(numero, DIV.modelo, base() + DIV.imagem);
         await db.q(`UPDATE @empresa_msgs SET status = 'enviada', wa_id = $1 WHERE id = $2`, [r.id || null, id]);
         await evento(db, user, 'wa_enviada', e.id, { msg: id, divulgacao: true });
-        enviadas++;
+        enviadas++; return true;
       } catch (err) {
         /* sem resposta da Meta nao se sabe se saiu: fica "enviando" e nao e reenviada */
         if (err.status !== 0) await db.q(`UPDATE @empresa_msgs SET status = 'falhou', erro = $1 WHERE id = $2`, [String(err.message).slice(0, 300), id]);
         await evento(db, user, 'wa_falha', e.id, { msg: id, erro: err.message });
-        erro = err.message; break; /* o lote para na primeira falha */
+        falhas++; erro = err.message; if (err.status === 429) parou = true;
+        return false;
       }
+    };
+    const fila = await publicoDivulgacao(db);
+    for (let k = 0; k < fila.length && !parou && enviadas < maximo && Date.now() < ate;) {
+      const grupo = fila.slice(k, k + Math.min(DIV.juntas, maximo - enviadas)); k += grupo.length;
+      const r = (await Promise.all(grupo.map(um))).filter(x => x !== null);
+      /* um numero com problema nao para o lote; um grupo inteiro recusado (modelo, credencial, cobranca) para */
+      if (r.length && !r.some(Boolean)) parou = true;
     }
-    return { enviadas, puladas, erro, pendentes: (await publicoDivulgacao(db)).length };
+    return { enviadas, falhas, puladas, erro, parou, pendentes: (await publicoDivulgacao(db)).length };
   });
   route('POST', '/api/admin/envio/:id/enviei', adminOnly, async ({ db, user, params }) => {
     const m = await getMsg(db, params.id);
