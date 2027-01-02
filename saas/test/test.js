@@ -1089,6 +1089,16 @@ const amanha = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10), ont
       // SAIR vale mesmo sem consentimento registrado: bloqueia novos envios ao numero
       await db.q(`INSERT INTO @supressao (id, canal, chave, motivo, created_at) VALUES ($1,'whatsapp',$2,'respondeu SAIR',$3)`, ['sup-fluxo', '5511977776655', new Date().toISOString()]);
       const bloq = await call('POST', `/api/admin/empresas/${id}/rascunho`, { canal: 'whatsapp' }, adm); assert.strictEqual(bloq.s, 409); assert(/lista de saída/.test(bloq.j.erro));
+      // divulgacao: so quem ja recebeu pela API, com a imagem no topo, sem repetir e sem quem pediu para sair
+      const cad = await call('POST', '/api/admin/empresas', { nome: 'Serralheria Ja Contatada', telefone: '11 96666-1234', cidade: 'São Paulo', origem: 'manual' }, adm); assert.strictEqual(cad.s, 200);
+      await db.q(`INSERT INTO @empresa_msgs (id, empresa_id, canal, direcao, texto, status, autor, wa_id, created_at, enviada_em) VALUES ('dv-antes', $1, 'whatsapp', 'saida', 'primeira', 'enviada', 'agente', 'wamid.ANTES', $2, $2)`, [cad.j.empresa ? cad.j.empresa.id : cad.j.id, new Date(Date.now() - 2 * 864e5).toISOString()]);
+      const pv = (await call('GET', '/api/admin/divulgacao', null, adm)).j; assert.strictEqual(pv.modo, 'api'); assert(pv.pendentes >= 2);
+      assert.strictEqual((await call('POST', '/api/admin/divulgacao/enviar', {}, adm)).s, 400, 'sem confirmar nada sai');
+      const antes = enviados.length, dv = await call('POST', '/api/admin/divulgacao/enviar', { confirmar: true }, adm); assert.strictEqual(dv.s, 200, JSON.stringify(dv.j));
+      const saiu = enviados.slice(antes); assert(dv.j.enviadas === saiu.length && saiu.some(b => b.to === '5511966661234')); assert(!saiu.some(b => b.to === '5511977776655'), 'quem pediu para sair nao recebe');
+      assert.strictEqual(saiu[0].template.name, 'apoio_residencial_amparo_v1'); assert(saiu[0].template.components[0].parameters[0].image.link.endsWith('/midia/apoio-residencial.jpg'));
+      const dep = (await call('GET', '/api/admin/divulgacao', null, adm)).j; assert.strictEqual(dep.pendentes, pv.pendentes - dv.j.enviadas, 'quem recebeu sai do publico');
+      assert.strictEqual((await call('POST', '/api/admin/divulgacao/enviar', { confirmar: true }, adm)).s, 429, 'um lote por minuto');
       const dois = await call('POST', '/api/admin/empresas', { nome: 'Outra Oficina', telefone: '11 97777-6655', origem: 'manual' }, adm);
       assert.strictEqual(dois.s, 409, 'o mesmo telefone nao gera segundo cadastro');
     } finally { global.fetch = realFetch; AG._deps.lookup = realLookup; delete process.env.CRON_SECRET; delete process.env.WHATSAPP_TOKEN; delete process.env.WHATSAPP_PHONE_ID; }
